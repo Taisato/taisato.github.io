@@ -22,6 +22,7 @@ import { normalizeAbilityLevels } from "./game/abilities.js";
 import { FootballAbilitySwitcher } from "./ui/ability-switcher.js";
 import { FootballAudio } from "./audio.js";
 import { TURN_SPEED, HUD_HEIGHT, formatHUDHeight, VR_RESOLUTION_OPTIONS, normalizeSettings, readSettings, saveSettings } from "./settings.js";
+import { warmImpactRendering } from "./render/impact-warmup.js";
 
 const PRACTICE_STORAGE = 'first-touch.practice-abilities.v1';
 const practiceKey=epoch=>epoch?PRACTICE_STORAGE+'.'+epoch:PRACTICE_STORAGE;
@@ -170,6 +171,7 @@ class FootballApp {
     });
     on(this.renderer.domElement,'webglcontextrestored',()=>{
       this.contextLost=false;this.lastTime=0;this.accumulator=0;this.physics.clearContacts();this.nets.clearContacts();this.motion.reset();
+      warmImpactRendering(this.renderer,this.scene,this.goalkeeper,this.keeperBlood,this.netVisual);
       this.ui.status.textContent='';this.ui.launcher.hidden=this.active&&(!this.menu||!this.controls.desktop);
       this.audio.pause(this.paused||!this.active);
     });
@@ -193,7 +195,8 @@ class FootballApp {
     this.controls.setDesktop(true);this.controls.place(new FT.Vector3(0,0,4),0);
     this.physics.reset(new FT.Vector3(0,FB.ballRadius,2.7));this.field.updateBall(this.physics.ball);this.syncBallHistory();
     this.applySettings();this.setMenuPage(menuPages.page,false);
-    this.resize();this.syncPage();this.detectVR();this.renderer.setAnimationLoop(this.frame);
+    this.resize();warmImpactRendering(this.renderer,this.scene,this.goalkeeper,this.keeperBlood,this.netVisual);
+    this.syncPage();this.detectVR();this.renderer.setAnimationLoop(this.frame);
   }
   resize(){const w=window.innerWidth||1280,h=window.innerHeight||720;this.renderer.setSize(w,h);this.camera.aspect=w/h;this.camera.updateProjectionMatrix();}
   get activeRules(){return this.mode==='challenge'?this.challenge:this.hasPracticeAbilities&&this.practice.active?this.practice:null;}
@@ -333,7 +336,7 @@ class FootballApp {
       if(this.practice.active){
         this.practice.setPracticeBuild(this.practiceLevels);
       }else if(this.hasPracticeAbilities){
-        this.resetChanceKeeper();
+        this.goalkeeper.resetAbilityChance();
         this.practice.practiceBall(this.practiceLevels);
       }
       this.applyChallengeEffects();
@@ -549,7 +552,11 @@ class FootballApp {
     if(this.hasPracticeAbilities||this.practice.active){
       this.practice.practiceBall(this.practiceLevels);this.applyChallengeEffects();
     }
-    this.resetChanceKeeper();
+    if(this.goalkeeper.incapacitated)this.resetChanceKeeper();
+    else{
+      this.goalkeeper.clearContacts();
+      this.goalkeeper.resetAbilityChance();
+    }
     this.physics.reset(this.spawnPoint);this.nets.clearContacts(true);this.controls.invalidate();this.syncBallHistory();
   }
   setMenu(show) {

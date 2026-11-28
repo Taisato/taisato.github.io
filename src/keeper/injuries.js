@@ -14,7 +14,7 @@ function collisionPart(capsule) {
 
 class KeeperInjuries {
   constructor(visual) {
-    this.visual=visual;this.pieces=new Map();this.material=null;
+    this.visual=visual;this.pieces=new Map();this.material=makeCutMaterial();
     this.layout=splitKeeperSkin(visual);
     this.surfaceCuts=new Map();this.contacts=new LooseContacts();
     this.maxTravel=0;this.point=new FT.Vector3();
@@ -24,7 +24,6 @@ class KeeperInjuries {
     if(!part||this.pieces.has(part))return null;
     const section=this.layout.sections.find(s=>s.name===part);
     if(!section)return null;
-    this.material??=makeCutMaterial();
     const cut=cutKeeperPiece(this.visual,section,this.material,this.surfaceCuts.get(part));
     this.pieces.set(part,new LooseLimb(part,cut,this.visual.landmarks,velocity,point));
     this.refreshSkin();

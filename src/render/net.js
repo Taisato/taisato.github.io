@@ -59,10 +59,11 @@ class FootballGoalNetVisual {
     this.root.add(mesh);this.meshes.push(mesh);
     // Edges are keyed by the welded physical nodes, so a tear across a panel
     // seam has one rim. Its dangling ends start on existing texture knots.
-    const edgeMap=new Map(),source=net.indices;
+    const edgeMap=new Map(),source=net.indices,triangleEdges=new Uint16Array(source.length);
     for(let t=0;t<source.length;t+=3)for(let e=0;e<3;e++){
       const a=source[t+e],b=source[t+(e+1)%3],c=source[t+(e+2)%3],key=Math.min(a,b)*4096+Math.max(a,b);
-      let edge=edgeMap.get(key);if(!edge){edge={a:Math.min(a,b),b:Math.max(a,b),sides:[]};edgeMap.set(key,edge);}
+      let edge=edgeMap.get(key);if(!edge){edge={id:edgeMap.size,a:Math.min(a,b),b:Math.max(a,b),sides:[]};edgeMap.set(key,edge);}
+      triangleEdges[t+e]=edge.id;
       edge.sides.push({triangle:t/3,opposite:c});
     }
     const nodeVertex=new Uint16Array(net.rest.length/3);for(let i=0;i<particles.length;i++)nodeVertex[particles[i]]=i;
@@ -74,19 +75,32 @@ class FootballGoalNetVisual {
     const frayAttribute=new FT.BufferAttribute(frayPositions,3);frayAttribute.setUsage(35048);
     const frayGeometry=this.field.geometry(new FT.BufferGeometry());frayGeometry.setAttribute('position',frayAttribute);frayGeometry.setIndex(frayIndices);frayGeometry.setDrawRange(0,0);
     const frayMesh=new FT.Mesh(frayGeometry,this.frayMaterial);frayMesh.name=mesh.name+' loose cord ends';frayMesh.frustumCulled=false;frayMesh.visible=false;this.root.add(frayMesh);
-    return{net,mesh,positions,attribute,particles:new Uint16Array(particles),originalIndices,index,nodeVertex,edges:[...edgeMap.values()],
+    return{net,mesh,positions,attribute,particles:new Uint16Array(particles),originalIndices,index,nodeVertex,edges:[...edgeMap.values()],triangleEdges,rimEdges:[],
       damageRevision:-1,topologyUpdates:0,frayCount:0,frayMesh,frayAttribute,frayPositions,frayRange:{start:0,count:0},
       frayNodes:new Uint16Array(MAX_FRAYS*3),frayParameters:new Float32Array(MAX_FRAYS*7),
-      frayPoints:new Float32Array((FRAY_SEGMENTS+1)*3),frayTime:-1,latestTear:-10,
+      frayPoints:new Float32Array((FRAY_SEGMENTS+1)*3),frayTime:-1,latestTear:-10,frayBoundsReady:false,
       revision:-1,alpha:-1,updates:0};
   }
   _damage(data){
     const net=data.net,active=net.triangleActive,source=data.originalIndices,target=data.index.array;let count=0;
-    for(let t=0;t<source.length/3;t++)if(!active||active[t]){target[count++]=source[t*3];target[count++]=source[t*3+1];target[count++]=source[t*3+2];}
+    if(net.tornCount){
+      for(let t=0;t<source.length/3;t++)if(active[t]){target[count++]=source[t*3];target[count++]=source[t*3+1];target[count++]=source[t*3+2];}
+    }else{target.set(source);count=source.length;}
     data.mesh.geometry.setDrawRange(0,count);data.index.needsUpdate=true;data.frayCount=0;data.latestTear=-10;
-    if(active)for(const edge of data.edges){
-      let intact=null,cut=null;for(const side of edge.sides){if(active[side.triangle])intact=side;else cut=side;}
-      if(!intact||!cut)continue;
+    const rim=data.rimEdges;rim.length=0;
+    for(let i=0;i<net.tornCount;i++){
+      const t=net.tornTriangles[i]*3;
+      for(let j=t;j<t+3;j++){
+        const id=data.triangleEdges[j],sides=data.edges[id].sides;
+        // Exactly one missing face names each surviving rim edge.
+        if(sides.length===2&&(active[sides[0].triangle]||active[sides[1].triangle]))rim.push(id);
+      }
+    }
+    // Retain the original stable order, including which ends win at the cap.
+    rim.sort((a,b)=>a-b);
+    for(const id of rim){
+      if(data.frayCount===MAX_FRAYS)break;
+      const edge=data.edges[id],sides=edge.sides,intact=active[sides[0].triangle]?sides[0]:sides[1];
       const a=edge.a*3,b=edge.b*3,rest=net.rest;
       const mx=(rest[a]+rest[b])*.5,my=(rest[a+1]+rest[b+1])*.5,mz=(rest[a+2]+rest[b+2])*.5;
       let tear=null,distance=Infinity;for(const candidate of net.tears||[]){const p=candidate.restPosition,d=(p.x-mx)**2+(p.y-my)**2+(p.z-mz)**2;if(d<distance){distance=d;tear=candidate;}}
@@ -143,11 +157,26 @@ class FootballGoalNetVisual {
     data.frayRange.count=data.frayCount*(FRAY_SEGMENTS+1)*FRAY_SIDES*3;
     attribute.updateRanges[0]=data.frayRange;
     attribute.needsUpdate=true;data.frayTime=time;
+    if(!data.frayBoundsReady){
+      // Three sorts by the first populated buffer's bounding-box centre.
+      // Its unused tail is all zero. Only measure vertices that we wrote.
+      const hasTail=data.frayCount<MAX_FRAYS;
+      let minX=hasTail?0:Infinity,minY=minX,minZ=minX,maxX=-minX,maxY=maxX,maxZ=maxX;
+      for(let i=0;i<data.frayRange.count;i+=3){
+        minX=Math.min(minX,out[i]);minY=Math.min(minY,out[i+1]);minZ=Math.min(minZ,out[i+2]);
+        maxX=Math.max(maxX,out[i]);maxY=Math.max(maxY,out[i+1]);maxZ=Math.max(maxZ,out[i+2]);
+      }
+      const geometry=data.frayMesh.geometry,cloth=data.mesh.geometry.boundingSphere;
+      const bounds=geometry.boundingSphere||cloth.clone();
+      bounds.center.set((minX+maxX)*.5,(minY+maxY)*.5,(minZ+maxZ)*.5);
+      // The active mesh is uncullable. A sleeping mesh uses the envelope below.
+      bounds.radius=bounds.center.distanceTo(cloth.center)+cloth.radius+.29;
+      geometry.boundingSphere=bounds;data.frayBoundsReady=true;
+    }
     if(data.net.sleeping){
       const cloth=data.mesh.geometry.boundingSphere,geometry=data.frayMesh.geometry;
       // Keep the original sort centre. Loose cords follow surface knots and
       // their longest possible end is .28 m plus the .002 m cord radius.
-      if(!geometry.boundingSphere)geometry.computeBoundingSphere();
       geometry.boundingSphere.radius=geometry.boundingSphere.center.distanceTo(cloth.center)+cloth.radius+.29;
     }
   }

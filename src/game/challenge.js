@@ -4,7 +4,7 @@ import { THREE_TOUCH_BASE_EFFECTS, addAbilityEffects, buildAbilityEffects, conti
 import { abilityReelPool, draftAbilityChoices, emptyAbilitySlots } from './ability-draft.js';
 
 const EMPTY_REWARDS=Object.freeze([]);
-const GOALS_PER_REWARD=5;
+const GOALS_PER_REWARD=10;
 const RECOVERY_SECONDS=2;
 const FIRST_TIME_PARRY_SECONDS=1;
 const DISTANCE_BANK_METERS=23;

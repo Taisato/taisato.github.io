@@ -1,5 +1,8 @@
 import {FT} from '../../vendor/three.js';
 
+// Keep the original WebGL sampler for the cross-section texture.
+const NEAREST_MIPMAP_LINEAR_FILTER=1005;
+
 function hash(a,b){
   let h=Math.imul(a,1597334677)^Math.imul(b,3812015801);
   h=Math.imul(h^(h>>>16),2246822519);return ((h^(h>>>13))>>>0)/4294967295;
@@ -25,24 +28,52 @@ export function makeCutMaterial(){
   }
   const map=new FT.DataTexture(pixels,size,size);
   map.colorSpace=FT.SRGBColorSpace;map.generateMipmaps=true;
-  map.magFilter=FT.LinearFilter;map.minFilter=FT.LinearMipmapLinearFilter;map.needsUpdate=true;
+  map.magFilter=FT.LinearFilter;map.minFilter=NEAREST_MIPMAP_LINEAR_FILTER;map.needsUpdate=true;
   return new FT.MeshStandardMaterial({map,vertexColors:true,roughness:.56,side:2});
+}
+
+const layers=[1,.88,.66,.40,.17];
+export function prepareCutSurface(section,attrs,anchor){
+  const ring=[...new Set(section.edges.flat())],remap=new Map(ring.map((v,i)=>[v,i]));
+  const edges=section.edges.map(([a,b])=>[remap.get(a),remap.get(b)]);
+  const center=new FT.Vector3(),point=new FT.Vector3(),n=ring.length*layers.length+1;
+  const weights=new FT.BufferAttribute(new Float32Array(n*4),4),joints=new FT.BufferAttribute(new Uint16Array(n*4),4);
+  for(let j=0;j<ring.length;j++){
+    const v=ring[j],bone=attrs.skinWeight.getX(v)>=.5?attrs.skinIndex.getX(v):attrs.skinIndex.getY(v);
+    center.add(point.fromBufferAttribute(attrs.position,v));joints.copyAt(j,attrs.skinIndex,v);weights.copyAt(j,attrs.skinWeight,v);
+    for(let layer=1;layer<layers.length;layer++){
+      const i=layer*ring.length+j,w=bone===anchor?0:layers[layer]**2;
+      joints.setXY(i,anchor,bone);weights.setXY(i,1-w,w);
+    }
+  }
+  center.divideScalar(ring.length);joints.setX(n-1,anchor);weights.setX(n-1,1);
+  const indices=[],reversed=[];
+  for(let [left,right] of edges){
+    for(let layer=1;layer<layers.length;layer++){
+      const innerL=left+ring.length,innerR=right+ring.length;
+      indices.push(left,right,innerL,right,innerR,innerL);left=innerL;right=innerR;
+    }
+    indices.push(left,right,n-1);
+  }
+  for(let i=0;i<indices.length;i+=3)reversed.push(indices[i],indices[i+2],indices[i+1]);
+  return {ring,edges,n,center,joints,weights,indices:new FT.BufferAttribute(Uint16Array.from(indices),1),
+    reversed:new FT.BufferAttribute(Uint16Array.from(reversed),1)};
 }
 
 // The shape is designed in the actual release pose. UVs run continuously
 // across the cross-section and both halves share precisely the same outer lip.
 export function cutSurfaces(visual,section,palette,anchor){
-  const ring=[...new Set(section.edges.flat())],remap=new Map(ring.map((v,i)=>[v,i]));
-  const attrs=visual.body.geometry.attributes,center=new FT.Vector3(),middle=new FT.Vector3(),tmp=new FT.Vector3();
+  const {ring,edges,n,center,joints,weights,indices,reversed}=section.capLayout;
+  const attrs=visual.body.geometry.attributes,middle=new FT.Vector3(),tmp=new FT.Vector3();
   const rim=ring.map(v=>{
-    const p=new FT.Vector3().fromBufferAttribute(attrs.position,v);center.add(p);
+    const p=new FT.Vector3().fromBufferAttribute(attrs.position,v);
     const w=attrs.skinWeight.getY(v);
     tmp.copy(p).applyMatrix4(palette[attrs.skinIndex.getY(v)]);p.applyMatrix4(palette[attrs.skinIndex.getX(v)]).lerp(tmp,w);
     middle.add(p);return p;
   });
-  center.divideScalar(ring.length);middle.divideScalar(ring.length);
+  middle.divideScalar(ring.length);
   const relative=rim.map(p=>p.clone().sub(middle)),normal=new FT.Vector3();
-  for(const [a,b] of section.edges)normal.add(tmp.crossVectors(relative[remap.get(a)],relative[remap.get(b)]));
+  for(const [a,b] of edges)normal.add(tmp.crossVectors(relative[a],relative[b]));
   normal.normalize();
   const side=section.name.slice(-1),tip=section.name==='head'?'head':(section.name.startsWith('leg')?'knee':'elbow')+side;
   const reverse=normal.dot(tmp.subVectors(visual.landmarks[tip],middle))<0;
@@ -51,11 +82,9 @@ export function cutSurfaces(visual,section,palette,anchor){
   const vaxis=new FT.Vector3().crossVectors(normal,u);
   let width=.01,height=.01;
   for(const p of relative){width=Math.max(width,Math.abs(p.dot(u)));height=Math.max(height,Math.abs(p.dot(vaxis)));}
-  const layers=[1,.88,.66,.40,.17],n=ring.length*layers.length+1;
   const buf=channels=>new FT.BufferAttribute(new Float32Array(n*channels),channels);
-  const attached=buf(3),loose=buf(3),uv=buf(2),color=buf(3),weights=buf(4);
-  const joints=new FT.BufferAttribute(new Uint16Array(n*4),4),indices=[];
-  const blend=new FT.Matrix4(),position=new FT.Vector3();
+  const attached=buf(3),loose=buf(3),uv=buf(2),color=buf(3);
+  const position=new FT.Vector3();
   const anchorInverse=palette[anchor].clone().invert(),maxDepth=Math.min(width,height)*.17;
   function setSample(i,point,offset,baseU,baseV,shade){
     position.copy(point).addScaledVector(normal,offset);loose.setXYZ(i,position.x,position.y,position.z);
@@ -64,6 +93,7 @@ export function cutSurfaces(visual,section,palette,anchor){
   }
   for(let layer=0;layer<layers.length;layer++){
     const r=layers[layer];
+    const inverses=[];
     for(let j=0;j<ring.length;j++){
       const i=layer*ring.length+j,source=ring[j],d=relative[j];
       const x=r*d.dot(u)/width,y=r*d.dot(vaxis)/height;
@@ -72,33 +102,24 @@ export function cutSurfaces(visual,section,palette,anchor){
       const depth=(1-r)*(maxDepth+irregular),shade=layer===0?.52:layer===1?.92:.81+.10*noise(x*2+7,y*2);
       setSample(i,tmp,depth,x,y,shade);
       if(layer===0){
-        attached.copyAt(i,attrs.position,source);joints.copyAt(i,attrs.skinIndex,source);weights.copyAt(i,attrs.skinWeight,source);
+        attached.copyAt(i,attrs.position,source);
       }else{
-        const bone=attrs.skinWeight.getX(source)>=.5?attrs.skinIndex.getX(source):attrs.skinIndex.getY(source);
-        const w=bone===anchor?0:r*r;
-        for(let k=0;k<16;k++)blend.elements[k]=(1-w)*palette[anchor].elements[k]+w*palette[bone].elements[k];
-        position.applyMatrix4(blend.invert());
-        attached.setXYZ(i,position.x,position.y,position.z);joints.setXY(i,anchor,bone);weights.setXY(i,1-w,w);
+        const bone=joints.getY(i);
+        if(!inverses[bone]){
+          const blend=new FT.Matrix4(),w=bone===anchor?0:r*r;
+          for(let k=0;k<16;k++)blend.elements[k]=(1-w)*palette[anchor].elements[k]+w*palette[bone].elements[k];
+          inverses[bone]=blend.invert();
+        }
+        position.applyMatrix4(inverses[bone]);attached.setXYZ(i,position.x,position.y,position.z);
       }
     }
   }
   const last=n-1;setSample(last,middle,maxDepth,0,0,.83);
   position.applyMatrix4(anchorInverse);attached.setXYZ(last,position.x,position.y,position.z);
-  joints.setX(last,anchor);weights.setX(last,1);
-  for(const [a,b] of section.edges){
-    let left=remap.get(a),right=remap.get(b);
-    for(let layer=1;layer<layers.length;layer++){
-      const innerL=left+ring.length,innerR=right+ring.length;
-      indices.push(left,right,innerL,right,innerR,innerL);left=innerL;right=innerR;
-    }
-    indices.push(left,right,last);
-  }
   const cap=new FT.BufferGeometry(),end=new FT.BufferGeometry();
   cap.setAttribute('skinIndex',joints);cap.setAttribute('skinWeight',weights);
   // Give the centre a broad lit plane. Most of the release rim is slightly
   // non-planar; per-triangle highlights along a long cut look like spokes.
-  const reversed=[];
-  for(let i=0;i<indices.length;i+=3)reversed.push(indices[i],indices[i+2],indices[i+1]);
   for(const [geo,pos,sign] of [[cap,attached,1],[end,loose,-1]]){
     geo.setAttribute('position',pos);geo.setAttribute('uv',uv);geo.setAttribute('color',color);
     geo.setIndex((sign===1)===reverse?reversed:indices);

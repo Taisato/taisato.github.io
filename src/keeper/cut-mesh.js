@@ -1,5 +1,5 @@
 import { FT } from '../../vendor/three.js';
-import {cutSurfaces} from './cut-surface.js';
+import {prepareCutSurface,cutSurfaces} from './cut-surface.js';
 
 const PARTS=['body','head','armL','armR','legL','legR'];
 const CUT_PARENT={head:'torso',armL:'torso',armR:'torso',legL:'pelvis',legR:'pelvis'};
@@ -73,6 +73,10 @@ function splitKeeperSkin(visual) {
     section.edges=[...edges.values()];
     section.topology=localTopology(geometry,indices);
     section.support=groundCandidates(attrs,section.topology.vertices);
+    section.anchor=visual.bones.indexOf(visual.bone[CUT_PARENT[section.name]]);
+    section.capLayout=prepareCutSurface(section,attrs,section.anchor);
+    section.looseGeometry=prepareLooseGeometry(visual,section);
+    section.fullIndex=section.looseGeometry.index;
     return section;
   });
   for(const mesh of [...visual.boots,...visual.hands])mesh.geometry.userData.support=groundCandidates(mesh.geometry.attributes);
@@ -81,13 +85,10 @@ function splitKeeperSkin(visual) {
 
 // Freeze only the struck section into its actual posed shape. The ordinary
 // keeper keeps a single skinned draw call and its original texture and UVs.
-function bakeSection(mesh,topology,origin,palette) {
+function poseGeometry(mesh,section,origin,palette) {
   const attrs=mesh.geometry.attributes;
-  const {vertices,localIndices}=topology;
-  const position=new FT.BufferAttribute(new Float32Array(vertices.length*3),3);
-  const normal=new FT.BufferAttribute(new Float32Array(vertices.length*3),3);
-  const uv=attrs.uv&&new FT.BufferAttribute(new Float32Array(vertices.length*2),2);
-  const colors=attrs.color&&new FT.BufferAttribute(new Float32Array(vertices.length*3),3);
+  const {vertices}=section.topology,geometry=section.looseGeometry;
+  const {position,normal}=geometry.attributes;
   const p=new FT.Vector3(),q=new FT.Vector3(),n=new FT.Vector3(),m=new FT.Vector3();
   for(let k=0;k<vertices.length;k++){
     const v=vertices[k],w=attrs.skinWeight.getY(v);
@@ -98,15 +99,8 @@ function bakeSection(mesh,topology,origin,palette) {
     p.sub(origin);
     position.setXYZ(k,p.x,p.y,p.z);
     normal.setXYZ(k,n.x,n.y,n.z);
-    if(uv)uv.copyAt(k,attrs.uv,v);
-    if(colors)colors.copyAt(k,attrs.color,v);
   }
-  const geometry=new FT.BufferGeometry();
-  geometry.setAttribute('position',position);geometry.setAttribute('normal',normal);
-  if(uv)geometry.setAttribute('uv',uv);
-  if(colors)geometry.setAttribute('color',colors);
-  geometry.setIndex(new FT.BufferAttribute(localIndices,1));
-  geometry.computeBoundingSphere();
+  position.needsUpdate=normal.needsUpdate=true;
   return geometry;
 }
 
@@ -118,10 +112,20 @@ function looseBone(name){
   if(name.startsWith('hand')||name.startsWith('foot'))return 2;
   return 0;
 }
-function articulatedSkin(visual,section,geometry){
+function prepareLooseGeometry(visual,section){
   const count=section.name==='head'?1:5;
-  const bones=Array.from({length:count},()=>new FT.Bone()),lookup=visual.bones.map(b=>count===1?0:looseBone(b.name));
+  const lookup=visual.bones.map(b=>count===1?0:looseBone(b.name));
   const local=section.topology.vertices,src=visual.body.geometry.attributes;
+  const geometry=new FT.BufferGeometry();
+  geometry.setAttribute('position',new FT.BufferAttribute(new Float32Array(local.length*3),3));
+  geometry.setAttribute('normal',new FT.BufferAttribute(new Float32Array(local.length*3),3));
+  for(const key of ['uv','color']){
+    const attr=src[key];if(!attr)continue;
+    const out=new FT.BufferAttribute(new Float32Array(local.length*attr.itemSize),attr.itemSize);
+    for(let i=0;i<local.length;i++)out.copyAt(i,attr,local[i]);
+    geometry.setAttribute(key,out);
+  }
+  geometry.setIndex(new FT.BufferAttribute(section.topology.localIndices,1));
   const indices=new FT.BufferAttribute(new Uint16Array(local.length*4),4);
   const weights=new FT.BufferAttribute(new Float32Array(local.length*4),4);
   const slots=[0,3,1,4,2];
@@ -133,31 +137,36 @@ function articulatedSkin(visual,section,geometry){
     indices.setXY(i,slots[low],count===1?0:slots[high]);weights.setXY(i,1-(phase-low),phase-low);
   }
   geometry.setAttribute('skinIndex',indices);geometry.setAttribute('skinWeight',weights);
-  const mesh=new FT.SkinnedMesh(geometry,visual.material);
-  mesh.add(...bones);mesh.bind(new FT.Skeleton(bones),new FT.Matrix4());mesh.frustumCulled=false;
-  return mesh;
+  return geometry;
 }
 
 function cutKeeperPiece(visual,section,material,removed) {
-  const anchor=visual.bones.indexOf(visual.bone[CUT_PARENT[section.name]]);
+  const anchor=section.anchor;
   const palette=visual.bones.map((bone,i)=>new FT.Matrix4().multiplyMatrices(bone.matrixWorld,
     visual.skeleton.boneInverses[i]).multiply(visual.body.bindMatrix));
   const {cap,end:looseCap,center}=cutSurfaces(visual,section,palette,anchor);
   const stump=new FT.SkinnedMesh(cap,material);
   stump.name=section.name+' cut surface';stump.frustumCulled=false;
   visual.root.add(stump);stump.bind(visual.skeleton,visual.body.bindMatrix);stump.updateMatrixWorld();
-  const joint=center.applyMatrix4(visual.body.bindMatrix).applyMatrix4(visual.skeleton.boneInverses[anchor]);
+  const joint=center.clone().applyMatrix4(visual.body.bindMatrix).applyMatrix4(visual.skeleton.boneInverses[anchor]);
   const seam=joint.clone().applyMatrix4(visual.bones[anchor].matrixWorld);
   const name=section.name,side=name.endsWith('R')?1:0;
   const tip=name==='head'?'head':(name.startsWith('arm')?'hand':'ankle')+(side?'R':'L');
   const origin=seam.clone().lerp(visual.landmarks[tip],name==='head'?.85:.54);
   const object=new FT.Group();object.name='Detached keeper '+name;
-  const geometry=bakeSection(visual.body,section.topology,origin,palette);
+  const geometry=poseGeometry(visual.body,section,origin,palette);
   if(removed?.size){
     const indices=section.topology.localIndices.filter((_,i)=>!removed.has(Math.floor(i/3)));
     geometry.setIndex(new FT.BufferAttribute(indices,1));
-  }
-  const skin=articulatedSkin(visual,section,geometry),bones=skin.skeleton.bones;
+  }else geometry.setIndex(section.fullIndex);
+  const skin=new FT.SkinnedMesh(geometry,visual.material);
+  const bones=Array.from({length:name==='head'?1:5},()=>new FT.Bone());
+  skin.add(...bones);skin.bind(new FT.Skeleton(bones),new FT.Matrix4());skin.frustumCulled=false;
+  // These meshes draw without frustum culling. Supply their sorting centres so
+  // the renderer never has to skin the entire detached section a second time.
+  skin.boundingSphere=visual.body.geometry.boundingSphere.clone();
+  skin.boundingSphere.center.set(0,0,0);
+  stump.boundingSphere=visual.body.boundingSphere.clone();
   const support=[],point=new FT.Vector3(),attributes=visual.body.geometry.attributes;
   for(const i of section.support){
     const v=section.topology.vertices[i],bone=attributes.skinWeight.getX(v)>=.5?attributes.skinIndex.getX(v):attributes.skinIndex.getY(v);

@@ -61,9 +61,9 @@ Turn on **Shot Trace** to see the path the ball takes after each strike for up t
 
 When you bring the ball close under control, the keeper steps out inside the six-yard box to narrow the angle. He sets himself for the shot and retreats as you move away. A direct kick, a fast body collision or a hard shot to the torso or head can knock him down. The fall follows the direction and point of contact. The keeper gets back to his feet and repositions for the next play.
 
-Hard shots can mark the keeper where the ball lands. Glancing hits can leave streaks, and stronger, square hits can take a piece out of the surface. At 70 m/s or above, a direct hit can detach the head, an arm or a leg, or open a hole through the torso. A ball that fits through the opening keeps travelling. Loose arms and legs bend at the joints and can be moved again with either boot or the ball, even after they settle.
+Without a power upgrade, it takes a near-maximum kick from close range to bruise the keeper. The ball has to hit squarely. Shot power upgrades let you inflict bruises from farther away. Faster glancing hits can leave streaks, and stronger, square hits can take a piece out of the surface. At 70 m/s or above, a direct hit can detach the head, an arm or a leg, or open a hole through the torso. A ball that fits through the opening keeps travelling. Loose arms and legs bend at the joints and can be moved again with either boot or the ball, even after they settle.
 
-The keeper returns intact on the next chance, including a same-spot retry or a new Freeroam ball. Blood stains stay on the pitch between chances and clear when you lose your last life, restart or leave.
+In Freeroam, spawning a ball lets the keeper finish his movement or get back up. He keeps any bruises and smaller wounds. A fresh keeper takes his place if he has lost a body part or has an open torso wound. In 3 Touch, every new chance restores him, including a same-spot retry. Blood stains stay on the pitch between chances and clear when you lose your last life, restart or leave.
 
 **3 TOUCH** starts each chance with a stationary ball and the player facing the guarded goal. You have three touches and three lives. Opening chances are central, 11–15 metres from the goal line. Scoring gradually introduces longer approaches, tighter angles and a more capable keeper. At 15 goals, starts average about 20.7 metres from the goal line, roughly 4.2 metres outside the penalty area. Starting depth remains bounded at 27 metres.
 
@@ -82,7 +82,7 @@ Use the menu to switch modes, restart or recalibrate. Recalibration preserves th
 
 Your best score in a single 3 Touch run determines which trees can appear. You start with ten. Each new ten-goal personal milestone through 100 permanently adds one tree to the draft and the Freeroam switcher. The record saves when the ball scores, even if you leave before the run ends. Check the 3 Touch mode card or the run-over screen for your best. Progress is local to this browser.
 
-At each five-goal milestone, time slows to quarter speed. Aim at an available card and hold the trigger until it fills. On desktop, hold the card or its number key (1–3). A goal that takes the score past a milestone still earns its draft.
+At 10, 20, 30 goals and every ten goals thereafter, time slows to quarter speed for the ability draft. Aim at an available card and hold the trigger until it fills. On desktop, hold the card or its number key (1–3). A multi-point goal earns a draft for each milestone it crosses.
 
 Picking Phase I pins that tree in the same slot. Its next phase stays available until you take it. Phase III completes the tree and closes the slot. When all three trees are complete, the run continues with the finished build. A new run resets the slots and effects.
 

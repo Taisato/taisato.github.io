@@ -122,6 +122,7 @@ class FootballGoalkeeper {
   }
 
   get tuning() { return this._tuning; }
+  get incapacitated() { return this.injuries.active || this.wounds.torsoOpen; }
 
   _newState() {
     return {position: new FT.Vector3(), yaw: 0, phase: 'ready', phaseProgress: 0,
@@ -311,7 +312,7 @@ class FootballGoalkeeper {
       this.visual.captureRagdollRecoveryPose();
       readyLandmarks = this.visual.landmarks;
     }
-    if (ragdoll.step(dt, readyLandmarks, !this.injuries.active&&!this.wounds.torsoOpen)) {
+    if (ragdoll.step(dt, readyLandmarks, !this.incapacitated)) {
       this._copyState(s, this.getupState);
       this.visual.footwork.reset(s);
       this._ragdollHandoff = true;
@@ -503,7 +504,7 @@ class FootballGoalkeeper {
       physics.events.push(event);
       return event;
     }
-    const wound=this.wounds.hit(capsule,this._impactPoint,this._normal,ball.velocity,incoming,ball.position);
+    const wound=this.wounds.hit(capsule,this._impactPoint,this._normal,ball.velocity,incoming,ball.position,ball.curvePace);
     if(!wound)return null;
     this._lastDamage=physics.time;
     const event={type:'keeper-wound',...wound,normal:this._normal.clone(),speed:Math.sqrt(speedSq),time:physics.time};

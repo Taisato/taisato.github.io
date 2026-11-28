@@ -4,11 +4,14 @@ import {surfaceFrame,selectFaces,markMask,markMesh,bindMark,cutSurface} from './
 import {WoundStrands} from './wound-strands.js';
 
 const V=()=>new FT.Vector3();
-function woundKind(part,speed,incidence){
+function woundKind(part,speed,incidence,curvePace=1,ballNormalSpeed=speed*incidence){
   if(part==='body'&&speed>=70&&incidence*incidence>=.22)return 'hole';
   if(speed>=54&&incidence>=.50)return 'chip';
-  if(speed>=42&&incidence<.62&&incidence>=.20)return 'trace';
-  return speed>=32&&incidence>=.25?'mark':null;
+  if(speed>=48&&incidence<.62&&incidence>=.20)return 'trace';
+  // A base shot tops out at 38 m/s before the high/curved trajectory speed-up.
+  // Only the ball's closing speed into the surface counts toward a bruise.
+  const directSpeed=Math.min(ballNormalSpeed,speed*incidence)/curvePace;
+  return directSpeed>=36?'mark':null;
 }
 function anchorBone(capsule,part){
   if(part==='head')return 'head';
@@ -46,9 +49,10 @@ class KeeperImpactWounds {
     }else options={vertexColors:true,roughness:kind==='fold'?.35:.54,metalness:0,side:2};
     return this.materials[kind]=new FT.MeshStandardMaterial(options);
   }
-  hit(capsule,point,normal,velocity,incoming,ballCenter){
+  hit(capsule,point,normal,velocity,incoming,ballCenter,curvePace=1){
     if(!capsule||capsule.detached||!point||!normal||!velocity)return null;
-    const speed=velocity.length(),part=capsule.part||'body',kind=woundKind(part,speed,incoming/speed);
+    const speed=velocity.length(),part=capsule.part||'body';
+    const kind=woundKind(part,speed,incoming/speed,curvePace,-velocity.dot(normal));
     if(!kind||(kind==='hole'&&this.hole))return null;
     const boneName=anchorBone(capsule,part);
     if(!boneName)return null;

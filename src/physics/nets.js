@@ -69,6 +69,15 @@ class FootballGoalNets {
     const positions=relaxed.slice(),previous=relaxed.slice(),neighborSets=Array.from({length:pins.length},()=>new Set()),constraintLookup=new Map();
     for(let k=0;k<constraints.length;k+=4){const a=constraints[k],b=constraints[k+1];constraintLookup.set(Math.min(a,b)*4096+Math.max(a,b),k/4);if(constraints[k+3]<.001){neighborSets[a].add(b);neighborSets[b].add(a);}}
     const neighbors=neighborSets.map(s=>new Uint16Array(s)),neighborLinks=neighbors.map((list,a)=>new Uint16Array(Array.from(list,b=>constraintLookup.get(Math.min(a,b)*4096+Math.max(a,b)))));
+    // Each woven cell is two triangles. The only constraint crossing either
+    // triangle's interior is its other diagonal (a to d). Bending links run
+    // along grid lines. Record that topology before the first shot.
+    const intactSupport=new Uint16Array(pins.length),crossedDiagonal=new Uint16Array(triangles.length/6);
+    for(let t=0;t<triangles.length;t+=6){
+      const a=triangles[t],d=triangles[t+4];
+      crossedDiagonal[t/6]=constraintLookup.get(Math.min(a,d)*4096+Math.max(a,d));
+      for(let j=0;j<6;j++)intactSupport[triangles[t+j]]++;
+    }
     const seamEdges=[],faceEdges=new Map();
     for(let pi=0;pi<panels.length;pi++){
       const panel=panels[pi];
@@ -95,9 +104,9 @@ class FootballGoalNets {
       velocity:new Float32Array(rest.length),normalPositions:new Float32Array(rest.length),normals:new Float32Array(rest.length),normalsDirty:false,inverseMass:mass,
       indices:new Uint16Array(triangles),panels,constraints:links,lambda:new Float32Array(linkCount),
       endpoints,restSquared,linkType,types,queryDisplacement:Infinity,
-      neighbors,neighborLinks,constraintLookup,seamEdges:new Uint16Array(seamEdges),visited:new Uint32Array(pins.length),
+      neighbors,neighborLinks,intactSupport,crossedDiagonal,seamEdges:new Uint16Array(seamEdges),visited:new Uint32Array(pins.length),
       triangleActive:new Uint8Array(triangles.length/3).fill(1),constraintActive:new Uint8Array(constraints.length/4).fill(1),
-      nodeDamage:new Float32Array(pins.length),damageRest:rest.slice(),nodeSupport:new Uint16Array(pins.length),edgeSupport:new Uint8Array(constraints.length/4),
+      nodeDamage:new Float32Array(pins.length),damageRest:rest.slice(),nodeSupport:new Uint16Array(pins.length),
       tornTriangles:new Uint16Array(triangles.length/3),tornCount:0,tearCount:0,damageRevision:0,tears:[],lastTearTime:-10,
       bootStates:[0,1].map(()=>({id:null,mask:0,sides:new Int8Array(4),lastTouch:new Float64Array(4)})),
       half,top,front:sign*FB.halfLength,back:sign*(FB.halfLength+FB.goalDepth),
@@ -109,7 +118,7 @@ class FootballGoalNets {
       if(!repair&&net.tearCount){net.ballInside=null;net.exteriorMask=0;net.revision++;continue;}
       net.queryDisplacement=Infinity;
       net.positions.set(net.relaxed);net.previous.set(net.relaxed);net.velocity.fill(0);net.lambda.fill(0);net.normals.fill(0);net.normalsDirty=false;net.sleeping=true;net.active=false;net.quietTime=0;net.maxDisplacement=net.relaxedDisplacement;net.maxSpeed=0;net.ballInside=null;net.exteriorMask=0;net.ballContact=false;net.footContact=false;net.revision++;
-      if(repair){net.triangleActive.fill(1);net.constraintActive.fill(1);net.nodeDamage.fill(0);net.damageRest.set(net.rest);net.nodeSupport.fill(0);net.edgeSupport.fill(0);net.tornCount=0;net.tearCount=0;net.tears.length=0;net.lastTearTime=-10;net.damageRevision++;}
+      if(repair){net.triangleActive.fill(1);net.constraintActive.fill(1);net.nodeDamage.fill(0);net.damageRest.set(net.rest);net.nodeSupport.fill(0);net.tornCount=0;net.tearCount=0;net.tears.length=0;net.lastTearTime=-10;net.damageRevision++;}
     }
     if(repair)this.time=0;
   }
@@ -289,40 +298,22 @@ class FootballGoalNets {
     }
     if(earliest<=1){net.ballInside=inside;net.exteriorMask=mask;}
   }
-  _linkCrossesTriangle(net,k,t,axis){
-    // Strict interior overlap: a surviving boundary cord stays attached, but
-    // diagonal/shear and two-knot bending links cannot bridge an open hole.
-    const p=net.rest,c=net.constraints,idx=net.indices,a=idx[t]*3,b=idx[t+1]*3,d=idx[t+2]*3,s=(c[k]|0)*3,e=(c[k+1]|0)*3;
-    if(Math.abs(p[s+axis]-p[a+axis])>1e-5||Math.abs(p[e+axis]-p[a+axis])>1e-5)return false;
-    const u=axis===0?1:0,v=axis===2?1:2,bx=p[b+u]-p[a+u],by=p[b+v]-p[a+v],cx=p[d+u]-p[a+u],cy=p[d+v]-p[a+v],det=bx*cy-by*cx;
-    if(Math.abs(det)<1e-12)return false;
-    const sx=p[s+u]-p[a+u],sy=p[s+v]-p[a+v],ex=p[e+u]-p[a+u],ey=p[e+v]-p[a+v],b0=(sx*cy-sy*cx)/det,c0=(bx*sy-by*sx)/det,b1=(ex*cy-ey*cx)/det,c1=(bx*ey-by*ex)/det;
-    let lo=0,hi=1;
-    for(let i=0;i<3;i++){
-      const start=i===0?1-b0-c0:i===1?b0:c0,finish=i===0?1-b1-c1:i===1?b1:c1,delta=finish-start;
-      if(Math.abs(delta)<1e-12){if(start<1e-6)return false;}
-      else{const edge=(1e-6-start)/delta;if(delta>0)lo=Math.max(lo,edge);else hi=Math.min(hi,edge);if(hi<=lo)return false;}
-    }
-    return hi-lo>1e-5;
-  }
   _rebuildDamage(net,firstTorn){
-    const idx=net.indices,support=net.nodeSupport,damage=net.nodeDamage,edges=net.edgeSupport,c=net.constraints;
-    support.fill(0);damage.fill(0);edges.fill(0);
-    for(let t=0;t<idx.length;t+=3){
-      const a=idx[t],b=idx[t+1],d=idx[t+2];
-      if(net.triangleActive[t/3]){
-        support[a]++;support[b]++;support[d]++;
-        for(let e=0;e<3;e++){const x=e===0?a:e===1?b:d,y=e===0?b:e===1?d:a,key=net.constraintLookup.get(Math.min(x,y)*4096+Math.max(x,y));if(key!==undefined)edges[key]=1;}
-      }else{damage[a]=damage[b]=damage[d]=1;}
-    }
-    for(let k=0;k<c.length;k+=4){
-      if(!net.constraintActive[k/4]||edges[k/4])continue;
-      if(!support[c[k]|0]||!support[c[k+1]|0]){net.constraintActive[k/4]=0;continue;}
-      for(const panel of net.panels){
-        const end=panel.triangleStart+panel.triangleCount;
-        for(let i=firstTorn;i<net.tornCount;i++){const t=net.tornTriangles[i]*3;if(t>=panel.triangleStart&&t<end&&this._linkCrossesTriangle(net,k,t,panel.axis)){net.constraintActive[k/4]=0;break;}}
-        if(!net.constraintActive[k/4])break;
+    const support=net.nodeSupport,active=net.constraintActive;
+    if(firstTorn===0)support.set(net.intactSupport);
+    for(let i=firstTorn;i<net.tornCount;i++){
+      const triangle=net.tornTriangles[i];
+      active[net.crossedDiagonal[triangle>>1]]=0;
+      for(let j=triangle*3;j<triangle*3+3;j++){
+        const node=net.indices[j];
+        support[node]--;net.nodeDamage[node]=1;
       }
+    }
+    // Keep the old boundary rule: a cord along the rim survives while
+    // both knots still belong to at least one remaining triangle.
+    const c=net.constraints;
+    for(let i=0;i<active.length;i++){
+      if(!support[c[i*4]]||!support[c[i*4+1]])active[i]=0;
     }
   }
   _tear(net,physics,panelIndex,triangle,speed){
@@ -367,13 +358,23 @@ class FootballGoalNets {
     const from=physics._previous,to=physics.ball.position;if(from.distanceToSquared(to)<1e-14)return false;
     for(let pi=0;pi<net.panels.length;pi++){
       const panel=net.panels[pi];if(-physics.ball.velocity.getComponent(panel.axis)*panel.inward<=0)continue;
-      for(let t=panel.triangleStart;t<panel.triangleStart+panel.triangleCount;t+=3){
-        if(!net.triangleActive[t/3]||!this._segmentTriangle(net,t,from,to))continue;
-        const n=this._normal;if(n.getComponent(panel.axis)*panel.inward<0)n.negate();
-        const travel=(to.x-from.x)*n.x+(to.y-from.y)*n.y+(to.z-from.z)*n.z;if(travel>=0)continue;
-        const ids=net.indices,bary=this._bary,vel=net.velocity;let relative=-physics.ball.velocity.dot(n);
-        for(let j=0;j<3;j++){const k=ids[t+j]*3;relative+=(vel[k]*n.x+vel[k+1]*n.y+vel[k+2]*n.z)*bary[j];}
-        if(relative>=this.tearSpeed&&this._tear(net,physics,pi,t,relative)){net.ballInside=false;net.exteriorMask=1<<pi;return true;}
+      // Bound the swept centre using the same maximum knot displacement as
+      // ordinary contact. A fast shot can take many substeps near the goal.
+      const plane=net.rest[panel.nodes[0]*3+panel.axis],start=from.getComponent(panel.axis),end=to.getComponent(panel.axis);
+      if(Math.max(start,end)<plane-net.queryDisplacement||Math.min(start,end)>plane+net.queryDisplacement)continue;
+      const rowTravel=panel.axis===1?Math.abs(from.z-to.z):Math.abs(from.y-to.y);
+      const perRow=panel.columns*6;
+      for(let row=0;row<panel.rows;row++){
+        if(!this._rowNear(net,panel,row,to,rowTravel))continue;
+        const first=panel.triangleStart+row*perRow;
+        for(let t=first;t<first+perRow;t+=3){
+          if(!net.triangleActive[t/3]||!this._segmentTriangle(net,t,from,to))continue;
+          const n=this._normal;if(n.getComponent(panel.axis)*panel.inward<0)n.negate();
+          const travel=(to.x-from.x)*n.x+(to.y-from.y)*n.y+(to.z-from.z)*n.z;if(travel>=0)continue;
+          const ids=net.indices,bary=this._bary,vel=net.velocity;let relative=-physics.ball.velocity.dot(n);
+          for(let j=0;j<3;j++){const k=ids[t+j]*3;relative+=(vel[k]*n.x+vel[k+1]*n.y+vel[k+2]*n.z)*bary[j];}
+          if(relative>=this.tearSpeed&&this._tear(net,physics,pi,t,relative)){net.ballInside=false;net.exteriorMask=1<<pi;return true;}
+        }
       }
     }
     return false;
