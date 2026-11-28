@@ -144,8 +144,13 @@ class FootballGoalkeeperVisual {
     if(alpha===null)alpha=1; // The ragdoll stands into a stationary ready pose.
     const effort=this.mix(fw.previousEffort,fw.effort,alpha)*feetWeight;
     const weight=this.mix(fw.previousWeight,fw.weight,alpha)*feetWeight;
-    const sway=weight*(.009+.019*effort);
+    const leftGuard=this.mix(fw.feet[0].previousGuard,fw.feet[0].guard,alpha)*feetWeight;
+    const rightGuard=this.mix(fw.feet[1].previousGuard,fw.feet[1].guard,alpha)*feetWeight;
+    const offload=leftGuard-rightGuard;
+    const guardedLoad=weight<0?-weight*leftGuard:weight*rightGuard;
+    const sway=weight*(.009+.019*effort)+offload*(.025+.011*effort);
     hipY-=effort*.038;hipY+=effort*Math.abs(weight)*.012;
+    hipY-=Math.max(leftGuard,rightGuard)*.012+guardedLoad*effort*.045;
     for(let i=0;i<2;i++){
       const f=fw.feet[i],a=this.ankleTargets[i];
       a.set(f.side*.231,.080,-.018+f.side*.018);
@@ -159,7 +164,8 @@ class FootballGoalkeeperVisual {
     }
     const legLead=this.ankleTargets[1].z-this.ankleTargets[0].z;
     const twist=footballClamp(legLead*.17,-.09,.09)*feetWeight;
-    this.hip.set(sway,hipY,0);this.rotate(this.bodyQ,-.09*(1-activeDive)-effort*.045,twist,-dir*roll-weight*.021);
+    const guardLean=offload*.035+weight*guardedLoad*.070;
+    this.hip.set(sway,hipY,0);this.rotate(this.bodyQ,-.09*(1-activeDive)-effort*.045,twist,-dir*roll-weight*.021-guardLean);
     this.upperQ.copy(this.bodyQ).multiply(this.q.setFromAxisAngle(this.up,-1.7*twist));
     this.bone.pelvis.position.copy(this.hip);this.bone.pelvis.quaternion.copy(this.bodyQ);
     this.bone.torso.position.set(0,-.01,0).applyQuaternion(this.bodyQ).add(this.hip);this.bone.torso.quaternion.copy(this.upperQ);

@@ -6,10 +6,11 @@ function colour(hex){
   return pigment.get(hex);
 }
 class Faces {
-  constructor(){this.p=[];this.c=[];}
+  constructor(anchors=null){this.p=[];this.c=[];this.anchors=anchors;this.vertices=anchors?[]:null;}
   tri(a,b,c,ca,cb=ca,cc=ca){
     for(const [v,h] of [[a,ca],[b,cb],[c,cc]]){
       this.p.push(v.x,v.y,v.z);const rgb=colour(h);this.c.push(rgb.r,rgb.g,rgb.b);
+      if(this.anchors)this.vertices.push(this.anchors.get(v));
     }
   }
   mesh(material,name){
@@ -17,7 +18,7 @@ class Faces {
     g.setAttribute('position',new FT.BufferAttribute(new Float32Array(this.p),3));
     g.setAttribute('color',new FT.BufferAttribute(new Float32Array(this.c),3));
     g.computeVertexNormals();g.computeBoundingSphere();
-    const m=new FT.Mesh(g,material);m.name=name;return m;
+    const m=this.anchors?new FT.SkinnedMesh(g,material):new FT.Mesh(g,material);m.name=name;return m;
   }
 }
 
@@ -128,9 +129,9 @@ function markMask(trace){
 
 // The UVs describe the impact in the bind pose. Its vertices, normals and
 // weights come from the underlying skin, including smoothing bones at joints.
-function bindMark(mesh,source,vertices){
+function bindAttributes(mesh,source,vertices,names){
   const g=mesh.geometry;
-  for(const name of ['position','normal','skinIndex','skinWeight']){
+  for(const name of names){
     const src=source.geometry.getAttribute(name);
     let dst=g.getAttribute(name);
     if(!dst){
@@ -142,6 +143,27 @@ function bindMark(mesh,source,vertices){
   }
   mesh.bind(source.skeleton,source.bindMatrix);
   mesh.frustumCulled=false;
+}
+function bindMark(mesh,source,vertices){
+  bindAttributes(mesh,source,vertices,['position','normal','skinIndex','skinWeight']);
+}
+
+// Bake the recess into the same release pose as the detached skin. The loose
+// chain has its own joint weights, including half-angle knee and elbow bones.
+function releaseChip(chip,visual,looseSkin,localVertices,origin){
+  const {mesh}=chip,g=mesh.geometry,positions=g.attributes.position;
+  const {skinIndex,skinWeight}=g.attributes;
+  const palette=visual.bones.map((b,i)=>new FT.Matrix4().multiplyMatrices(b.matrixWorld,
+    visual.skeleton.boneInverses[i]).multiply(visual.body.bindMatrix));
+  const p=V(),q=V();
+  for(let i=0;i<positions.count;i++){
+    p.fromBufferAttribute(positions,i);q.copy(p);
+    p.applyMatrix4(palette[skinIndex.getX(i)]);
+    if(skinWeight.getY(i))p.lerp(q.applyMatrix4(palette[skinIndex.getY(i)]),skinWeight.getY(i));
+    p.sub(origin);positions.setXYZ(i,p.x,p.y,p.z);
+  }
+  positions.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();
+  bindAttributes(mesh,looseSkin,localVertices,['skinIndex','skinWeight']);
 }
 function markMesh(section,data,rx,ry,mat,body){
   const uv=[],index=[];
@@ -184,8 +206,9 @@ function fragmentMesh(section,data,rx,ry,mat,bodyHeight){
   }
   return faces.p.length?faces.mesh(mat,'Impact fragment'):null;
 }
-function cutSurface(section,data,rx,ry,kind,mat,bodyHeight){
-  const edges=new Map(),faces=new Faces(),hole=kind==='hole',{projected}=data;
+function cutSurface(section,data,rx,ry,kind,mat,frame,body){
+  const edges=new Map(),hole=kind==='hole',{projected}=data;
+  const anchors=hole?null:new Map(),faces=new Faces(anchors);
   let deepest=0;
   for(const p of projected.values())deepest=Math.min(deepest,p.z);
   const depth=hole?Math.max(.115,-deepest):.038;
@@ -199,6 +222,7 @@ function cutSurface(section,data,rx,ry,kind,mat,bodyHeight){
     const shape=Math.sin(6.3*z-1.8*u)*.55+fold*.45;
     floor.set(v,new FT.Vector3(p.x*(.91+.03*Math.cos(2.8*z)),p.y*.94,
       p.z-.006-(1-r*r)*(.024+.008*shape)));
+    anchors.set(p,v);anchors.set(floor.get(v),v);
     const lit=.5+.5*shape,h=((51+42*lit)|0)<<16|((14+12*lit)|0)<<8|((26+13*lit)|0);
     floorColours.set(v,h);
   }
@@ -231,6 +255,7 @@ function cutSurface(section,data,rx,ry,kind,mat,bodyHeight){
     // A handful of lifted fabric/skin edges cast their own silhouette.
     if(va%17===0&&!back){
       const tip=new FT.Vector3((a.x+b.x)*.47,(a.y+b.y)*.47-.006,(a.z+b.z)*.5+.007);
+      if(anchors)anchors.set(tip,va);
       faces.tri(a,b,tip,0x652630,0x401d24,0x9b4343);
     }
   }
@@ -242,7 +267,29 @@ function cutSurface(section,data,rx,ry,kind,mat,bodyHeight){
     }
     return closest?closest.clone():new FT.Vector3(rx*u,ry*v,0);
   }
-  return {lining:faces.mesh(mat,'Recessed impact lining'),fragment:hole?null:fragmentMesh(section,data,rx,ry,mat,bodyHeight),depth,rimAt};
+  const lining=faces.mesh(mat,'Recessed impact lining');
+  let chip=null;
+  if(!hole){
+    const vertices=Uint16Array.from(faces.vertices),g=lining.geometry;
+    g.applyMatrix4(frame.frame);
+    // An outer lip must share the exact position and weights of its neighbour
+    // even when the cut crosses a joint or a UV seam.
+    const pos=g.attributes.position,skin=body.geometry.attributes.position,p=V(),q=V();
+    for(let i=0;i<vertices.length;i++){
+      if(p.fromBufferAttribute(pos,i).distanceToSquared(q.fromBufferAttribute(skin,vertices[i]))<1e-12)pos.copyAt(i,skin,vertices[i]);
+    }
+    bindAttributes(lining,body,vertices,['skinIndex','skinWeight']);
+    lining.boundingSphere=g.boundingSphere;
+    let anchor=0,nearest=Infinity;
+    // The first triangles form the recessed floor. Sample its centre for
+    // emission so the source follows the actual gouge through joint flexion.
+    for(let i=0;i<data.selected.length*3;i++){
+      const distance=p.fromBufferAttribute(pos,i).distanceToSquared(frame.center);
+      if(distance<nearest){nearest=distance;anchor=i;}
+    }
+    chip={mesh:lining,vertices,anchor,bindToBone:frame.bindToBone};
+  }
+  return {lining,chip,fragment:hole?null:fragmentMesh(section,data,rx,ry,mat,frame.center.y),depth,rimAt};
 }
 
-export {surfaceFrame,selectFaces,markMask,markMesh,bindMark,cutSurface};
+export {surfaceFrame,selectFaces,markMask,markMesh,bindMark,cutSurface,releaseChip};

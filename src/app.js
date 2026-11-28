@@ -597,6 +597,7 @@ class FootballApp {
       }
     }
     else if(event.type==='keeper-contact'){
+      if(event.wound)this.handleEvent(event.wound);
       if(event.footId){
         this.audio.keeperKick(speed??4,position);
         this.controls.pulse(event.footId,Math.min(.65,.16+(speed??0)*.035));

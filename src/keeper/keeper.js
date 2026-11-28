@@ -391,20 +391,23 @@ class FootballGoalkeeper {
       const mark = this._markCarrier(ball, attacker);
       const yawDelta = Math.atan2(Math.sin(mark.yaw - s.yaw), Math.cos(mark.yaw - s.yaw));
       s.yaw += Math.abs(yawDelta) < .001 ? yawDelta : yawDelta * (1 - Math.exp(-7 * dt));
-      const incoming = this.threat.valid && this._threatAge >= tuning.reaction &&
+      const solidHits = Math.min(3, this.wounds.solidHits);
+      const mobility = 1 - .018 * solidHits;
+      const incoming = this.threat.valid && this._threatAge >= tuning.reaction + .008 * solidHits &&
         (mark.control < .35 || this.threat.time < .40);
       const target = incoming ? this.threat.x : mark.x;
       const lateralLimit = 2.68 + Math.max(0,(this.homeZ-this.position.z)*this.goalEnd) * .8;
       const targetX = footballClamp(target, -lateralLimit, lateralLimit);
       const delta = targetX - this.position.x;
-      const maximum = incoming ? tuning.trackingSpeed : tuning.idleSpeed;
+      const maximum = (incoming ? tuning.trackingSpeed : tuning.idleSpeed) * mobility;
       const desired = Math.sign(delta) * Math.min(maximum, Math.sqrt(Math.abs(delta) * 17));
-      this.velocity.x += footballClamp(desired - this.velocity.x, -tuning.acceleration * dt, tuning.acceleration * dt);
+      const acceleration = tuning.acceleration * mobility * dt;
+      this.velocity.x += footballClamp(desired - this.velocity.x, -acceleration, acceleration);
       this.position.x += this.velocity.x * dt;
       const targetZ = mark.z;
       const depth = targetZ - this.position.z;
-      const depthSpeed = Math.sign(depth) * Math.min(1.85, Math.sqrt(Math.abs(depth) * 11));
-      this.velocity.z += footballClamp(depthSpeed - this.velocity.z, -6.5 * dt, 6.5 * dt);
+      const depthSpeed = Math.sign(depth) * Math.min(1.85 * mobility, Math.sqrt(Math.abs(depth) * 11));
+      this.velocity.z += footballClamp(depthSpeed - this.velocity.z, -6.5 * dt * mobility, 6.5 * dt * mobility);
       const depthStep = this.velocity.z * dt;
       if (depthStep * depth > 0 && Math.abs(depthStep) >= Math.abs(depth)) {
         this.position.z = targetZ; this.velocity.z = 0;
@@ -443,7 +446,7 @@ class FootballGoalkeeper {
         if (this._phaseTime >= tuning.recoveryDuration + reverseDelay) {this._phase('ready'); this._threatAge = 0;}
       }
     }
-    this.visual.footwork.step(s,dt);
+    this.visual.footwork.step(s,dt,this.wounds.chippedLegs);
     this.visual.updatePose(s);
     this.ragdoll.sampleAnimated(this.visual.landmarks, dt);
     this._capture();

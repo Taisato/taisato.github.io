@@ -14,9 +14,13 @@ export function warmImpactRendering(renderer,scene,keeper,blood,netVisual){
   const weights=new Float32Array(vertices*4);
   for(let i=0;i<vertices;i++)weights[i*4]=1;
   patch.setAttribute('skinWeight',new FT.BufferAttribute(weights,4));
-  const cap=new FT.SkinnedMesh(patch,keeper.injuries.material);
-  cap.bind(keeper.visual.skeleton,new FT.Matrix4());
-  stage.add(cap,new FT.Mesh(patch,keeper.injuries.material));
+  const capMaterial=keeper.injuries.material,cutMaterial=keeper.wounds.material('cut');
+  for(const material of [capMaterial,cutMaterial,keeper.wounds.material('mark')]){
+    const skin=new FT.SkinnedMesh(patch,material);
+    skin.bind(keeper.visual.skeleton,new FT.Matrix4());
+    stage.add(skin);
+  }
+  stage.add(new FT.Mesh(patch,capMaterial),new FT.Mesh(patch,cutMaterial));
 
   for(const batch of [blood.fluid,blood.ground]){
     const sample=new FT.InstancedMesh(batch.geometry,batch.material,1);

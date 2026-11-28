@@ -1,6 +1,6 @@
 import {FT} from '../../vendor/three.js';
 import {FB} from '../config.js';
-import {surfaceFrame,selectFaces,markMask,markMesh,bindMark,cutSurface} from './wound-surface.js';
+import {surfaceFrame,selectFaces,markMask,markMesh,bindMark,cutSurface,releaseChip} from './wound-surface.js';
 import {WoundStrands} from './wound-strands.js';
 
 const V=()=>new FT.Vector3();
@@ -11,7 +11,8 @@ function woundKind(part,speed,incidence,curvePace=1,ballNormalSpeed=speed*incide
   // A base shot tops out at 38 m/s before the high/curved trajectory speed-up.
   // Only the ball's closing speed into the surface counts toward a bruise.
   const directSpeed=Math.min(ballNormalSpeed,speed*incidence)/curvePace;
-  return directSpeed>=36?'mark':null;
+  if(directSpeed>=36)return 'mark';
+  return directSpeed>=32.5?'faint':null;
 }
 function anchorBone(capsule,part){
   if(part==='head')return 'head';
@@ -27,12 +28,14 @@ function footprint(kind,part){
   if(kind==='hole')return [.155,.164];
   if(kind==='trace')return part==='body'?[.132,.038]:[.087,.027];
   if(kind==='chip')return part==='body'?[.080,.067]:part==='head'?[.053,.044]:[.046,.057];
+  if(kind==='faint')return part==='body'?[.048,.039]:part==='head'?[.028,.025]:[.028,.034];
   return part==='body'?[.079,.064]:part==='head'?[.046,.041]:[.045,.056];
 }
 
 class KeeperImpactWounds {
   constructor(visual,injuries){
     this.visual=visual;this.injuries=injuries;this.items=[];this.fragments=[];this.serial=0;
+    this.solidHits=0;this.chippedLegs=[false,false];
     this.cuts=injuries.surfaceCuts;
     this.materials={};this.textures=[];this.hole=null;
     this.a=V();this.b=V();this.m=new FT.Matrix4();this.boneWorld=new FT.Matrix4();
@@ -40,8 +43,24 @@ class KeeperImpactWounds {
   }
   get active(){return this.items.length>0;}
   get torsoOpen(){return !!this.hole;}
+  updateMobility(){
+    this.solidHits=0;this.chippedLegs.fill(false);
+    for(const wound of this.items){
+      if(wound.loose)continue;
+      if(wound.kind==='mark'||wound.kind==='chip')this.solidHits++;
+      if(wound.kind==='chip'){
+        if(wound.part==='legL')this.chippedLegs[0]=true;
+        if(wound.part==='legR')this.chippedLegs[1]=true;
+      }
+    }
+  }
   material(kind){
     if(this.materials[kind])return this.materials[kind];
+    if(kind==='faint'){
+      const material=this.material('mark').clone();
+      material.opacity=.40;
+      return this.materials[kind]=material;
+    }
     let options;
     if(kind==='mark'||kind==='trace'){
       const map=markMask(kind==='trace');this.textures.push(map);
@@ -53,26 +72,41 @@ class KeeperImpactWounds {
     if(!capsule||capsule.detached||!point||!normal||!velocity)return null;
     const speed=velocity.length(),part=capsule.part||'body';
     const kind=woundKind(part,speed,incoming/speed,curvePace,-velocity.dot(normal));
-    if(!kind||(kind==='hole'&&this.hole))return null;
+    return this.apply(kind,capsule,point,normal,velocity,ballCenter);
+  }
+  kick(capsule,point,normal,velocity,directSpeed){
+    // These are real boot-surface speeds. A kick does not get a ball's
+    // launch multiplier, and only the portion driven into the keeper counts.
+    const kind=directSpeed>=16?'chip':directSpeed>=10.5?'mark':directSpeed>=6.5?'faint':null;
+    return this.apply(kind,capsule,point,normal,velocity);
+  }
+  apply(kind,capsule,point,normal,velocity,ballCenter){
+    if(!kind||capsule.detached||(kind==='hole'&&this.hole))return null;
+    const part=capsule.part||'body';
     const boneName=anchorBone(capsule,part);
     if(!boneName)return null;
     const visual=this.visual,bone=visual.bone[boneName],boneIndex=visual.bones.indexOf(bone);
     const section=this.injuries.layout.sections.find(s=>s.name===part);
-    const frame=surfaceFrame(visual,section,boneIndex,point,normal,velocity,kind,ballCenter??point.clone().addScaledVector(normal,FB.ballRadius));
+    if(kind==='hole'&&!ballCenter)ballCenter=point.clone().addScaledVector(normal,FB.ballRadius);
+    const frame=surfaceFrame(visual,section,boneIndex,point,normal,velocity,kind,ballCenter);
     if(!frame)return null;
-    const [rx,ry]=footprint(kind,part),decal=kind==='trace'||kind==='mark';
+    const [rx,ry]=footprint(kind,part),decal=kind==='trace'||kind==='mark'||kind==='faint';
+    let priorFaint=null;
     for(const w of this.items){
       if(w.part!==part||w.bone!==bone||w.center.distanceToSquared(frame.center)>.034**2)continue;
-      if(w.kind===kind||w.kind==='hole'||(decal&&w.kind==='chip'))return null;
+      if(w.kind===kind||w.kind==='hole'||(decal&&w.kind==='chip')||(kind==='faint'&&w.mark))return null;
+      if(w.kind==='faint')priorFaint=w;
     }
-    const replace=this.items.filter(w=>w.kind==='mark'||w.kind==='trace');
-    if(this.items.length>=(kind==='hole'?10:9)){
-      if(!replace.length)return null;
-      this.removeItem(replace[0]);
+    const replace=this.items.filter(w=>w.mark);
+    let evict=priorFaint;
+    if(!evict&&this.items.length>=(kind==='hole'?10:9)){
+      evict=replace.find(w=>w.kind==='faint')??(kind==='faint'?null:replace[0]);
+      if(!evict)return null;
     }
     const prior=this.cuts.get(part),seed=++this.serial;
-    const region=selectFaces(visual,section,frame,rx,ry,kind,seed,kind==='hole'?null:prior);
+    const region=selectFaces(visual,section,frame,rx,ry,kind==='faint'?'mark':kind,seed,kind==='hole'?null:prior);
     if(region.selected.length<2)return null;
+    if(evict)this.removeItem(evict);
     if(kind==='chip')for(const w of replace){
       if(this.items.includes(w)&&w.part===part&&w.center.distanceToSquared(frame.center)<Math.min(rx,ry)**2)this.removeItem(w);
     }
@@ -81,13 +115,16 @@ class KeeperImpactWounds {
     bone.add(root);root.matrixWorldNeedsUpdate=true;root.updateWorldMatrix(true,false);
     const w={id:'impact-'+seed,kind,part,root,base,bone,boneName,center:frame.center,rx,ry,depth:0,loose:false};
     this.items.push(w);
+    this.updateMobility();
     if(decal){
       w.mark=markMesh(section,region,rx,ry,this.material(kind),visual.body);
       w.mark.bindToBone=frame.bindToBone;root.add(w.mark.mesh);
       w.mark.mesh.updateMatrixWorld(true);
     }else{
-      const cut=cutSurface(section,region,rx,ry,kind,this.material('cut'),frame.center.y);
-      root.add(cut.lining);w.depth=cut.depth;
+      const cut=cutSurface(section,region,rx,ry,kind,this.material('cut'),frame,visual.body);
+      w.depth=cut.depth;w.chip=cut.chip;
+      (w.chip?visual.body:root).add(cut.lining);
+      cut.lining.updateMatrixWorld(true);
       const removed=prior??new Set();for(const t of region.selected)removed.add(t);
       this.cuts.set(part,removed);this.injuries.refreshSkin();
       if(cut.fragment)this.addFragment(root,cut.fragment,normal,velocity);
@@ -108,8 +145,8 @@ class KeeperImpactWounds {
     const inverse=opening.base.clone().invert(),intoOpening=new FT.Matrix4(),point=V();
     for(const prior of this.items.slice()){
       if(prior===opening||prior.bone!==opening.bone)continue;
-      intoOpening.multiplyMatrices(inverse,prior.mark?.bindToBone??prior.base);
-      const mesh=prior.root.children[0],g=mesh.geometry,pos=g.attributes.position,idx=g.index?.array;
+      intoOpening.multiplyMatrices(inverse,prior.mark?.bindToBone??prior.chip?.bindToBone??prior.base);
+      const mesh=prior.chip?.mesh??prior.root.children[0],g=mesh.geometry,pos=g.attributes.position,idx=g.index?.array;
       const count=idx?.length??pos.count,keep=[];
       for(let i=0;i<count;i+=3){
         const a=idx?idx[i]:i,b=idx?idx[i+1]:i+1,c=idx?idx[i+2]:i+2;
@@ -118,7 +155,12 @@ class KeeperImpactWounds {
         if((point.x/opening.rx)**2+(point.y/opening.ry)**2>=1||point.z>.1||point.z<-(opening.depth+.035))keep.push(a,b,c);
       }
       if(!keep.length)this.removeItem(prior);
-      else if(keep.length<count)g.setIndex(keep);
+      else if(keep.length<count){
+        g.setIndex(keep);
+        // Floor triangles precede the walls and still have their original
+        // vertex numbers. Move an excised source onto the surviving recess.
+        if(prior.chip&&!keep.includes(prior.chip.anchor))prior.chip.anchor=keep[0];
+      }
     }
   }
   addFragment(root,mesh,normal,velocity){
@@ -141,17 +183,23 @@ class KeeperImpactWounds {
     for(const w of this.items){
       if(w.part!==part||w.loose)continue;
       this.visual.root.parent.add(w.root);w.loose=true;
-      if(w.mark){
-        const skin=this.injuries.pieces.get(part).cut.object.children.find(child=>child.isSkinnedMesh);
+      const patch=w.mark??w.chip;
+      if(patch){
+        const cut=this.injuries.pieces.get(part).cut;
+        const skin=cut.object.children.find(child=>child.isSkinnedMesh);
         if(!vertexMap){
           const ids=this.injuries.layout.sections.find(s=>s.name===part).topology.vertices;
           vertexMap=new Map();for(let i=0;i<ids.length;i++)vertexMap.set(ids[i],i);
         }
-        const vertices=w.mark.vertices.map(id=>vertexMap.get(id));
-        bindMark(w.mark.mesh,skin,vertices);
+        const vertices=patch.vertices.map(id=>vertexMap.get(id));
+        if(w.chip){
+          releaseChip(w.chip,this.visual,skin,vertices,cut.origin);
+          skin.add(w.chip.mesh);w.chip.mesh.updateMatrixWorld(true);
+        }else bindMark(w.mark.mesh,skin,vertices);
       }
     }
     this.syncLoose();
+    this.updateMobility();
   }
   step(dt){
     if(!this.active||!(dt>0))return;
@@ -180,7 +228,11 @@ class KeeperImpactWounds {
   position(id,out){
     const w=this.items.find(item=>item.id===id);
     if(!w)return false;
-    if(w.rimAnchor)w.root.localToWorld(out.copy(w.rimAnchor));else w.root.getWorldPosition(out);
+    if(w.chip){
+      const {mesh,anchor}=w.chip;
+      mesh.getVertexPosition(anchor,out).applyMatrix4(mesh.matrixWorld);
+    }else if(w.rimAnchor)w.root.localToWorld(out.copy(w.rimAnchor));
+    else w.root.getWorldPosition(out);
     return true;
   }
   apertureContains(center,velocity,radius){
@@ -197,8 +249,10 @@ class KeeperImpactWounds {
     return true;
   }
   removeItem(w){
+    if(w.chip){w.chip.mesh.removeFromParent();w.chip.mesh.geometry.dispose();}
     w.root.removeFromParent();w.root.traverse(obj=>obj.geometry?.dispose());
     const i=this.items.indexOf(w);if(i>=0)this.items.splice(i,1);
+    this.updateMobility();
   }
   reset(){
     while(this.items.length)this.removeItem(this.items.at(-1));
