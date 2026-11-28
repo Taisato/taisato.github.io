@@ -120,6 +120,7 @@ class FootballPhysics {
     this._curlBoot = null;
     this.ball.curvePace = 1;
     this.ball.fromPlayerShot = false;
+    this.ball.shotOrigin = null;
     this._openingStrike = true;
     this._lastWindowContact = -Infinity;
     this._windowContactCount = 0;
@@ -148,6 +149,7 @@ class FootballPhysics {
     // A foot contact is classified after resolving its impulse. A continuing
     // follow-through retains the shot's curve until a fresh touch or deflection.
     if (surface !== 'foot') {
+      this.ball.shotOrigin = null;
       this.setShotFoot(null);
       if (this.techniques.active) this.techniques.redirect(surface);
     }
@@ -393,6 +395,7 @@ class FootballPhysics {
     b.curveMultiplier = source.curveMultiplier ?? 1;
     b.curvePace = source.curvePace ?? 1;
     b.fromPlayerShot = source.fromPlayerShot === true;
+    b.shotOrigin = source.shotOrigin ?? null;
     b.shotSurface.copy(source.shotSurface);
   }
 
@@ -763,6 +766,7 @@ class FootballPhysics {
     // dribbling range. Only a distinct player touch starts a new roll.
     if (event && !continuing) {
       b.fromPlayerShot = event.shot === true;
+      b.shotOrigin = event.shot ? event.position : null;
       this.setShotFoot(b.fromPlayerShot ? f.id : null, !!event.switchShot, !!event.farSide);
     }
     if (event && !event.shot) {

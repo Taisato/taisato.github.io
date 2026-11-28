@@ -507,7 +507,7 @@ class FootballGoalkeeper {
       physics.events.push(event);
       return event;
     }
-    const wound=this.wounds.hit(capsule,this._impactPoint,this._normal,ball.velocity,incoming,ball.position,ball.curvePace);
+    const wound=this.wounds.hit(capsule,this._impactPoint,this._normal,ball.velocity,incoming,ball.position,ball.curvePace,ball.shotOrigin);
     if(!wound)return null;
     this._lastDamage=physics.time;
     const event={type:'keeper-wound',...wound,normal:this._normal.clone(),speed:Math.sqrt(speedSq),time:physics.time};

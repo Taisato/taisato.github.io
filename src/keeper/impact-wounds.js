@@ -4,15 +4,20 @@ import {surfaceFrame,selectFaces,markMask,markMesh,bindMark,cutSurface,releaseCh
 import {WoundStrands} from './wound-strands.js';
 
 const V=()=>new FT.Vector3();
-function woundKind(part,speed,incidence,curvePace=1,ballNormalSpeed=speed*incidence){
+function woundKind(part,speed,incidence,curvePace=1,ballNormalSpeed=speed*incidence,shotRange=Infinity){
   if(part==='body'&&speed>=70&&incidence*incidence>=.22)return 'hole';
   if(speed>=54&&incidence>=.50)return 'chip';
   if(speed>=48&&incidence<.62&&incidence>=.20)return 'trace';
-  // A base shot tops out at 38 m/s before the high/curved trajectory speed-up.
-  // Only the ball's closing speed into the surface counts toward a bruise.
-  const directSpeed=Math.min(ballNormalSpeed,speed*incidence)/curvePace;
-  if(directSpeed>=36)return 'mark';
-  return directSpeed>=32.5?'faint':null;
+  // At close range an actual controller swing can bruise with an ordinary
+  // unboosted shot. Long shots and glancing contacts still need much more pace.
+  const normalSpeed=Math.min(ballNormalSpeed,speed*incidence);
+  const directSpeed=normalSpeed/curvePace;
+  if(directSpeed<10)return null;
+  const range=Math.max(0,Math.min(1,(shotRange-2.5)/11.5));
+  const glance=Math.max(0,Math.min(1,(.90-ballNormalSpeed/speed)/.25));
+  const difficulty=Math.max(range*range,glance);
+  if(directSpeed>=15+21*difficulty)return 'mark';
+  return directSpeed>=10+22.5*difficulty?'faint':null;
 }
 function anchorBone(capsule,part){
   if(part==='head')return 'head';
@@ -28,8 +33,8 @@ function footprint(kind,part){
   if(kind==='hole')return [.155,.164];
   if(kind==='trace')return part==='body'?[.132,.038]:[.087,.027];
   if(kind==='chip')return part==='body'?[.080,.067]:part==='head'?[.053,.044]:[.046,.057];
-  if(kind==='faint')return part==='body'?[.048,.039]:part==='head'?[.028,.025]:[.028,.034];
-  return part==='body'?[.079,.064]:part==='head'?[.046,.041]:[.045,.056];
+  if(kind==='faint')return part==='body'?[.056,.046]:part==='head'?[.034,.029]:[.034,.040];
+  return part==='body'?[.087,.071]:part==='head'?[.054,.047]:[.053,.064];
 }
 
 class KeeperImpactWounds {
@@ -58,26 +63,29 @@ class KeeperImpactWounds {
     if(this.materials[kind])return this.materials[kind];
     if(kind==='faint'){
       const material=this.material('mark').clone();
-      material.opacity=.40;
+      material.opacity=.56;
       return this.materials[kind]=material;
     }
     let options;
     if(kind==='mark'||kind==='trace'){
       const map=markMask(kind==='trace');this.textures.push(map);
-      options={map,transparent:true,alphaTest:.025,depthWrite:false,roughness:.69,side:2,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-1};
+      const bruise=kind==='mark';
+      options={map,transparent:true,alphaTest:bruise?.012:.025,depthWrite:false,roughness:bruise?.90:.69,
+        vertexColors:bruise,side:bruise?0:2,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-1};
     }else options={vertexColors:true,roughness:kind==='fold'?.35:.54,metalness:0,side:2};
     return this.materials[kind]=new FT.MeshStandardMaterial(options);
   }
-  hit(capsule,point,normal,velocity,incoming,ballCenter,curvePace=1){
+  hit(capsule,point,normal,velocity,incoming,ballCenter,curvePace=1,shotOrigin=null){
     if(!capsule||capsule.detached||!point||!normal||!velocity)return null;
     const speed=velocity.length(),part=capsule.part||'body';
-    const kind=woundKind(part,speed,incoming/speed,curvePace,-velocity.dot(normal));
+    const range=shotOrigin&&ballCenter?shotOrigin.distanceTo(ballCenter):Infinity;
+    const kind=woundKind(part,speed,incoming/speed,curvePace,-velocity.dot(normal),range);
     return this.apply(kind,capsule,point,normal,velocity,ballCenter);
   }
   kick(capsule,point,normal,velocity,directSpeed){
     // These are real boot-surface speeds. A kick does not get a ball's
     // launch multiplier, and only the portion driven into the keeper counts.
-    const kind=directSpeed>=16?'chip':directSpeed>=10.5?'mark':directSpeed>=6.5?'faint':null;
+    const kind=directSpeed>=16?'chip':directSpeed>=7.5?'mark':directSpeed>=4.5?'faint':null;
     return this.apply(kind,capsule,point,normal,velocity);
   }
   apply(kind,capsule,point,normal,velocity,ballCenter){
@@ -118,7 +126,9 @@ class KeeperImpactWounds {
     this.updateMobility();
     if(decal){
       w.mark=markMesh(section,region,rx,ry,this.material(kind),visual.body);
-      w.mark.bindToBone=frame.bindToBone;root.add(w.mark.mesh);
+      // Identical world and skinning matrices keep the decal at the same
+      // depth as the struck surface through animation in both eyes.
+      w.mark.bindToBone=frame.bindToBone;visual.body.add(w.mark.mesh);
       w.mark.mesh.updateMatrixWorld(true);
     }else{
       const cut=cutSurface(section,region,rx,ry,kind,this.material('cut'),frame,visual.body);
@@ -146,7 +156,7 @@ class KeeperImpactWounds {
     for(const prior of this.items.slice()){
       if(prior===opening||prior.bone!==opening.bone)continue;
       intoOpening.multiplyMatrices(inverse,prior.mark?.bindToBone??prior.chip?.bindToBone??prior.base);
-      const mesh=prior.chip?.mesh??prior.root.children[0],g=mesh.geometry,pos=g.attributes.position,idx=g.index?.array;
+      const mesh=prior.mark?.mesh??prior.chip?.mesh??prior.root.children[0],g=mesh.geometry,pos=g.attributes.position,idx=g.index?.array;
       const count=idx?.length??pos.count,keep=[];
       for(let i=0;i<count;i+=3){
         const a=idx?idx[i]:i,b=idx?idx[i+1]:i+1,c=idx?idx[i+2]:i+2;
@@ -194,8 +204,8 @@ class KeeperImpactWounds {
         const vertices=patch.vertices.map(id=>vertexMap.get(id));
         if(w.chip){
           releaseChip(w.chip,this.visual,skin,vertices,cut.origin);
-          skin.add(w.chip.mesh);w.chip.mesh.updateMatrixWorld(true);
         }else bindMark(w.mark.mesh,skin,vertices);
+        skin.add(patch.mesh);patch.mesh.updateMatrixWorld(true);
       }
     }
     this.syncLoose();
@@ -249,7 +259,8 @@ class KeeperImpactWounds {
     return true;
   }
   removeItem(w){
-    if(w.chip){w.chip.mesh.removeFromParent();w.chip.mesh.geometry.dispose();}
+    const patch=w.mark??w.chip;
+    if(patch){patch.mesh.removeFromParent();patch.mesh.geometry.dispose();}
     w.root.removeFromParent();w.root.traverse(obj=>obj.geometry?.dispose());
     const i=this.items.indexOf(w);if(i>=0)this.items.splice(i,1);
     this.updateMobility();

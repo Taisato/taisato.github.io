@@ -38,6 +38,36 @@ function entryPoint(position,indices,start,direction){
   }
   return near<.85?start.clone().addScaledVector(direction,near):null;
 }
+
+// Across a bent knee or shoulder the collision capsule and the visible skin
+// can rotate about different joints. Pick the patch on the posed outer skin,
+// then use its original vertex and weights to follow it through the next pose.
+function bruiseContact(visual,vertices,point,normal,bindNormal){
+  const {position,normal:normals,skinIndex,skinWeight}=visual.body.geometry.attributes;
+  const pose=visual.bones.map((bone,i)=>new FT.Matrix4().multiplyMatrices(
+    bone.matrixWorld,visual.skeleton.boneInverses[i]).multiply(visual.body.bindMatrix));
+  const inverse=new FT.Matrix4();
+  const outward=pose.map(matrix=>normal.clone().transformDirection(inverse.copy(matrix).invert()));
+  const rest=V(),a=V(),b=V(),n=V();
+  let best=Infinity,found=-1;
+  for(const v of vertices){
+    const first=skinIndex.getX(v),second=skinIndex.getY(v),w=skinWeight.getY(v);
+    rest.fromBufferAttribute(position,v);
+    a.copy(rest).applyMatrix4(pose[first]);
+    if(w)a.lerp(b.copy(rest).applyMatrix4(pose[second]),w);
+    a.sub(point);
+    const distance=a.lengthSq(),depth=a.dot(normal);
+    if(distance>.14**2)continue;
+    // Allow for the gap between the capsule and the cloth along the hit
+    // normal; favour a vertex directly under the strike.
+    const score=distance-.75*depth*depth;
+    if(score>=best)continue;
+    n.copy(outward[first]).lerp(outward[second],w).normalize();
+    if(b.fromBufferAttribute(normals,v).dot(n)<.22)continue;
+    bindNormal.copy(n);found=v;best=score;
+  }
+  return found;
+}
 function surfaceFrame(visual,section,boneIndex,point,normal,velocity,kind,ballCenter){
   const bindToBone=new FT.Matrix4().multiplyMatrices(visual.skeleton.boneInverses[boneIndex],visual.body.bindMatrix);
   const toBind=new FT.Matrix4().multiplyMatrices(visual.bones[boneIndex].matrixWorld,bindToBone).invert();
@@ -46,13 +76,18 @@ function surfaceFrame(visual,section,boneIndex,point,normal,velocity,kind,ballCe
   const {position,normal:normals}=visual.body.geometry.attributes;
   const pool=section.topology?.vertices??section.indices;
   const p=V(),localN=V();let best=Infinity,found=-1;
-  for(const v of pool){
-    p.fromBufferAttribute(position,v);
-    const d=p.distanceToSquared(contact);
-    if(d>=best||localN.fromBufferAttribute(normals,v).dot(n)<.22)continue;
-    best=d;found=v;
+  if(kind==='mark'||kind==='faint'){
+    found=bruiseContact(visual,pool,point,normal,n);
+  }else{
+    for(const v of pool){
+      p.fromBufferAttribute(position,v);
+      const d=p.distanceToSquared(contact);
+      if(d>=best||localN.fromBufferAttribute(normals,v).dot(n)<.22)continue;
+      best=d;found=v;
+    }
+    if(best>.12)return null;
   }
-  if(found<0||best>.12)return null;
+  if(found<0)return null;
   let center=V().fromBufferAttribute(position,found);
   if(kind==='hole'){
     const start=ballCenter.clone().applyMatrix4(toBind).addScaledVector(vec,-.13);
@@ -107,7 +142,9 @@ function markMask(trace){
     // Leave a genuinely transparent margin so UV clamping on large skin
     // triangles cannot stretch the last texel into a visible line.
     const border=Math.min(1,Math.max(0,(.92-Math.max(Math.abs(x),Math.abs(y)))*13));
-    const opacity=border*Math.min(1,Math.max(0,(1-r)*(trace?5.3:3.5)));
+    const inward=Math.min(1,Math.max(0,1-r));
+    const feather=Math.min(1,inward*1.45);
+    const opacity=border*(trace?Math.min(1,inward*5.3):feather*feather*(3-2*feather));
     let striae=0;
     if(trace)for(let line=0;line<4;line++){
       const mid=(line-1.6)*.24+.061*Math.sin(4*x+.66*line)+.045*x*x*(line-1);
@@ -116,11 +153,13 @@ function markMask(trace){
       striae=Math.max(striae,span*Math.exp(-across*across));
     }
     const edge=Math.exp(-((r-.58)**2)/.018);
-    const bright=trace?(.45+.55*striae):(.20+.36*edge+.16*Math.sin(angle*3+.7)**2);
+    const mottling=.50+.24*Math.sin(4*x+2*y+.6)*Math.cos(6*y-1.2)+.14*edge;
+    const bright=trace?(.45+.55*striae):mottling;
     const k=4*(j*n+i);
-    data[k]=mix(trace?71:63,trace?188:149,bright)+14*(grain-.5);
-    data[k+1]=mix(12,trace?44:31,bright);data[k+2]=mix(25,trace?37:47,bright);
-    data[k+3]=255*opacity*(trace?.53+.47*striae:.85);
+    data[k]=mix(trace?71:132,trace?188:194,bright)+14*(grain-.5);
+    data[k+1]=mix(trace?12:60,trace?44:110,bright);
+    data[k+2]=trace?mix(25,37,bright):mix(87,147,bright)*(.81+.19*inward);
+    data[k+3]=255*opacity*(trace?.53+.47*striae:.95);
   }
   const tex=new FT.DataTexture(data,n,n);tex.colorSpace=FT.SRGBColorSpace;
   tex.magFilter=FT.LinearFilter;tex.minFilter=1008;tex.generateMipmaps=true;tex.needsUpdate=true;
@@ -166,18 +205,27 @@ function releaseChip(chip,visual,looseSkin,localVertices,origin){
   bindAttributes(mesh,looseSkin,localVertices,['skinIndex','skinWeight']);
 }
 function markMesh(section,data,rx,ry,mat,body){
-  const uv=[],index=[];
+  const uv=[],index=[],colours=[];
+  const atlasUV=body.geometry.attributes.uv;
   const id=new Map();
   for(const t of data.selected)for(let j=0;j<3;j++){
     const v=section.indices[t*3+j];
     if(!id.has(v)){
       const a=data.projected.get(v);id.set(v,id.size);
       uv.push(.5+.5*a.x/rx,.5+.5*a.y/ry);
+      if(mat.vertexColors){
+        // Match the underlying atlas island. Skin takes a deep violet-red
+        // bruise; black kit needs a lighter, desaturated impact mark.
+        const tile=Math.floor(atlasUV.getX(v)*4)+4*Math.floor((1-atlasUV.getY(v))*4);
+        if(tile===6||tile===8||tile===15)colours.push(.44,.17,.42);
+        else colours.push(1,1,1);
+      }
     }
     index.push(id.get(v));
   }
   const geo=new FT.BufferGeometry();
   geo.setAttribute('uv',new FT.BufferAttribute(new Float32Array(uv),2));geo.setIndex(index);
+  if(colours.length)geo.setAttribute('color',new FT.BufferAttribute(new Float32Array(colours),3));
   const mesh=new FT.SkinnedMesh(geo,mat),vertices=Uint16Array.from(id.keys());
   mesh.name='Surface impact';mesh.renderOrder=1;bindMark(mesh,body,vertices);
   return {mesh,vertices};
