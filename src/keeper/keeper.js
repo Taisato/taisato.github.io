@@ -1,5 +1,5 @@
 import { FT } from "../../vendor/three.js";
-import { FB, footballClamp, KEEPER_PEAK_LEVEL } from "../config.js";
+import { FB, footballClamp, KEEPER_FREEROAM_LEVEL } from "../config.js";
 import { FootballPhysics } from "../physics/ball.js";
 import { FootballGoalkeeperVisual } from "./visuals.js";
 import { FootballKeeperRagdoll } from "./ragdoll.js";
@@ -8,16 +8,8 @@ import { KeeperInjuries, collisionPart, EXTREME_SHOT_SPEED } from "./injuries.js
 import { KeeperImpactWounds } from "./impact-wounds.js";
 
 const BALL_IMPACT = {strength: .40};
-const FREEROAM_DIFFICULTY_EQUIVALENT = 10;
 // Leave room for the planted foot, reaching glove, and the forward part of a dive.
 const MAX_SET_DEPTH = FB.goalAreaDepth - 1.1;
-
-const FREEROAM_KEEPER = Object.freeze({
-  reaction: .115, predictionInterval: .045,
-  trackingSpeed: 3.9, idleSpeed: 1.65, acceleration: 13,
-  diveLead: .45, diveTravel: 2.10, pushDuration: .075,
-  diveDuration: .64, landDuration: .25, recoveryDuration: 1.05
-});
 
 function smoothstep(start, end, value) {
   const t = footballClamp((value - start) / (end - start), 0, 1);
@@ -94,16 +86,17 @@ class FootballGoalkeeper {
   }
 
   setDifficulty(level = null) {
-    this.difficultyLevel = level == null ? null : footballClamp(Math.floor(Number.isFinite(level) ? level : 0), 0, KEEPER_PEAK_LEVEL);
-    if (this.difficultyLevel !== null) {
-      const progress = this.difficultyLevel / KEEPER_PEAK_LEVEL;
-      this._skill = .29 + .47 * progress;
-      this._lowSkill = .33 + .49 * (1 - (1 - progress) ** 1.55);
-      setKeeperTuning(this._tuning, this._skill);
-    } else if (this.keeperLevelOffset > 0) {
-      const practice = Math.max(0, FREEROAM_DIFFICULTY_EQUIVALENT - this.keeperLevelOffset);
-      setKeeperTuning(this._tuning, 1 - Math.exp(-practice / 6.5));
-    } else Object.assign(this._tuning, FREEROAM_KEEPER);
+    this.difficultyLevel = level == null ? null : Math.max(0,Math.floor(Number.isFinite(level) ? level : 0));
+    const effective = this.difficultyLevel ?? Math.max(0,KEEPER_FREEROAM_LEVEL-this.keeperLevelOffset);
+    // The early curve reaches 40% of the original ramp at level 15 and
+    // 100% at 75. Beyond it, another 150 goals earn half the remaining gain.
+    const portion = Math.min(1,effective / KEEPER_FREEROAM_LEVEL);
+    const progress = 8*portion / (3+5*portion);
+    const extraLevels = Math.max(0,effective-KEEPER_FREEROAM_LEVEL);
+    const lateGain = .07*(extraLevels/(150+extraLevels));
+    this._skill = .29 + .47*progress + lateGain;
+    this._lowSkill = .33 + .49*(1-(1-progress)**1.55) + lateGain;
+    setKeeperTuning(this._tuning, this._skill);
     Object.assign(this._readTuning, this._tuning);
     return this;
   }
@@ -226,11 +219,8 @@ class FootballGoalkeeper {
               FB.halfLength - end * this.homeZ, MAX_SET_DEPTH);
           }
           const profile = this._readTuning;
-          if (this.difficultyLevel === null) Object.assign(profile, this._tuning);
-          else {
-            const low = 1 - smoothstep(.55, 1.85, threat.y);
-            setKeeperTuning(profile, this._skill + (this._lowSkill - this._skill) * low);
-          }
+          const low = 1 - smoothstep(.55, 1.85, threat.y);
+          setKeeperTuning(profile, this._skill + (this._lowSkill - this._skill) * low);
           // A close shooter gets a quicker set and first push. The keeper still
           // has to cover the distance using the visible body before the ball arrives.
           const close = this._closeRange;
@@ -238,9 +228,7 @@ class FootballGoalkeeper {
           profile.pushDuration = Math.max(.044, profile.pushDuration * (1 - .26 * close) - .022 * close);
           profile.diveDuration *= 1 - .22 * close;
           // Springing high leaves less sideways travel during a full-stretch dive.
-          if (this.difficultyLevel !== null) {
-            profile.diveTravel -= .45 * smoothstep(1.4, 2.4, threat.y) * (1 - .7 * close);
-          }
+          profile.diveTravel -= .45 * smoothstep(1.4, 2.4, threat.y) * (1 - .7 * close);
         }
         return;
       }

@@ -5,7 +5,7 @@ import {HUD_HEIGHT,normalizeHUDHeight} from '../settings.js';
 const HUD_STRIP_PIXELS=132;
 const DEFAULT_STRIPS_DOWN=3;
 const HUD_FILL='rgba(8,13,29,.94)';
-const SCORE_LEFT=338, SCORE_Y=93, WHEEL_HEIGHT=56;
+const SCORE_CENTER=450, SCORE_MAX_WIDTH=236, SCORE_Y=93, WHEEL_HEIGHT=56;
 const SCORE_SETTLE_SECONDS=.16;
 function textRegion(c,regions,index,value,x,y,size,spacing,width,height){
  if(!regions)return;
@@ -66,37 +66,35 @@ function drawScore(c,position,practice,width,height,regions){
  const next=phase?String(Math.floor(position)+1).padStart(2,'0'):old;
  // When a new leading wheel is needed, make room progressively during the carry.
  const columns=old.length+phase*(next.length-old.length);
- const cell=Math.min(38,(practice?155:235)/columns),span=columns*cell;
+ const cell=Math.min(38,SCORE_MAX_WIDTH/columns),span=columns*cell;
+ const left=SCORE_CENTER-span/2;
  const fontSize=54*cell/38,top=SCORE_Y-WHEEL_HEIGHT/2;
  c.save();
- c.beginPath();c.rect(SCORE_LEFT,top,span,WHEEL_HEIGHT);c.clip();
+ c.beginPath();c.rect(left,top,span,WHEEL_HEIGHT);c.clip();
  const face=c.createLinearGradient(0,top,0,top+WHEEL_HEIGHT);
  face.addColorStop(0,'#070b15');face.addColorStop(.26,'#142036');
  face.addColorStop(.54,'#19263c');face.addColorStop(.84,'#101a2c');face.addColorStop(1,'#080f1c');
- c.fillStyle=face;c.fillRect(SCORE_LEFT,top,span,WHEEL_HEIGHT);
+ c.fillStyle=face;c.fillRect(left,top,span,WHEEL_HEIGHT);
  c.font='800 '+fontSize+'px Arial, "Liberation Sans", sans-serif';c.textAlign='center';c.textBaseline='middle';
+ // The centre of the font's em box sits below the centre of its numeral ink.
+ const zero=c.measureText('0');
+ const digitY=SCORE_Y+((zero.actualBoundingBoxAscent-zero.actualBoundingBoxDescent)||0)/2;
  const digits=old.padStart(next.length,' ');
  for(let i=0;i<next.length;i++){
-  const x=SCORE_LEFT+span-(next.length-i-.5)*cell;
+  const x=left+span-(next.length-i-.5)*cell;
   if(i){c.fillStyle='#29364a';c.fillRect(x-cell*.5,top+1,1,WHEEL_HEIGHT-2);}
   c.fillStyle=UI.white;
-  if(digits[i]===next[i])c.fillText(digits[i],x,SCORE_Y);
+  if(digits[i]===next[i])c.fillText(digits[i],x,digitY);
   else{
-   if(digits[i]!==' ')c.fillText(digits[i],x,SCORE_Y-phase*WHEEL_HEIGHT);
-   c.fillText(next[i],x,SCORE_Y+(1-phase)*WHEEL_HEIGHT);
+   if(digits[i]!==' ')c.fillText(digits[i],x,digitY-phase*WHEEL_HEIGHT);
+   c.fillText(next[i],x,digitY+(1-phase)*WHEEL_HEIGHT);
   }
  }
  // The narrow lips sit in front of the digits; both moving faces pass behind them.
- c.fillStyle='#0a101e';c.fillRect(SCORE_LEFT,top,span,2);c.fillRect(SCORE_LEFT,top+WHEEL_HEIGHT-2,span,2);
- c.fillStyle='#465369';c.fillRect(SCORE_LEFT,top+WHEEL_HEIGHT-1,span,1);
+ c.fillStyle='#0a101e';c.fillRect(left,top,span,2);c.fillRect(left,top+WHEEL_HEIGHT-2,span,2);
+ c.fillStyle='#465369';c.fillRect(left,top+WHEEL_HEIGHT-1,span,1);
  c.restore();
- let right=SCORE_LEFT+span;
- if(practice){
-  const goalsX=right+10;
-  label(c,'GOALS',goalsX,94,17,UI.muted,'left',600);
-  right=goalsX+c.measureText('GOALS').width;
- }
- if(regions)regions[2].set((SCORE_LEFT-2)/width,1-(top+WHEEL_HEIGHT+2)/height,(right+2)/width,1-(top-2)/height);
+ if(regions)regions[2].set((left-2)/width,1-(practice?136:top+WHEEL_HEIGHT+2)/height,(left+span+2)/width,1-(top-2)/height);
 }
 
 function drawHUD(c,s,width=900,height=250,textRegions=null,scorePosition=s.score||0,unlockName=''){
@@ -105,15 +103,18 @@ function drawHUD(c,s,width=900,height=250,textRegions=null,scorePosition=s.score
  const maxTouches=s.maxTouches??3,maxLives=s.maxLives??3;
  const touches=Math.max(0,Math.min(maxTouches,s.touches??s.touchesLeft??3)),lives=Math.max(0,Math.min(maxLives,s.lives??3));
  drawCapacity(c,touches,maxTouches,42,false);
- c.fillStyle=UI.line;c.fillRect(296,30,1,84);
+ c.fillStyle=UI.line;c.fillRect(302,30,1,84);
  if(s.practice){
-  label(c,DEMO_LABEL,338,42,27,UI.mint,'left',750);
-  textRegion(c,textRegions,1,DEMO_LABEL,338,42,27,0,width,height);
+  label(c,DEMO_LABEL,SCORE_CENTER,42,27,UI.mint,'center',750);
+  textRegion(c,textRegions,1,DEMO_LABEL,SCORE_CENTER,42,27,0,width,height);
+  label(c,'GOALS',SCORE_CENTER,129,14,UI.muted,'center',600);
  }else{
-  tracked(c,'GOALS',338,42,17,UI.muted,2);textRegion(c,textRegions,1,'GOALS',338,42,17,2,width,height);
+  c.font='600 17px Arial, "Liberation Sans", sans-serif';
+  const headingLeft=SCORE_CENTER-(c.measureText('GOALS').width+4*2)/2;
+  tracked(c,'GOALS',headingLeft,42,17,UI.muted,2);textRegion(c,textRegions,1,'GOALS',headingLeft,42,17,2,width,height);
  }
  drawScore(c,scorePosition,s.practice,width,height,textRegions);
- c.fillStyle=UI.line;c.fillRect(592,30,1,84);tracked(c,'LIVES',634,42,17,UI.muted,2);textRegion(c,textRegions,3,'LIVES',634,42,17,2,width,height);
+ c.fillStyle=UI.line;c.fillRect(598,30,1,84);tracked(c,'LIVES',634,42,17,UI.muted,2);textRegion(c,textRegions,3,'LIVES',634,42,17,2,width,height);
  drawCapacity(c,lives,maxLives,634,true);
  const over=s.phase==='gameover',result=s.phase==='result',word=over?(s.practice?'NEW BALL':'RUN OVER'):result?({goal:s.goalValue>1?'GOAL +'+s.goalValue:'GOAL',out:'OUT',saved:'SAVED',touches:'NO TOUCHES',miss:'MISS',retry:'RETRY'}[s.outcome]||'NEXT'):'';
  if(unlockName){
@@ -204,7 +205,7 @@ class FootballHUD{
    if(before===meter.position)return;
    // A moving drum only dirties the score area. Keep the main HUD and demo
    // label cached, and avoid repainting stationary frames during the settle beat.
-   const x=SCORE_LEFT-2,y=63,w=248,h=60;
+   const x=SCORE_CENTER-SCORE_MAX_WIDTH/2-2,y=63,w=SCORE_MAX_WIDTH+4,h=60;
    this.context.clearRect(x,y,w,h);this.context.fillStyle=HUD_FILL;this.context.fillRect(x,y,w,h);
    drawScore(this.context,meter.position,snapshot.practice,900,250,this.textRegions);
    if(this.desktopContext){this.desktopContext.clearRect(x,y,w,h);this.desktopContext.drawImage(this.canvas,x,y,w,h,x,y,w,h);}

@@ -70,7 +70,7 @@ In Freeroam, spawning a ball lets the keeper finish his movement or get back up.
 **3 TOUCH** starts each chance with a stationary ball and the player facing the guarded goal. You have three touches and three lives. Opening chances are central, 11–15 metres from the goal line. Scoring gradually introduces longer approaches, tighter angles and a more capable keeper. At 15 goals, starts average about 20.7 metres from the goal line, roughly 4.2 metres outside the penalty area. Starting depth remains bounded at 27 metres.
 
 - Score to regain one life, up to your current life limit, and move to a new chance.
-- The HUD rolls through every point in a goal award. Each number clicks into place, with a rising pitch on multi-point goals. The Freeroam Ability demo uses the same counter.
+- The goal counter sits in the middle of the HUD bar and rolls through every point in a goal award. Each number clicks into place, with a rising pitch on multi-point goals. The Freeroam Ability demo uses the same counter.
 - Lose one life when the ball goes out, the keeper secures it, or the final shot fails.
 - The final allowed touch gets time to complete its shot. The next distinct touch loses the chance.
 - By default, contacts less than 0.5 seconds apart count as one continuous sequence across both feet. Every contact still affects the ball normally.
@@ -84,7 +84,7 @@ Use the menu to switch modes, restart or recalibrate. Recalibration preserves th
 
 Your best score in a single 3 Touch run determines which trees can appear. You start with ten. Each new ten-goal personal milestone through 100 permanently adds one tree to the draft and the Freeroam switcher. The record saves when the ball scores, even if you leave before the run ends. Check the 3 Touch mode card or the run-over screen for your best. Progress is local to this browser.
 
-At 10, 20, 30 goals and every ten goals thereafter, time slows to quarter speed for the ability draft. Aim at an available card and hold the trigger until it fills. On desktop, hold the card or its number key (1–3). A multi-point goal earns a draft for each milestone it crosses.
+At 5, 10, 15 goals and every five goals thereafter, time slows to quarter speed for the ability draft. Aim at an available card and hold the trigger until it fills. On desktop, hold the card or its number key (1–3). A multi-point goal earns a draft for each milestone it crosses.
 
 Picking Phase I pins that tree in the same slot. Its next phase stays available until you take it. Phase III completes the tree and closes the slot. When all three trees are complete, the run continues with the finished build. A new run resets the slots and effects.
 

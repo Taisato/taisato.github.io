@@ -1,10 +1,10 @@
-import { FB, footballClamp, KEEPER_PEAK_LEVEL } from '../config.js';
+import { FB, footballClamp, KEEPER_FREEROAM_LEVEL } from '../config.js';
 import { outsidePenaltyArea } from '../physics/shot-surface.js';
 import { THREE_TOUCH_BASE_EFFECTS, addAbilityEffects, buildAbilityEffects, continuesTouchWindow, normalizeAbilityLevels } from './abilities.js';
 import { abilityReelPool, draftAbilityChoices, emptyAbilitySlots } from './ability-draft.js';
 
 const EMPTY_REWARDS=Object.freeze([]);
-const GOALS_PER_REWARD=10;
+const GOALS_PER_REWARD=5;
 const RECOVERY_SECONDS=2;
 const FIRST_TIME_PARRY_SECONDS=1;
 const DISTANCE_BANK_METERS=23;
@@ -37,7 +37,8 @@ class FootballChallenge {
     return this.effects.playerSpeed+(this.time<this._recoveryUntil?this.effects.recoverySpeedBonus:0);
   }
   get keeperDifficulty() {
-    return Math.max(0,Math.min(this.score,KEEPER_PEAK_LEVEL)-this.effects.keeperLevelOffset);
+    const level=this.drafts?this.score:KEEPER_FREEROAM_LEVEL;
+    return Math.max(0,level-this.effects.keeperLevelOffset);
   }
 
   get snapshot() {

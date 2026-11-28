@@ -7,7 +7,7 @@ const FB = Object.freeze({
   walkSpeed:4.3, sprintSpeed:5.8, turnSpeed:1.8
 });
 const footballClamp = (value,min,max)=>Math.max(min,Math.min(max,value));
-const KEEPER_PEAK_LEVEL = 75;
+const KEEPER_FREEROAM_LEVEL = 75;
 
 const SKY_OPTIONS = Object.freeze([
   {id:'quiet-orbit',name:'Blue'},
@@ -21,4 +21,4 @@ const SKY_OPTIONS = Object.freeze([
   {id:'rose',name:'Rose'},
   {id:'lime',name:'Lime'}
 ].map(Object.freeze));
-export { FB, footballClamp, KEEPER_PEAK_LEVEL, SKY_OPTIONS };
+export { FB, footballClamp, KEEPER_FREEROAM_LEVEL, SKY_OPTIONS };
