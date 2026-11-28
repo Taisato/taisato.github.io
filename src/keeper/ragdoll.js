@@ -131,6 +131,7 @@ class FootballKeeperRagdoll {
 
   reset() {
     this.active = false;
+    for(const name of NAMES)this.particles[name].detached=false;
     this.phase = 'ready';
     this.recoveryYaw = this.homeYaw;
     this.recoveryPosition.set(0, 0, 0);
@@ -199,11 +200,20 @@ class FootballKeeperRagdoll {
     return true;
   }
 
-  step(dt, readyLandmarks) {
+  detach(part) {
+    if(part==='head'){this.particles.head.detached=true;return;}
+    const side=part.slice(-1);
+    for(const joint of part.startsWith('arm')?['elbow','wrist','hand']:['knee','ankle','toe']){
+      this.particles[joint+side].detached=true;
+    }
+  }
+
+  step(dt, readyLandmarks, recover=true) {
     if (!this.active || !(dt > 0) || !Number.isFinite(dt)) return false;
     dt = Math.min(dt, .05);
     copyPose(this.previous, this.current);
     this.previousReadyWeight = this.readyWeight;
+    if(this.phase==='resting')return false;
     if (this.phase === 'getup') return this.getUp(dt, readyLandmarks);
     const substeps = Math.max(1, Math.ceil(dt * 120 - 1e-7));
     for (let i = 0; i < substeps; i++) this.fall(dt / substeps);
@@ -212,7 +222,8 @@ class FootballKeeperRagdoll {
     this.calmTime = coreSpeed < .63 ? this.calmTime + dt : 0;
     if ((this.fallTime >= this.minimumFall && this.calmTime >= .14 && this.current.pelvis.y < .70) ||
         (this.fallTime >= 1.75 && this.current.pelvis.y < .83) || this.fallTime >= 2.35) {
-      this.beginGetUp();
+      if(recover)this.beginGetUp();
+      else if(this.calmTime>.28||this.fallTime>3)this.phase='resting';
     }
     return false;
   }
@@ -272,6 +283,7 @@ class FootballKeeperRagdoll {
     const postX = FB.goalWidth * .5 + FB.postRadius;
     const barY = FB.goalHeight + FB.postRadius, goalZ = this.goalEnd * FB.halfLength;
     for (const name of NAMES) {
+      if(this.particles[name].detached)continue;
       const {position, radius} = this.particles[name];
       position.y = Math.max(name === 'handL' || name === 'handR' ? handFloor : radius, position.y);
       const dz = position.z - goalZ, combined = radius + FB.postRadius;
@@ -311,7 +323,7 @@ class FootballKeeperRagdoll {
       const p = this.current[name], velocity = this.velocity[name], old = this.integrationStart[name];
       const enteringY = velocity.y;
       velocity.subVectors(p, old).multiplyScalar(1 / dt).clampLength(0, 9.5);
-      if (this.particles[name].radius && p.y <= this.particles[name].radius + .0015) {
+      if (!this.particles[name].detached && this.particles[name].radius && p.y <= this.particles[name].radius + .0015) {
         velocity.x *= friction; velocity.z *= friction;
         if (enteringY < -.75 && old.y > p.y + .004) {
           const slide = 1 / (1 - enteringY * .24);

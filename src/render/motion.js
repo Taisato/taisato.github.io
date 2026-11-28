@@ -58,7 +58,7 @@ class FootballMotionSources {
       const s=this.sources[i+3],index=this._keeperIndices[i];
       const view=keeper.visual.capsules[index],physical=keeper.colliders[index];
       s.enabled=false;s.velocity.set(0,0,0);
-      if(!keeper.enabled||!keeper.visual.root.visible||!view||!physical||!(step>0)||!Number.isFinite(step))continue;
+      if(!keeper.enabled||!keeper.visual.root.visible||!view||!physical||physical.detached||!(step>0)||!Number.isFinite(step))continue;
       s.position.addVectors(view.a,view.b).multiplyScalar(.5);
       s.radius=view.radius+.5*view.a.distanceTo(view.b);
       // Collider history contains the real animated limb motion, including

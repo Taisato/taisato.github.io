@@ -116,6 +116,7 @@ class FootballKeeperPlayerContact {
         this.sourceB.set(this.center.x, top, this.center.z);
       }
       for (const capsule of keeper.colliders) {
+        if(capsule.detached)continue;
         this.keeperA.lerpVectors(capsule.previousA, capsule.a, alpha);
         this.keeperB.lerpVectors(capsule.previousB, capsule.b, alpha);
         const along = closestAxes(this.sourceA, this.sourceB, this.keeperA, this.keeperB,

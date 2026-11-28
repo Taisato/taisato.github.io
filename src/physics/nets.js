@@ -6,7 +6,7 @@ import { FB } from "../config.js";
 class FootballGoalNets {
   constructor() {
     this.goals=[this._makeGoal(-1),this._makeGoal(1)];
-    this.feet=[];this.footCount=0;this.dt=FB.fixedStep;this.time=0;this.tearSpeed=34.5;
+    this.feet=[];this.footCount=0;this.dt=FB.fixedStep;this.time=0;this.tearSpeed=36;
     this._normal=new FT.Vector3();this._surface=new FT.Vector3();this._point=new FT.Vector3();
     this._impulseNormal=new FT.Vector3();
     this._seamNormalA=new FT.Vector3();this._seamNormalB=new FT.Vector3();

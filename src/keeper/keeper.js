@@ -4,6 +4,7 @@ import { FootballPhysics } from "../physics/ball.js";
 import { FootballGoalkeeperVisual } from "./visuals.js";
 import { FootballKeeperRagdoll } from "./ragdoll.js";
 import { FootballKeeperPlayerContact } from "./player-contact.js";
+import { KeeperInjuries, collisionPart, EXTREME_SHOT_SPEED } from "./injuries.js";
 
 const BALL_IMPACT = {strength: .40};
 const FREEROAM_DIFFICULTY_EQUIVALENT = 10;
@@ -50,6 +51,7 @@ class FootballGoalkeeper {
     this.position = new V(0, 0, this.homeZ);
     this.velocity = new V();
     this.visual = new FootballGoalkeeperVisual(field);
+    this.injuries = new KeeperInjuries(this.visual);
     this.ragdoll = new FootballKeeperRagdoll(this.goalEnd);
     this.playerContact = new FootballKeeperPlayerContact();
     this.state = {
@@ -134,6 +136,8 @@ class FootballGoalkeeper {
 
   reset() {
     this.resetAbilityChance();
+    this.injuries.reset();this._lastSever=-Infinity;
+    for(const c of this.visual.capsules)c.detached=false;
     this.ragdoll.reset(); this._ragdollHandoff = false; this._lastRagdollImpact = -Infinity;
     this.position.set(0, 0, this.homeZ); this.velocity.set(0, 0, 0);
     this.state.phase = 'ready'; this.state.phaseProgress = 0;
@@ -172,14 +176,16 @@ class FootballGoalkeeper {
       let capsule = this.colliders[i];
       if (!capsule) {
         capsule = {a: new FT.Vector3(), b: new FT.Vector3(), previousA: new FT.Vector3(),
-          previousB: new FT.Vector3(), aName: source.aName, bName: source.bName, radius: source.radius, kind: source.kind};
+          previousB: new FT.Vector3(), aName: source.aName, bName: source.bName, radius: source.radius, kind: source.kind,
+          part:collisionPart(source),detached:false};
         this.colliders[i] = capsule; initial = true;
       }
       capsule.previousA.copy(capsule.a); capsule.previousB.copy(capsule.b);
       capsule.a.copy(source.a); capsule.b.copy(source.b);
       capsule.radius = source.radius; capsule.kind = source.kind;
+      if(initial)capsule.detached=false;
       if (initial) {capsule.previousA.copy(capsule.a); capsule.previousB.copy(capsule.b);}
-      maxTravelSquared = Math.max(maxTravelSquared, capsule.a.distanceToSquared(capsule.previousA), capsule.b.distanceToSquared(capsule.previousB));
+      if(!capsule.detached)maxTravelSquared = Math.max(maxTravelSquared, capsule.a.distanceToSquared(capsule.previousA), capsule.b.distanceToSquared(capsule.previousB));
     }
     this.maxTravel = Math.sqrt(maxTravelSquared);
   }
@@ -282,6 +288,10 @@ class FootballGoalkeeper {
     return true;
   }
 
+  woundPosition(part,target,detached=false) {
+    return this.injuries.woundPosition(part,target,detached);
+  }
+
   _updateRagdoll(dt) {
     const ragdoll = this.ragdoll, s = this.state;
     let readyLandmarks;
@@ -295,7 +305,7 @@ class FootballGoalkeeper {
       this.visual.captureRagdollRecoveryPose();
       readyLandmarks = this.visual.landmarks;
     }
-    if (ragdoll.step(dt, readyLandmarks)) {
+    if (ragdoll.step(dt, readyLandmarks, !this.injuries.active)) {
       this._copyState(s, this.getupState);
       this.visual.footwork.reset(s);
       this._ragdollHandoff = true;
@@ -349,6 +359,7 @@ class FootballGoalkeeper {
   update(dt, ball, attacker) {
     if (!this.enabled || !(dt > 0) || !Number.isFinite(dt)) return;
     dt = Math.min(dt, .05); this._fixedDt = dt;
+    if(this.injuries.active)this.injuries.step(dt);
     this._copyState(this.previousState, this.state);
     this.time += dt; this.state.time = this.time;
     this._ragdollHandoff = false;
@@ -431,6 +442,7 @@ class FootballGoalkeeper {
     if (!this.enabled) return;
     const s = this.renderState, a = this.previousState, b = this.state;
     alpha = footballClamp(alpha, 0, 1);
+    if(this.injuries.active)this.injuries.render(alpha);
     if (this.ragdoll.active || this._ragdollHandoff) {
       this.visual.updateRagdollPose(this.ragdoll.sample(alpha));
       return;
@@ -461,6 +473,7 @@ class FootballGoalkeeper {
     const dt = this._fixedDt;
     for (let i = 0; i < this.colliders.length; i++) {
       const capsule = this.colliders[i];
+      if(capsule.detached)continue;
       this._a.lerpVectors(capsule.previousA, capsule.a, alpha);
       this._b.lerpVectors(capsule.previousB, capsule.b, alpha);
       this._axis.subVectors(this._b, this._a);
@@ -482,9 +495,25 @@ class FootballGoalkeeper {
       ball.position.addScaledVector(this._normal, sum - distance + .00015);
       const incoming = -this._relative.copy(ball.velocity).sub(this._surface).dot(this._normal);
       if (incoming <= 0) continue;
+      let separated=false;
+      if(capsule.part&&ball.fromPlayerShot&&physics.time-this._lastSever>.10){
+        const speedSq=ball.velocity.lengthSq();
+        if(speedSq>=EXTREME_SHOT_SPEED**2&&incoming*incoming>=.22*speedSq){
+          this._impactPoint.copy(this._point).addScaledVector(this._normal,capsule.radius);
+          const cut=this.injuries.detach(capsule.part,ball.velocity,this._impactPoint);
+          if(cut){
+            separated=true;this._lastSever=physics.time;
+            for(let j=0;j<this.colliders.length;j++)if(this.colliders[j].part===capsule.part){
+              this.colliders[j].detached=true;this.visual.capsules[j].detached=true;
+            }
+            this.ragdoll.detach(capsule.part);
+            physics.events.push({type:'keeper-sever',part:capsule.part,speed:Math.sqrt(speedSq),time:physics.time,...cut});
+          }
+        }
+      }
       physics.redirectPlayerShot('keeper');
       const centerHit = capsule.aName === 'pelvis' || capsule.aName === 'head';
-      if ((this.ragdoll.active && incoming > 5.5) || (!this.ragdoll.active && centerHit && incoming > 24)) {
+      if (separated || (this.ragdoll.active && incoming > 5.5) || (!this.ragdoll.active && centerHit && incoming > 24)) {
         this._impactPoint.copy(this._point).addScaledVector(this._normal, capsule.radius);
         this._impactVelocity.copy(this._normal).multiplyScalar(-Math.min(incoming, 18));
         this.receiveImpact(this._impactVelocity, this._impactPoint, capsule, BALL_IMPACT);
@@ -512,6 +541,7 @@ class FootballGoalkeeper {
   }
 
   dispose() {
+    this.injuries.dispose();
     if (this.visual.dispose) this.visual.dispose();
     else if (this.visual.group) this.visual.group.removeFromParent();
     this.colliders.length = 0;

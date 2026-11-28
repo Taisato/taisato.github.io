@@ -2,9 +2,9 @@
 
 All 15 supplied recordings are included and connected. The original MP3 bytes are preserved; files were given consistent names. Audio uses `assets/audio/manifest.json`.
 
-The score counter uses the goal-frame recording with a softer attack and a short metallic ring. Successive ticks in a multi-point award rise in pitch.
+The score counter uses a quiet metallic tick from the goal-frame recording. Each tick has a centred attack and a short, damped stereo echo. Successive ticks in a multi-point award rise in pitch.
 
-Each ability earned at a high-score milestone plays an original four-note chime when its banner appears. The game synthesizes the tuned metallic notes locally and mixes them over the wind.
+Each ability earned at a high-score milestone plays a four-note chime when its banner appears. A narrow speaker tone and gentle saturation give it the muffled sound of a stadium intercom.
 
 ## Installed files
 

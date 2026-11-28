@@ -10,6 +10,7 @@ import { FootballMotionSources } from "./render/motion.js";
 import { FootballShotTrail } from "./render/shot-trail.js";
 import { xrRenderPlan } from "./render/xr-resolution.js";
 import { FootballGoalkeeper } from "./keeper/keeper.js";
+import { KeeperBlood } from "./render/keeper-blood.js";
 import { FootballControls } from "./player/controls.js";
 import { FootballInterface } from "./ui/menu.js";
 import { FootballCalibrationPanel } from "./ui/calibration.js";
@@ -53,6 +54,7 @@ class FootballApp {
     this.shotTrail=new FootballShotTrail(this.scene);
     this.nets=new FootballGoalNets();this.netVisual=new FootballGoalNetVisual(this.field,this.nets);
     this.goalkeeper=new FootballGoalkeeper(this.field,-1);
+    this.keeperBlood=new KeeperBlood(this.field,this.goalkeeper);
     this.controls=new FootballControls(this.scene,this.rig,this.camera,this.field);
     this.progression=progression;
     this.progression.refresh();
@@ -280,7 +282,7 @@ class FootballApp {
         this.restart();
         if(menu){this.setMenu(true);this.setMenuPage(page,false,category);}
       }else if(this.active){
-        this.hud.resetScore();
+        this.hud.resetScore();this.keeperBlood.clear();this.goalkeeper.reset();
         if(this.hasPracticeAbilities)this.practice.practiceBall(this.practiceLevels);
         this.applyChallengeEffects();
       }
@@ -331,6 +333,7 @@ class FootballApp {
       if(this.practice.active){
         this.practice.setPracticeBuild(this.practiceLevels);
       }else if(this.hasPracticeAbilities){
+        this.resetChanceKeeper();
         this.practice.practiceBall(this.practiceLevels);
       }
       this.applyChallengeEffects();
@@ -468,6 +471,8 @@ class FootballApp {
     return alpha+lead*free*free*(3-2*free);
   }
   clearChallengePresentation() {
+    this.keeperBlood.clear();
+    if(!this.active&&this.goalkeeper.injuries.active)this.goalkeeper.reset();
     this.hud.resetScore();this.hud.hide();this.rewardPicker.hide();this.shotTrail.clear();this.rewardAwaitRelease=false;
   }
   applyChallengeEffects() {
@@ -503,6 +508,9 @@ class FootballApp {
   advanceChance() {
     this.placeChance(this.challenge.next());
   }
+  resetChanceKeeper() {
+    this.keeperBlood.clearSources();this.goalkeeper.reset();
+  }
   placeChance(chance) {
     if(!chance)return;
     this.motion.reset();
@@ -510,7 +518,7 @@ class FootballApp {
     this.spawnPoint.set(chance.player.x,0,chance.player.z);this.controls.place(this.spawnPoint,chance.yaw);
     this.spawnPoint.set(chance.ball.x,chance.ball.y,chance.ball.z);
     this.audio.resetBall();this.physics.reset(this.spawnPoint);
-    this.goalkeeper.setDifficulty(chance.difficulty);this.goalkeeper.reset();
+    this.goalkeeper.setDifficulty(chance.difficulty);this.resetChanceKeeper();
     // Automatic chances advance after this frame's feet were prepared. Move
     // the scene-root leg meshes now, then seed zero-motion contact histories
     // before the new rig position can be rendered or used by the next step.
@@ -541,8 +549,8 @@ class FootballApp {
     if(this.hasPracticeAbilities||this.practice.active){
       this.practice.practiceBall(this.practiceLevels);this.applyChallengeEffects();
     }
-    this.goalkeeper.resetAbilityChance();
-    this.physics.reset(this.spawnPoint);this.goalkeeper.clearContacts();this.nets.clearContacts(true);this.controls.invalidate();this.syncBallHistory();
+    this.resetChanceKeeper();
+    this.physics.reset(this.spawnPoint);this.nets.clearContacts(true);this.controls.invalidate();this.syncBallHistory();
   }
   setMenu(show) {
     if(!show&&this.mode==='challenge'&&this.challenge.phase==='gameover'&&!this.calibrationFromGameover)show=true;
@@ -572,6 +580,9 @@ class FootballApp {
       }
     }else if(event.type==='frame')this.audio.frame(speed??2,position);
     else if(event.type==='save')this.audio.save(speed??4,position,event.surface);
+    else if(event.type==='keeper-sever'){
+      if(this.activeRules?.phase!=='gameover')this.keeperBlood.hit(event.part,position,event.direction);
+    }
     else if(event.type==='keeper-contact'){
       if(event.footId){
         this.audio.keeperKick(speed??4,position);
@@ -666,6 +677,7 @@ class FootballApp {
       if(this.audio.paused===audioActive)this.audio.pause(!audioActive);
       const roundResult=this.mode==='challenge'&&(this.challenge.phase==='result'||this.challenge.phase==='gameover');
       const rules=this.activeRules;
+      let simulatedSteps=0;
       this.controls.speedMultiplier=rules?.movementSpeedMultiplier??1;
       this.controls.move(inputDt,blocked||roundResult);if(!pointedMenu)this.controls.prepareFeet(inputDt,blocked);
       this.goalkeeper.preparePlayerContact(this.controls.headWorld,inputDt,blocked||roundResult||rawDt>.1);
@@ -676,6 +688,7 @@ class FootballApp {
         // its actual sampled duration so that a hitch cannot power up a kick.
         let previousSampleTime=oldAccumulator>1e-9?-this.inputRemainder:0;
         for(let step=0;step<count;step++){
+          simulatedSteps++;
           this.syncBallHistory();
           const sampleAlpha=simulationDt>0?footballClamp(((step+1)*FB.fixedStep-oldAccumulator)/simulationDt,0,1):1;
           const sampleTime=sampleAlpha*inputDt,elapsed=sampleTime-previousSampleTime;
@@ -695,6 +708,7 @@ class FootballApp {
             this.modeInput.previous=this.ballBefore;
             const result=rules.update(FB.fixedStep,this.modeInput);
             if(result){
+              if(rules.phase==='gameover')this.keeperBlood.clear();
               if(result==='goal'){
                 this.hud.awardGoal(rules.snapshot);
                 if(rules===this.challenge&&rules.score>this.progression.highScore){
@@ -727,6 +741,7 @@ class FootballApp {
       // Height, rotation and the contact shadow all use the same rendered pose.
       this.field.updateBall(this.renderBall);
       this.goalkeeper.render(worldBlocked?1:alpha);
+      if(simulatedSteps)this.keeperBlood.update(simulatedSteps*FB.fixedStep);
       this.netVisual.render(worldBlocked?1:alpha);
       this.calibrationPanel.update(this.controls,this.active&&!this.menu);
       const rewardInteractive=!worldBlocked&&!this.menu&&!pointedMenu;
@@ -764,7 +779,7 @@ class FootballApp {
     if(this.disposed)return;this.disposed=true;this.pendingStartWhistle=false;this.renderer.setAnimationLoop(null);
     this.abort.abort();if(this.session)this.session.end().catch(()=>{});
     this.abilitySwitcher.dispose();this.rewardPicker.dispose();this.shotTrail.dispose();
-    this.sky.dispose();
+    this.keeperBlood.dispose();this.sky.dispose();
     this.controls.dispose();this.interface.dispose();this.calibrationPanel.dispose();this.hud.dispose();this.audio.dispose();this.goalkeeper.dispose();this.netVisual.dispose();this.nets.dispose();this.field.dispose();this.optics.dispose();this.renderer.dispose();
   }
 }

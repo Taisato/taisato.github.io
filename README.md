@@ -61,6 +61,8 @@ Turn on **Shot Trace** to see the path the ball takes after each strike for up t
 
 When you bring the ball close under control, the keeper steps out inside the six-yard box to narrow the angle. He sets himself for the shot and retreats as you move away. A direct kick, a fast body collision or a hard shot to the torso or head can knock him down. The fall follows the direction and point of contact. The keeper gets back to his feet and repositions for the next play.
 
+An exceptionally fast ball striking the head, an arm or a leg can detach the part it hits. The effect depends on the ball's speed at contact, so shot power, distance and angle matter. The keeper returns intact on the next chance, including a same-spot retry or a new Freeroam ball. Blood stains stay on the pitch between chances and clear when you lose your last life, restart or leave.
+
 **3 TOUCH** starts each chance with a stationary ball and the player facing the guarded goal. You have three touches and three lives. Opening chances are central, 11–15 metres from the goal line. Scoring gradually introduces longer approaches, tighter angles and a more capable keeper. At 15 goals, starts average about 20.7 metres from the goal line, roughly 4.2 metres outside the penalty area. Starting depth remains bounded at 27 metres.
 
 - Score to regain one life, up to your current life limit, and move to a new chance.
@@ -121,7 +123,7 @@ With abilities equipped, the HUD shows practice goals, touches and lives for sho
 
 An exceptionally fast ball impact can rupture the back, side or roof of the net. The opening belongs to the existing deformable cloth: torn faces stop colliding, severed links release, and loose cord ends remain attached around the uneven edge. Ordinary catches still use the existing net response.
 
-The ball must reach **34.5 m/s** to tear the net, and its speed into the cloth must also reach **34.5 m/s** relative to the moving cords. A glancing shot can stay in the net even when the ball is travelling faster. The same threshold applies to direct impacts and swept crossings on both goals. Shared material edges between panels are explicitly retained, including the corner where the side and back meet. Existing holes remain open and passable.
+The ball must reach **36 m/s** to tear the net, and its speed into the cloth must also reach **36 m/s** relative to the moving cords. A glancing shot can stay in the net even when the ball is travelling faster. The same threshold applies to direct impacts and swept crossings on both goals. Shared material edges between panels are explicitly retained, including the corner where the side and back meet. Existing holes remain open and passable.
 
 Damage lasts for the **whole 3 TOUCH run**. Scoring, losing one life and advancing to another chance do not repair the nets. At zero lives, the holes remain visible on the game-over screen. Choosing **Again**, pressing right-controller **A** at game over, or explicitly restarting begins a new run with repaired nets. Launching Freeroam again also repairs them. Free-ball respawns, menus, recalibration and tracking recovery preserve damage. A legal goal still counts when the ball subsequently breaks through the net.
 
@@ -181,7 +183,7 @@ The V42 release passed **72 checks**: 11 focused follow-through checks, 12 net c
 
 These are specific generated controller replays, not universal angles or speeds imposed on every kick. The correction retains the first strike direction and its intended loft. Affected final release speeds can differ because the erroneous extra-contact sequence is removed; there is no global shot-power reduction. Ordinary mirrored curved shots retain their previous trajectories and score from 16 m at approximately ±2.97 m from the goal centre, 1.91 m above the pitch, with 0.52 m of sideways bend.
 
-The reported 27 m/s diagonal side/back-corner escape is reproduced in V40 and contained by V42. The 90-shot seam discovery grid changed from 10 intact escapes to zero. The focused final suite separately checks 14 mirrored/ground corner cases and 32 panel/speed cases. Existing seam-adjacent holes remain passable in both directions. A valid calibrated 38 m/s boot stroke from 8 m reaches the cloth at 33.694 m/s and tears it; the same stroke from 10 or 16 m is caught. The net-lifetime test keeps both goals damaged through scoring, a missed chance, life recovery and all three lost lives, then verifies full repair on Again.
+The reported 27 m/s diagonal side/back-corner escape is reproduced in V40 and contained by V42. The 90-shot seam discovery grid changed from 10 intact escapes to zero. The focused final suite separately checks 14 mirrored/ground corner cases and 32 panel/speed cases. Existing seam-adjacent holes remain passable in both directions. In the V42 replay, a calibrated 38 m/s boot stroke from 8 m reached the cloth at 33.694 m/s and tore it. V42 caught the same stroke from 10 or 16 m. The net-lifetime test keeps both goals damaged through scoring, a missed chance, life recovery and all three lost lives, then verifies full repair on Again.
 
 Validation runs native production JavaScript and geometry, not a browser/GPU or physical-headset playtest. The controller replays are repeatable test movements rather than recordings from the latest user session.
 

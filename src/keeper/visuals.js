@@ -211,7 +211,7 @@ class FootballGoalkeeperVisual {
     this.root.updateWorldMatrix(false,false);this.updateLandmarks();
     // Conservative support only during dives / recovery, based on the real
     // anatomical contacts. No hand, head or calf is allowed through the pitch.
-    let lift=0;for(const c of this.capsules)lift=Math.max(lift,c.radius-Math.min(c.a.y,c.b.y));
+    let lift=0;for(const c of this.capsules)if(!c.detached)lift=Math.max(lift,c.radius-Math.min(c.a.y,c.b.y));
     if(lift>.0001)this.root.position.y+=lift+.001;
     this.root.updateMatrixWorld(true);this.skeleton.update();
     if(lift>.0001)this.updateLandmarks();

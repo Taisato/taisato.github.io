@@ -144,17 +144,41 @@ class FootballAudio {
     const rate=recording.sampleRate,input=recording.getChannelData(0);
     const start=Math.min(input.length-1,Math.round(rate*.003));
     const length=Math.min(input.length-start,Math.ceil(rate*.128));
-    const buffer=this.context.createBuffer(1,length,rate),data=buffer.getChannelData(0);
+    const dry=new Float32Array(length);
     const lowPass=1-Math.exp(-2*Math.PI*1400/rate);
     let body=input[start],peak=0;
     for(let i=0;i<length;i++){
       const t=i/rate,sample=input[start+i];
       body+=lowPass*(sample-body);
       const envelope=Math.min(1,t/.0025,(length-1-i)/(rate*.009))*Math.exp(-t/.059);
-      data[i]=(sample-body)*envelope;
-      peak=Math.max(peak,Math.abs(data[i]));
+      dry[i]=(sample-body)*envelope;
+      peak=Math.max(peak,Math.abs(dry[i]));
     }
-    if(peak>0)for(let i=0;i<length;i++)data[i]/=peak;
+    if(peak>0)for(let i=0;i<length;i++)dry[i]/=peak;
+
+    // The direct click stays centred. Bake the softer room returns once so
+    // they follow the drum's pitch and stop with the same voice on pause.
+    const reflections=[
+      [.049,.061,.19], [.090,.079,.135], [.126,.142,-.10],
+      [.176,.164,.078], [.222,.241,.052], [.285,.271,-.035], [.354,.374,.023]
+    ];
+    const buffer=this.context.createBuffer(2,length+Math.ceil(rate*.374),rate);
+    const left=buffer.getChannelData(0),right=buffer.getChannelData(1);
+    left.set(dry);right.set(dry);
+    const damp=1-Math.exp(-2*Math.PI*2800/rate);
+    const reflected=new Float32Array(length);
+    let wall=0;
+    for(let i=0;i<length;i++){
+      wall+=damp*(dry[i]-wall);
+      reflected[i]=wall;
+    }
+    for(const [leftTime,rightTime,gain] of reflections){
+      const l=Math.round(leftTime*rate),r=Math.round(rightTime*rate);
+      for(let i=0;i<length;i++){
+        const sample=gain*reflected[i];
+        left[l+i]+=sample;right[r+i]+=sample;
+      }
+    }
     return buffer;
   }
   makeUnlockChime(){
@@ -171,6 +195,19 @@ class FootballAudio {
         data[i]+=gain*edge*Math.exp(-t/decay)*(Math.sin(phase)+
           .22*Math.exp(-t/.048)*Math.sin(phase*2.76)+.1*Math.exp(-t/.024)*Math.sin(phase*4.12));
       }
+    }
+    // A small intercom speaker loses its bass, compresses the loudest
+    // attacks and rolls off the bell's bright overtones.
+    const bass=1-Math.exp(-2*Math.PI*480/rate);
+    const treble=1-Math.exp(-2*Math.PI*1220/rate);
+    const bias=.12,rest=Math.tanh(bias);
+    let low=0,cone=0,output=0;
+    for(let i=0;i<data.length;i++){
+      low+=bass*(data[i]-low);
+      const driven=.46*(Math.tanh(3.5*(data[i]-low)+bias)-rest);
+      cone+=treble*(driven-cone);
+      output+=treble*(cone-output);
+      data[i]=output;
     }
     return buffer;
   }
@@ -305,7 +342,7 @@ class FootballAudio {
   scoreTick(step,total,when){
     if(!this.available()||!Number.isSafeInteger(step)||!Number.isSafeInteger(total)||step<1||step>total)return false;
     const semitones=9*(step-1)/Math.max(4,total-1);
-    return !!this.voice(this.scoreClick,.40,null,1.55*2**(semitones/12),false,null,when);
+    return !!this.voice(this.scoreClick,.22,null,1.55*2**(semitones/12),false,null,when);
   }
   updateListener(controls){
     if(!controls?.headWorld||!controls.viewOrientation)return;
