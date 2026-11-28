@@ -2,7 +2,12 @@ import {FT} from '../../vendor/three.js';
 import {FB} from '../config.js';
 import {pitchFloodlight} from './markings.js';
 
-const MAX_DROPS=192, MAX_STAINS=512, DRY_SECONDS=22;
+const MAX_DROPS=192, MAX_STAINS=512, MAX_SOURCES=24, DRY_SECONDS=22;
+const FLOWS={
+  sever:{volume:1,width:1,spray:1,reach:.24,stretch:3.5,pace:1},
+  chip:{volume:.43,width:.24,spray:.22,reach:.036,stretch:1.7,pace:.30},
+  hole:{volume:.84,width:.36,spray:.32,reach:.057,stretch:2.1,pace:.42}
+};
 const UP=new FT.Vector3(0,1,0);
 
 // Four irregular footprints with feathered edges and smaller spots. Use the same
@@ -85,8 +90,8 @@ class KeeperBlood {
       vertices.setY(i,Math.abs(y)<1e-6?0:Math.sign(y)*.67+.33*y);
     }
     this.fluid=new FT.InstancedMesh(liquidGeo,new FT.MeshStandardMaterial({
-      color:0x891321,roughness:.28,metalness:.01
-    }),MAX_DROPS+10);
+      color:0x891321,roughness:.37,metalness:.01
+    }),MAX_DROPS+MAX_SOURCES);
     this.fluid.name='Keeper blood in flight';
     for(const batch of [this.ground,this.fluid]){
       batch.count=0;batch.visible=false;batch.frustumCulled=false;
@@ -97,28 +102,30 @@ class KeeperBlood {
     this.seed=(Math.imul(this.seed,1664525)+1013904223)>>>0;
     return this.seed/4294967296;
   }
-  hit(part,position,direction){
+  hit(part,position,direction,kind='sever'){
     if(!position||!direction||this.sources.some(s=>s.part===part))return;
     const axis=new FT.Vector3().copy(direction).normalize();
-    for(const detached of [false,true]){
-      this.sources.push({part,detached,axis,age:0,credit:1,last:null,serial:0,phase:this.random()*6.28,
+    const shape=FLOWS[kind]||FLOWS.sever,flow=shape.volume,ends=kind==='sever'?2:1;
+    for(let end=0;end<ends;end++){
+      if(this.sources.length>=MAX_SOURCES)this.sources.shift();
+      this.sources.push({part,detached:end===1,axis,shape,age:0,credit:1,last:null,serial:0,phase:this.random()*6.28,
         position:position.clone(),anchor:position.clone(),motion:new FT.Vector3()});
     }
     // The initial impact scatters separate drops. The slow, connected flow
     // comes from the moving cut surface over the next few seconds.
-    for(let i=0;i<18;i++){
+    for(let i=0;i<Math.round(18*flow);i++){
       const spread=1.3+this.random()*.9,pace=.8+this.random()*3.4;
       this.vector.copy(axis).multiplyScalar(pace);
       this.vector.x+=(this.random()-.5)*spread*2;this.vector.z+=(this.random()-.5)*spread*2;
       this.vector.y+=.25+this.random()*1.35;
-      this.spawn(position,this.vector,.009+this.random()*.018,null);
+      this.spawn(position,this.vector,(.009+this.random()*.018)*shape.spray,null,shape);
     }
   }
-  spawn(position,velocity,radius,source){
+  spawn(position,velocity,radius,source,shape=FLOWS.sever){
     if(this.drops.length>=MAX_DROPS)return;
     const d=this.spare.pop()||{position:new FT.Vector3(),velocity:new FT.Vector3()};
     d.position.copy(position);d.velocity.copy(velocity);d.radius=radius;d.serial=++this.serial;
-    d.previous=source?.last;d.previousSerial=source?.serial;d.alive=true;
+    d.previous=source?.last;d.previousSerial=source?.serial;d.shape=shape;d.alive=true;
     if(source){source.last=d;source.serial=d.serial;}
     this.drops.push(d);
   }
@@ -189,23 +196,23 @@ class KeeperBlood {
     this.clock.value+=dt;
     for(let i=this.sources.length-1;i>=0;i--){
       const s=this.sources[i];s.age+=dt;
-      const duration=s.detached?2.25:4.1;
+      const shape=s.shape,duration=(s.detached?2.25:4.1)*shape.volume;
       if(s.age>=duration||!this.keeper.woundPosition(s.part,s.anchor,s.detached)){
         this.sources.splice(i,1);continue;
       }
       s.motion.subVectors(s.anchor,s.position).multiplyScalar(1/dt).clampLength(0,4);
       const fade=1-s.age/duration,pulse=.63+.37*Math.sin(s.age*9.2+.6)**2;
-      const rate=(s.detached?21:39)*(.25+.75*fade)*pulse;
+      const rate=(s.detached?21:39)*(.25+.75*fade)*pulse*shape.volume;
       s.credit+=rate*dt;
       while(s.credit>=1){
         s.credit--;
         const along=1-Math.min(1,s.credit/(rate*dt));
         this.point.lerpVectors(s.position,s.anchor,along);
-        this.vector.copy(s.axis).multiplyScalar((s.detached?.7:1)*(1.8*Math.exp(-s.age/.55)+.16)*pulse);
+        this.vector.copy(s.axis).multiplyScalar((s.detached?.7:1)*(1.8*Math.exp(-s.age/.55)+.16)*pulse*shape.pace);
         this.vector.addScaledVector(s.motion,.65);this.vector.y-=.32;
         this.vector.x+=.095*Math.sin(6.3*s.age+s.phase)+(this.random()-.5)*.045;
         this.vector.z+=.09*Math.cos(5.1*s.age+s.phase)+(this.random()-.5)*.045;
-        this.spawn(this.point,this.vector,(s.detached?.014:.021)*(.55+.45*fade)*(.85+.30*this.random()),s);
+        this.spawn(this.point,this.vector,(s.detached?.014:.021)*(.55+.45*fade)*(.85+.30*this.random())*shape.width,s,shape);
       }
       s.position.copy(s.anchor);
     }
@@ -220,19 +227,22 @@ class KeeperBlood {
     }
     let count=0;
     for(const d of this.drops){
-      const previous=d.previous;
-      if(previous?.alive&&previous.serial===d.previousSerial&&d.position.distanceToSquared(previous.position)<.24*.24){
-        this.renderDrop(d.position,previous.position,d.radius,count++);
+      const previous=d.previous,reach=d.shape.reach;
+      const gap=previous?.alive&&previous.serial===d.previousSerial?d.position.distanceToSquared(previous.position):Infinity;
+      if(gap<reach*reach){
+        const taper=d.shape===FLOWS.sever?1:1-.48*gap/(reach*reach);
+        this.renderDrop(d.position,previous.position,d.radius*taper,count++);
       }else{
         this.point.copy(d.position);
         this.vector.copy(d.velocity).normalize();
         this.rotation.setFromUnitVectors(UP,this.vector);
-        this.scale.set(d.radius,d.radius*Math.min(3.5,1+d.velocity.length()*.50),d.radius);
+        this.scale.set(d.radius,d.radius*Math.min(d.shape.stretch,1+d.velocity.length()*.50),d.radius);
         this.fluid.setMatrixAt(count++,this.matrix.compose(this.point,this.rotation,this.scale));
       }
     }
     for(const s of this.sources){
-      if(s.last?.alive&&s.last.serial===s.serial&&s.position.distanceToSquared(s.last.position)<.20*.20){
+      const reach=Math.min(.20,s.shape.reach);
+      if(s.last?.alive&&s.last.serial===s.serial&&s.position.distanceToSquared(s.last.position)<reach*reach){
         this.renderDrop(s.position,s.last.position,s.last.radius,count++);
       }
     }

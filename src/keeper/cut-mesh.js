@@ -1,27 +1,27 @@
 import { FT } from '../../vendor/three.js';
+import {cutSurfaces} from './cut-surface.js';
 
 const PARTS=['body','head','armL','armR','legL','legR'];
 const CUT_PARENT={head:'torso',armL:'torso',armR:'torso',legL:'pelvis',legR:'pelvis'};
-const axes=[];
-for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)for(let z=-1;z<=1;z++)if(x||y||z)axes.push([x,y,z]);
+const directions=[];
+for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)for(let z=-1;z<=1;z++)if(x||y||z)directions.push([x,y,z]);
 
-// Keep extremal points per bone so a flexed elbow or bent knee can support
-// the piece. Their indices stay valid through every animated pose.
-function groundCandidates(position,vertices,skinIndex,skinWeight) {
-  const parts=new Map();
-  const length=vertices?vertices.length:position.count;
-  for(let i=0;i<length;i++){
+// Sample the skin and equipment once during loading. Each source bone keeps
+// its outline, so a bent knee and a turned boot can both support their weight.
+function groundCandidates(attrs,vertices){
+  const groups=new Map(),pos=attrs.position,count=vertices?vertices.length:pos.count;
+  for(let i=0;i<count;i++){
     const v=vertices?vertices[i]:i;
-    const bone=skinIndex?(skinWeight.getX(v)>=.5?skinIndex.getX(v):skinIndex.getY(v)):0;
-    let p=parts.get(bone);
-    if(!p){p={dots:axes.map(()=>-Infinity),ids:[]};parts.set(bone,p);}
-    const x=position.getX(v),y=position.getY(v),z=position.getZ(v);
-    for(let j=0;j<axes.length;j++){
-      const axis=axes[j],d=x*axis[0]+y*axis[1]+z*axis[2];
-      if(d>p.dots[j]){p.dots[j]=d;p.ids[j]=i;}
+    const bone=attrs.skinIndex?(attrs.skinWeight.getX(v)>=.5?attrs.skinIndex.getX(v):attrs.skinIndex.getY(v)):0;
+    let g=groups.get(bone);
+    if(!g){g={dots:directions.map(()=>-Infinity),ids:[]};groups.set(bone,g);}
+    const x=pos.getX(v),y=pos.getY(v),z=pos.getZ(v);
+    for(let j=0;j<directions.length;j++){
+      const u=directions[j],d=x*u[0]+y*u[1]+z*u[2];
+      if(d>g.dots[j]){g.dots[j]=d;g.ids[j]=i;}
     }
   }
-  return [...new Set([...parts.values()].flatMap(p=>p.ids))];
+  return [...new Set([...groups.values()].flatMap(g=>g.ids))];
 }
 
 function localTopology(geometry,indices) {
@@ -49,7 +49,10 @@ function splitKeeperSkin(visual) {
   const lists=PARTS.map(()=>[]);
   for(let i=0;i<original.length;i+=3){
     const a=original[i],b=original[i+1],c=original[i+2];
-    const part=joint[a]===joint[b]?joint[a]:joint[c];
+    // Keep the transition strip with the torso. Alternating ownership of the
+    // two triangles of a stretched sleeve/shorts quad makes long sawteeth in
+    // the cut as the shoulders or hips open up.
+    const part=joint[a]===joint[b]&&joint[b]===joint[c]?joint[a]:0;
     lists[part].push(a,b,c);
     const bit=1<<part;
     touches[a]|=bit;touches[b]|=bit;touches[c]|=bit;
@@ -69,41 +72,11 @@ function splitKeeperSkin(visual) {
     }
     section.edges=[...edges.values()];
     section.topology=localTopology(geometry,indices);
-    section.support=groundCandidates(attrs.position,section.topology.vertices,attrs.skinIndex,attrs.skinWeight);
+    section.support=groundCandidates(attrs,section.topology.vertices);
     return section;
   });
-  for(const gear of [...visual.hands,...visual.boots]){
-    const g=gear.geometry;
-    g.userData.contactHull=groundCandidates(g.attributes.position);
-  }
+  for(const mesh of [...visual.boots,...visual.hands])mesh.geometry.userData.support=groundCandidates(mesh.geometry.attributes);
   return {original,sections};
-}
-
-function capGeometry(visual,section) {
-  const ring=[...new Set(section.edges.flat())],remap=new Map(ring.map((v,i)=>[v,i+1]));
-  const n=ring.length+1,position=new FT.BufferAttribute(new Float32Array(3*n),3);
-  const colors=new FT.BufferAttribute(new Float32Array(3*n),3);
-  const skinIndex=new FT.BufferAttribute(new Uint16Array(4*n),4),skinWeight=new FT.BufferAttribute(new Float32Array(4*n),4);
-  const attrs=visual.body.geometry.attributes,center=new FT.Vector3(),point=new FT.Vector3(),color=new FT.Color();
-  for(let k=0;k<ring.length;k++){
-    const i=k+1,v=ring[k];
-    point.fromBufferAttribute(attrs.position,v);
-    position.setXYZ(i,point.x,point.y,point.z);center.add(point);
-    skinIndex.copyAt(i,attrs.skinIndex,v);skinWeight.copyAt(i,attrs.skinWeight,v);
-    color.setHex(v%7===0?0x912932:v%5===0?0x60101c:0x791b28);
-    colors.setXYZ(i,color.r,color.g,color.b);
-  }
-  center.divideScalar(ring.length);
-  position.setXYZ(0,center.x,center.y,center.z);
-  const anchor=visual.bones.indexOf(visual.bone[CUT_PARENT[section.name]]);
-  skinIndex.setX(0,anchor);skinWeight.setX(0,1);
-  color.setHex(0x3d070e);colors.setXYZ(0,color.r,color.g,color.b);
-  const cap=new FT.BufferGeometry();
-  cap.setAttribute('position',position);cap.setAttribute('color',colors);
-  cap.setAttribute('skinIndex',skinIndex);cap.setAttribute('skinWeight',skinWeight);
-  cap.setIndex(section.edges.flatMap(([a,b])=>[0,remap.get(a),remap.get(b)]));
-  cap.computeVertexNormals();
-  return {cap,center,anchor};
 }
 
 // Freeze only the struck section into its actual posed shape. The ordinary
@@ -137,8 +110,39 @@ function bakeSection(mesh,topology,origin,palette) {
   return geometry;
 }
 
-function cutKeeperPiece(visual,section,material) {
-  const {cap,center,anchor}=capGeometry(visual,section);
+// Map authored joints to the new three-link chain. The kit has a small
+// smoothing bone at each elbow and knee which follows both adjacent links.
+function looseBone(name){
+  if(name.startsWith('elbow')||name.startsWith('knee'))return .5;
+  if(name.startsWith('forearm')||name.startsWith('shin'))return 1;
+  if(name.startsWith('hand')||name.startsWith('foot'))return 2;
+  return 0;
+}
+function articulatedSkin(visual,section,geometry){
+  const count=section.name==='head'?1:5;
+  const bones=Array.from({length:count},()=>new FT.Bone()),lookup=visual.bones.map(b=>count===1?0:looseBone(b.name));
+  const local=section.topology.vertices,src=visual.body.geometry.attributes;
+  const indices=new FT.BufferAttribute(new Uint16Array(local.length*4),4);
+  const weights=new FT.BufferAttribute(new Float32Array(local.length*4),4);
+  const slots=[0,3,1,4,2];
+  for(let i=0;i<local.length;i++){
+    const v=local[i],first=lookup[src.skinIndex.getX(v)],second=lookup[src.skinIndex.getY(v)],w=src.skinWeight.getY(v);
+    // The two extra bones follow the half-angle at each joint. A linear
+    // mixture of opposing rotations would otherwise shrink a flexed knee.
+    const phase=((1-w)*first+w*second)*2,low=Math.floor(phase),high=Math.min(4,low+1);
+    indices.setXY(i,slots[low],count===1?0:slots[high]);weights.setXY(i,1-(phase-low),phase-low);
+  }
+  geometry.setAttribute('skinIndex',indices);geometry.setAttribute('skinWeight',weights);
+  const mesh=new FT.SkinnedMesh(geometry,visual.material);
+  mesh.add(...bones);mesh.bind(new FT.Skeleton(bones),new FT.Matrix4());mesh.frustumCulled=false;
+  return mesh;
+}
+
+function cutKeeperPiece(visual,section,material,removed) {
+  const anchor=visual.bones.indexOf(visual.bone[CUT_PARENT[section.name]]);
+  const palette=visual.bones.map((bone,i)=>new FT.Matrix4().multiplyMatrices(bone.matrixWorld,
+    visual.skeleton.boneInverses[i]).multiply(visual.body.bindMatrix));
+  const {cap,end:looseCap,center}=cutSurfaces(visual,section,palette,anchor);
   const stump=new FT.SkinnedMesh(cap,material);
   stump.name=section.name+' cut surface';stump.frustumCulled=false;
   visual.root.add(stump);stump.bind(visual.skeleton,visual.body.bindMatrix);stump.updateMatrixWorld();
@@ -148,26 +152,35 @@ function cutKeeperPiece(visual,section,material) {
   const tip=name==='head'?'head':(name.startsWith('arm')?'hand':'ankle')+(side?'R':'L');
   const origin=seam.clone().lerp(visual.landmarks[tip],name==='head'?.85:.54);
   const object=new FT.Group();object.name='Detached keeper '+name;
-  // The skin has two bone weights per vertex and a uniformly scaled root.
-  // Cache the world transforms once per hit rather than rebuilding per vertex.
-  const palette=visual.bones.map((bone,i)=>new FT.Matrix4().multiplyMatrices(bone.matrixWorld,
-    visual.skeleton.boneInverses[i]).multiply(visual.body.bindMatrix));
-  const skin=new FT.Mesh(bakeSection(visual.body,section.topology,origin,palette),visual.material);
-  skin.geometry.userData.contactHull=section.support;
-  const end=new FT.Mesh(bakeSection(stump,localTopology(cap,cap.index.array),origin,palette),material);
-  object.add(skin,end);
+  const geometry=bakeSection(visual.body,section.topology,origin,palette);
+  if(removed?.size){
+    const indices=section.topology.localIndices.filter((_,i)=>!removed.has(Math.floor(i/3)));
+    geometry.setIndex(new FT.BufferAttribute(indices,1));
+  }
+  const skin=articulatedSkin(visual,section,geometry),bones=skin.skeleton.bones;
+  const support=[],point=new FT.Vector3(),attributes=visual.body.geometry.attributes;
+  for(const i of section.support){
+    const v=section.topology.vertices[i],bone=attributes.skinWeight.getX(v)>=.5?attributes.skinIndex.getX(v):attributes.skinIndex.getY(v);
+    point.fromBufferAttribute(geometry.attributes.position,i).add(origin);
+    support.push({p:point.clone(),link:bones.length===1?0:Math.round(looseBone(visual.bones[bone].name))});
+  }
+  const end=new FT.Mesh(looseCap.translate(-origin.x,-origin.y,-origin.z),material);
+  object.add(skin);bones[0].add(end);
   let gear=null;
   if(name!=='head'){
     gear=(name.startsWith('arm')?visual.hands:visual.boots)[side];
+    for(const v of gear.geometry.userData.support)
+      support.push({p:new FT.Vector3().fromBufferAttribute(gear.geometry.attributes.position,v).applyMatrix4(gear.matrixWorld),link:2});
     const copy=new FT.Mesh(gear.geometry,gear.material);copy.name=gear.name;
     gear.matrixWorld.decompose(copy.position,copy.quaternion,copy.scale);copy.position.sub(origin);
-    object.add(copy);gear.visible=false;
+    bones[2].add(copy);gear.visible=false;
   }
   object.position.copy(origin);visual.root.parent.add(object);object.updateMatrixWorld(true);
-  return {object,stump,gear,joint,bone:visual.bones[anchor],offset:seam.sub(origin),origin,
+  return {object,stump,gear,bones,support,joint,bone:visual.bones[anchor],offset:seam.sub(origin),origin,
+    releaseBones:new Map(visual.bones.map(b=>[b.name,{matrix:b.matrixWorld.clone(),link:Math.min(bones.length-1,Math.round(looseBone(b.name)))}])),
     dispose(){
       stump.removeFromParent();object.removeFromParent();
-      cap.dispose();skin.geometry.dispose();end.geometry.dispose();
+      cap.dispose();skin.geometry.dispose();skin.skeleton.dispose();end.geometry.dispose();
       if(gear)gear.visible=true;
     }};
 }

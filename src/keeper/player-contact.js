@@ -158,4 +158,4 @@ class FootballKeeperPlayerContact {
   }
 }
 
-export { FootballKeeperPlayerContact };
+export { FootballKeeperPlayerContact, closestAxes };

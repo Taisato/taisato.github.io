@@ -472,7 +472,7 @@ class FootballApp {
   }
   clearChallengePresentation() {
     this.keeperBlood.clear();
-    if(!this.active&&this.goalkeeper.injuries.active)this.goalkeeper.reset();
+    if(!this.active&&(this.goalkeeper.injuries.active||this.goalkeeper.wounds.active))this.goalkeeper.reset();
     this.hud.resetScore();this.hud.hide();this.rewardPicker.hide();this.shotTrail.clear();this.rewardAwaitRelease=false;
   }
   applyChallengeEffects() {
@@ -582,6 +582,12 @@ class FootballApp {
     else if(event.type==='save')this.audio.save(speed??4,position,event.surface);
     else if(event.type==='keeper-sever'){
       if(this.activeRules?.phase!=='gameover')this.keeperBlood.hit(event.part,position,event.direction);
+    }
+    else if(event.type==='keeper-wound'){
+      if(event.through)this.audio.save(speed,position,'body');
+      if((event.kind==='chip'||event.kind==='hole')&&this.activeRules?.phase!=='gameover'){
+        this.keeperBlood.hit(event.id,position,event.normal,event.kind);
+      }
     }
     else if(event.type==='keeper-contact'){
       if(event.footId){

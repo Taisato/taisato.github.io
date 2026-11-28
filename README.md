@@ -61,7 +61,9 @@ Turn on **Shot Trace** to see the path the ball takes after each strike for up t
 
 When you bring the ball close under control, the keeper steps out inside the six-yard box to narrow the angle. He sets himself for the shot and retreats as you move away. A direct kick, a fast body collision or a hard shot to the torso or head can knock him down. The fall follows the direction and point of contact. The keeper gets back to his feet and repositions for the next play.
 
-An exceptionally fast ball striking the head, an arm or a leg can detach the part it hits. The effect depends on the ball's speed at contact, so shot power, distance and angle matter. The keeper returns intact on the next chance, including a same-spot retry or a new Freeroam ball. Blood stains stay on the pitch between chances and clear when you lose your last life, restart or leave.
+Hard shots can mark the keeper where the ball lands. Glancing hits can leave streaks, and stronger, square hits can take a piece out of the surface. At 70 m/s or above, a direct hit can detach the head, an arm or a leg, or open a hole through the torso. A ball that fits through the opening keeps travelling. Loose arms and legs bend at the joints and can be moved again with either boot or the ball, even after they settle.
+
+The keeper returns intact on the next chance, including a same-spot retry or a new Freeroam ball. Blood stains stay on the pitch between chances and clear when you lose your last life, restart or leave.
 
 **3 TOUCH** starts each chance with a stationary ball and the player facing the guarded goal. You have three touches and three lives. Opening chances are central, 11–15 metres from the goal line. Scoring gradually introduces longer approaches, tighter angles and a more capable keeper. At 15 goals, starts average about 20.7 metres from the goal line, roughly 4.2 metres outside the penalty area. Starting depth remains bounded at 27 metres.
 
