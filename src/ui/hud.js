@@ -7,6 +7,7 @@ const DEFAULT_STRIPS_DOWN=3;
 const HUD_FILL='rgba(8,13,29,.94)';
 const SCORE_CENTER=450, SCORE_MAX_WIDTH=236, SCORE_Y=93, WHEEL_HEIGHT=56;
 const SCORE_SETTLE_SECONDS=.16;
+const WIND_NOTICE='Wind seems to be picking up';
 function textRegion(c,regions,index,value,x,y,size,spacing,width,height){
  if(!regions)return;
  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
@@ -97,7 +98,7 @@ function drawScore(c,position,practice,width,height,regions){
  if(regions)regions[2].set((left-2)/width,1-(practice?136:top+WHEEL_HEIGHT+2)/height,(left+span+2)/width,1-(top-2)/height);
 }
 
-function drawHUD(c,s,width=900,height=250,textRegions=null,scorePosition=s.score||0,unlockName=''){
+function drawHUD(c,s,width=900,height=250,textRegions=null,scorePosition=s.score||0,unlockName='',windNotice=false){
  if(textRegions)for(const region of textRegions)region.set(2,2,-1,-1);
  c.clearRect(0,0,width,height);if(s.mode!=='challenge'&&!s.practice)return;shape(c,6,6,888,HUD_STRIP_PIXELS,18);c.fillStyle=HUD_FILL;c.fill();c.strokeStyle=UI.line;c.lineWidth=2;c.stroke();c.fillStyle=UI.mint;c.fillRect(34,6,70,3);tracked(c,'TOUCHES',42,41,17,UI.muted,2);textRegion(c,textRegions,0,'TOUCHES',42,41,17,2,width,height);
  const maxTouches=s.maxTouches??3,maxLives=s.maxLives??3;
@@ -117,7 +118,11 @@ function drawHUD(c,s,width=900,height=250,textRegions=null,scorePosition=s.score
  c.fillStyle=UI.line;c.fillRect(598,30,1,84);tracked(c,'LIVES',634,42,17,UI.muted,2);textRegion(c,textRegions,3,'LIVES',634,42,17,2,width,height);
  drawCapacity(c,lives,maxLives,634,true);
  const over=s.phase==='gameover',result=s.phase==='result',word=over?(s.practice?'NEW BALL':'RUN OVER'):result?({goal:s.goalValue>1?'GOAL +'+s.goalValue:'GOAL',out:'OUT',saved:'SAVED',touches:'NO TOUCHES',miss:'MISS',retry:'RETRY'}[s.outcome]||'NEXT'):'';
- if(unlockName){
+ if(windNotice){
+  shape(c,172,158,556,78,13);c.fillStyle=UI.ink;c.fill();c.strokeStyle=UI.mint;c.lineWidth=2;c.stroke();
+  label(c,WIND_NOTICE,450,197,30,UI.white,'center',700);
+  textRegion(c,textRegions,4,WIND_NOTICE,450,197,30,0,width,height);
+ }else if(unlockName){
   shape(c,172,152,556,91,14);c.fillStyle=UI.ink;c.fill();c.strokeStyle='#efc877';c.lineWidth=2;c.stroke();
   label(c,'You have unlocked',450,177,21,'#efc877','center',600);
   label(c,unlockName,450,212,34,UI.white,'center',800);
@@ -130,7 +135,7 @@ class FootballHUD{
   this.textRegions=Array.from({length:5},()=>new FT.Vector4(2,2,-1,-1));
   this.mesh=new FT.Mesh(new FT.PlaneGeometry(.9,.25),createOpticalMaterial(this.texture,{strength:.25,textRegions:this.textRegions}));this.mesh.position.set(0,0,-1.7);this.mesh.renderOrder=170;this.mesh.frustumCulled=false;this.mesh.visible=false;camera.add(this.mesh);this.camera=camera;
   this.desktopCanvas=document.querySelector('#desktop-hud');this.desktopContext=this.desktopCanvas?.getContext?.('2d');if(this.desktopCanvas){this.desktopCanvas.width=900;this.desktopCanvas.height=250;this.desktopCanvas.hidden=true;}this.key='';
-  this.meter=new GoalMeter();this.unlockQueue=[];this.unlockName='';this.unlockSeconds=0;
+  this.meter=new GoalMeter();this.unlockQueue=[];this.unlockName='';this.unlockSeconds=0;this.windNoticeSeconds=0;
   this.height=0;this.upperSlope=NaN;this.lowerSlope=NaN;this.fitToCamera(camera);
  }
  setHeight(value){
@@ -174,6 +179,8 @@ class FootballHUD{
  }
  get scoreRolling(){return this.meter.roll!==null;}
  get hasUnlockNotice(){return !!this.unlockName||this.unlockQueue.length>0;}
+ get hasNotice(){return this.windNoticeSeconds>0||this.hasUnlockNotice;}
+ showWindNotice(){this.windNoticeSeconds=2.4;}
  queueUnlocks(abilities){for(const ability of abilities)this.unlockQueue.push(ability.name);}
  clearUnlocks(){this.unlockQueue.length=0;this.unlockName='';this.unlockSeconds=0;}
  advanceUnlock(seconds,onUnlock){
@@ -188,7 +195,7 @@ class FootballHUD{
   }
  }
  awardGoal(snapshot){this.meter.award(snapshot);}
- resetScore(){this.meter.reset();this.unlockName='';}
+ resetScore(){this.meter.reset();this.unlockName='';this.windNoticeSeconds=0;}
  update(snapshot,visible=true,desktop=false,viewCamera=this.camera,seconds=0,onScoreTick,onUnlock){
   if(!visible||!(snapshot?.mode==='challenge'||snapshot?.practice)){this.hide();return;}
   this.mesh.visible=!desktop;if(this.desktopCanvas&&this.desktopCanvas.hidden===desktop)this.desktopCanvas.hidden=!desktop;
@@ -197,10 +204,12 @@ class FootballHUD{
   if(meter.mode!==snapshot.mode||meter.target!==score)meter.reset(snapshot.mode,score);
   const before=meter.position;
   meter.advance(seconds,onScoreTick);
-  if(!snapshot.practice&&this.hasUnlockNotice)this.advanceUnlock(seconds,onUnlock);
-  const unlockName=snapshot.practice?'':this.unlockName;
+  const windNotice=!snapshot.practice&&this.windNoticeSeconds>0;
+  if(windNotice)this.windNoticeSeconds=Math.max(0,this.windNoticeSeconds-Math.min(.075,Math.max(0,seconds)));
+  else if(!snapshot.practice&&this.hasUnlockNotice)this.advanceUnlock(seconds,onUnlock);
+  const unlockName=snapshot.practice||windNotice?'':this.unlockName;
   const touches=snapshot.touches??snapshot.touchesLeft??3,maxTouches=snapshot.maxTouches??3,lives=snapshot.lives??3,maxLives=snapshot.maxLives??3;
-  const key=[snapshot.mode,snapshot.practice,snapshot.phase,score,lives,maxLives,touches,maxTouches,snapshot.outcome,snapshot.goalValue,desktop,unlockName].join('|');
+  const key=[snapshot.mode,snapshot.practice,snapshot.phase,score,lives,maxLives,touches,maxTouches,snapshot.outcome,snapshot.goalValue,desktop,unlockName,windNotice].join('|');
   if(key===this.key){
    if(before===meter.position)return;
    // A moving drum only dirties the score area. Keep the main HUD and demo
@@ -211,9 +220,10 @@ class FootballHUD{
    if(this.desktopContext){this.desktopContext.clearRect(x,y,w,h);this.desktopContext.drawImage(this.canvas,x,y,w,h,x,y,w,h);}
   }else{
    this.key=key;
-   drawHUD(this.context,snapshot,900,250,this.textRegions,meter.position,unlockName);
+   drawHUD(this.context,snapshot,900,250,this.textRegions,meter.position,unlockName,windNotice);
    if(this.desktopContext){this.desktopContext.clearRect(0,0,900,250);this.desktopContext.drawImage(this.canvas,0,0);}
-   this.desktopCanvas?.setAttribute('aria-label',`${snapshot.practice?DEMO_LABEL+', ':''}${score} goals, ${touches} of ${maxTouches} touches, ${lives} of ${maxLives} lives${unlockName?', You have unlocked '+unlockName:''}`);
+   const notice=windNotice?', '+WIND_NOTICE:unlockName?', You have unlocked '+unlockName:'';
+   this.desktopCanvas?.setAttribute('aria-label',`${snapshot.practice?DEMO_LABEL+', ':''}${score} goals, ${touches} of ${maxTouches} touches, ${lives} of ${maxLives} lives${notice}`);
   }
   this.texture.needsUpdate=true;
  }

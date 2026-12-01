@@ -30,7 +30,8 @@ Choose **Settings** in the launcher or in-game menu. Settings opens on **Graphic
 | Chromatic aberration | On / Off | On |
 | Noise | On / Off | On |
 | Shot Trace | On / Off | Off |
-| Wind | Normal / Heavy | Normal |
+| Wind strength (Freeroam) | 0%–100% in steps of 10% | 0% |
+| Wind sound (Freeroam) | Normal / Heavy | Normal |
 | Stadium (Freeroam) | Blue, Amber, Violet, Jade, Crimson, Turquoise, Gold, Indigo, Rose, Lime | Blue |
 
 **Graphics → VR resolution** applies immediately, including during a run. On Quest 3, Full requests an eye buffer large enough to cover the panel in both dimensions while preserving the browser’s eye aspect ratio. A 1680 × 1760 recommendation gives a target of approximately 2108 × 2208 per eye. A larger native size reported by the browser takes priority. If the browser limits its output, the game renders at the higher scene resolution and scales it to the granted buffer. Graphics shows the measured scene dimensions and adds an **XR output** line when those sizes differ. At 70%, the scene uses 70% of the full width and height. The browser saves your preferences when local storage is available.
@@ -47,9 +48,9 @@ Open **Settings → Other → Credits** for the game and sound attribution and s
 
 **Settings → Other** also contains **Unlock all** and **Reset progress**. Unlock all opens the full ability pool while keeping your actual high score. Reset progress clears the high score, unlocks and Freeroam loadout, and restarts an active 3 Touch run. Both actions ask for confirmation. Your settings and calibration survive a progress reset.
 
-Normal wind plays as a continuous stereo background during gameplay. Select **Wind → Heavy** for the second recording. Switching blends between the ambiences smoothly, and the choice is remembered with the other settings. Older saved settings automatically use Normal without resetting any existing preferences.
+In 3 Touch, listen to the wind when lining up a shot. The crosswind grows over the run. A gust can carry a long, lofted ball sideways, while a low drive stays closer to its original line. The goalkeeper judges the flight in the same wind.
 
-The wind follows menu slow motion along with the other sounds. Ball respawns and new chances do not restart it. Leaving the game or a true suspension stops the ambience. Normal wind plays at 40% of its previous level. The wind setting changes sound only.
+In Freeroam, open **Settings → Other** to choose the wind strength and either stereo recording. At 0% you can hear the wind and practise a calm shot. Higher settings let you practise in gusts. Both preferences are saved. Wind audio continues through new chances and follows menu slow motion.
 
 In Freeroam, **Graphics → Stadium** changes the sky and its lighting immediately. In VR, use the arrows beside the current name. Your choice is saved for Freeroam.
 

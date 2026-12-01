@@ -2,7 +2,7 @@ import { FT } from "../vendor/three.js";
 import { FB, footballClamp, SKY_OPTIONS } from "./config.js";
 import { FootballField } from "./world/field.js";
 import { FootballSky } from "./world/sky.js";
-import { FootballPhysics } from "./physics/ball.js";
+import { FootballPhysics, challengeWindStrength } from "./physics/ball.js";
 import { FootballGoalNets } from "./physics/nets.js";
 import { FootballGoalNetVisual } from "./render/net.js";
 import { FootballOptics, setOpticalEffects, OPTICS } from "./render/optics.js";
@@ -21,10 +21,12 @@ import { FootballProgression, PROGRESSION_KEY } from "./game/progression.js";
 import { normalizeAbilityLevels } from "./game/abilities.js";
 import { FootballAbilitySwitcher } from "./ui/ability-switcher.js";
 import { FootballAudio } from "./audio.js";
-import { TURN_SPEED, HUD_HEIGHT, formatHUDHeight, VR_RESOLUTION_OPTIONS, normalizeSettings, readSettings, saveSettings } from "./settings.js";
+import { TURN_SPEED, HUD_HEIGHT, WIND_STRENGTH, formatHUDHeight, VR_RESOLUTION_OPTIONS, normalizeSettings, readSettings, saveSettings } from "./settings.js";
 import { warmImpactRendering } from "./render/impact-warmup.js";
 
 const PRACTICE_STORAGE = 'first-touch.practice-abilities.v1';
+const HEAVY_WIND_SCORE = 50;
+const FULL_HEAVY_VOLUME_SCORE = 60;
 const practiceKey=epoch=>epoch?PRACTICE_STORAGE+'.'+epoch:PRACTICE_STORAGE;
 function readPracticeLevels(highScore,epoch) {
   try {
@@ -93,7 +95,9 @@ class FootballApp {
       'toggle-noise':()=>this.changeSettings({noise:!this.settings.noise}),
       'toggle-shot-trace':()=>this.changeSettings({shotTrace:!this.settings.shotTrace}),
       'vr-resolution':value=>this.changeSettings({vrResolution:value}),
-      'toggle-wind':()=>this.changeSettings({wind:this.settings.wind==='normal'?'heavy':'normal'}),
+      'toggle-wind':()=>this.togglePracticeWind(),
+      'wind-down':()=>this.setPracticeWindStrength(this.settings.windStrength-WIND_STRENGTH.step),
+      'wind-up':()=>this.setPracticeWindStrength(this.settings.windStrength+WIND_STRENGTH.step),
       'stadium-prev':()=>this.cycleStadium(-1),'stadium-next':()=>this.cycleStadium(1)
     },credits);
     this.calibrationPanel=new FootballCalibrationPanel(this.camera);
@@ -123,6 +127,7 @@ class FootballApp {
       turnSpeed:document.querySelector('#turn-speed'),turnSpeedValue:document.querySelector('#turn-speed-value'),
       hudHeight:document.querySelector('#hud-height'),hudHeightValue:document.querySelector('#hud-height-value'),
       chromatic:document.querySelector('#toggle-chromatic'),noise:document.querySelector('#toggle-noise'),wind:document.querySelector('#toggle-wind'),
+      windControls:document.querySelector('#freeroam-wind-controls'),windStrength:document.querySelector('#wind-strength'),windValue:document.querySelector('#wind-strength-value'),
       shotTrace:document.querySelector('#toggle-shot-trace'),
       vrResolution:document.querySelector('#vr-resolution'),
       stadium:document.querySelector('#stadium'),stadiumRow:document.querySelector('#freeroam-stadium-row')};
@@ -150,7 +155,8 @@ class FootballApp {
     on(this.ui.noise,'click',()=>this.changeSettings({noise:!this.settings.noise}));
     on(this.ui.shotTrace,'click',()=>this.changeSettings({shotTrace:!this.settings.shotTrace}));
     on(this.ui.vrResolution,'change',()=>this.changeSettings({vrResolution:Number(this.ui.vrResolution.value)}));
-    on(this.ui.wind,'click',()=>this.changeSettings({wind:this.settings.wind==='normal'?'heavy':'normal'}));
+    on(this.ui.wind,'click',()=>this.togglePracticeWind());
+    on(this.ui.windStrength,'input',()=>this.setPracticeWindStrength(this.ui.windStrength.valueAsNumber));
     on(this.ui.stadium,'change',()=>{
       if(this.mode==='freeroam')this.changeSettings({stadium:this.ui.stadium.value});
     });
@@ -216,7 +222,7 @@ class FootballApp {
   applySettings() {
     const settings=this.settings;
     if(this.mode==='freeroam')this.applyModeSky();
-    this.controls.turnSpeedMultiplier=settings.turnSpeed;this.optics.setEffects(settings);this.audio.setWind(settings.wind);
+    this.controls.turnSpeedMultiplier=settings.turnSpeed;this.optics.setEffects(settings);this.syncWindSound();
     for(const material of [this.interface.root.material,this.calibrationPanel.mesh.material,this.hud.mesh.material,this.rewardPicker.root.material])setOpticalEffects(material,settings);
     this.interface.setSettings(settings);
     this.ui.turnSpeed.value=String(settings.turnSpeed);
@@ -234,15 +240,31 @@ class FootballApp {
     this.ui.launcher.dataset.chromatic=String(settings.chromatic);
     const wind=settings.wind==='heavy'?'Heavy':'Normal';
     this.ui.wind.textContent=wind;this.ui.wind.dataset.wind=settings.wind;
-    this.ui.wind.setAttribute('aria-label','Wind: '+wind+'. Switch to '+(settings.wind==='heavy'?'Normal':'Heavy'));
+    this.ui.wind.setAttribute('aria-label','Wind sound: '+wind+'. Switch to '+(settings.wind==='heavy'?'Normal':'Heavy'));
+    this.ui.windStrength.value=String(settings.windStrength);
+    this.ui.windStrength.setAttribute('aria-valuetext',settings.windStrength+' percent');
+    this.ui.windValue.value=settings.windStrength+'%';
     this.ui.stadium.value=settings.stadium;
     this.ui.vrResolution.value=String(settings.vrResolution);
   }
   changeSettings(patch) {
     const next=normalizeSettings({...this.settings,...patch}),old=this.settings;
     if(next.turnSpeed===old.turnSpeed&&next.hudHeight===old.hudHeight&&next.chromatic===old.chromatic&&next.noise===old.noise&&
-      next.wind===old.wind&&next.stadium===old.stadium&&next.shotTrace===old.shotTrace&&next.vrResolution===old.vrResolution)return;
+      next.wind===old.wind&&next.windStrength===old.windStrength&&next.stadium===old.stadium&&next.shotTrace===old.shotTrace&&next.vrResolution===old.vrResolution)return;
     this.settings=next;this.applySettings();saveSettings(next);
+  }
+  togglePracticeWind(){
+    if(this.mode==='freeroam')this.changeSettings({wind:this.settings.wind==='normal'?'heavy':'normal'});
+  }
+  setPracticeWindStrength(value){
+    if(this.mode==='freeroam')this.changeSettings({windStrength:value});
+  }
+  syncWindSound(){
+    if(this.mode==='freeroam'){this.audio.setWind(this.settings.wind);return;}
+    const score=this.challenge.active?this.challenge.score:0;
+    if(score<HEAVY_WIND_SCORE){this.audio.setWind('normal');return;}
+    const volume=footballClamp((score-HEAVY_WIND_SCORE)/(FULL_HEAVY_VOLUME_SCORE-HEAVY_WIND_SCORE),0,1);
+    this.audio.setWind('heavy',volume);
   }
   applyModeSky(reveal=false) {
     const completed=this.active?this.challenge.acceptedRewardCount:0;
@@ -309,6 +331,8 @@ class FootballApp {
     if(!this.active||this.menu||!this.hudSnapshot)this.hud.hide();
     this.abilitySwitcher.setEnabled(this.mode==='freeroam');
     this.ui.stadiumRow.hidden=this.ui.stadium.disabled=this.mode!=='freeroam';
+    this.ui.windControls.hidden=this.ui.wind.disabled=this.ui.windStrength.disabled=this.mode!=='freeroam';
+    this.syncWindSound();
     this.ui.resume.hidden=!this.active||over;this.ui.exit.hidden=!this.active;
     this.ui.enter.hidden=this.active;this.ui.desktop.hidden=this.active;
     this.ui.restart.hidden=!this.active||this.mode!=='challenge';
@@ -688,7 +712,13 @@ class FootballApp {
       if(this.rewardAwaitRelease&&tracked&&!this.controls.hands.some(input=>input.trigger))this.rewardAwaitRelease=false;
       const blocked=worldBlocked||this.menu||pointedMenu||this.rewardActive||this.rewardAwaitRelease||this.optics.skyReveal>.16;
       audioActive=!worldBlocked;
-      if(this.audio.paused===audioActive)this.audio.pause(!audioActive);
+      const ambientActive=this.active&&!this.paused;
+      if(this.audio.paused===ambientActive)this.audio.pause(!ambientActive);
+      if(ambientActive){
+        const gust=this.audio.windLoudness(dt);
+        const strength=this.mode==='challenge'?challengeWindStrength(this.challenge.score):this.settings.windStrength/100;
+        this.physics.setWind(strength,gust);
+      }
       const roundResult=this.mode==='challenge'&&(this.challenge.phase==='result'||this.challenge.phase==='gameover');
       const rules=this.activeRules;
       let simulatedSteps=0;
@@ -725,6 +755,9 @@ class FootballApp {
               if(rules.phase==='gameover')this.keeperBlood.clear();
               if(result==='goal'){
                 this.hud.awardGoal(rules.snapshot);
+                if(rules===this.challenge&&rules.score>=HEAVY_WIND_SCORE&&rules.score-rules.goalValue<HEAVY_WIND_SCORE){
+                  this.hud.showWindNotice();
+                }
                 if(rules===this.challenge&&rules.score>this.progression.highScore){
                   this.hud.queueUnlocks(this.progression.recordScore(rules.score));
                   this.syncProgression();
@@ -759,7 +792,7 @@ class FootballApp {
       this.netVisual.render(worldBlocked?1:alpha);
       this.calibrationPanel.update(this.controls,this.active&&!this.menu);
       const rewardInteractive=!worldBlocked&&!this.menu&&!pointedMenu;
-      if(this.mode==='challenge'&&this.challenge.phase==='result'&&rewardInteractive&&!this.hud.scoreRolling&&!this.hud.hasUnlockNotice){
+      if(this.mode==='challenge'&&this.challenge.phase==='result'&&rewardInteractive&&!this.hud.scoreRolling&&!this.hud.hasNotice){
         if(this.challenge.rewardDue){
           if(this.challenge.resultAge>=.85)this.openReward();
         }else if(this.challenge.resultAge>=1.6){
@@ -776,8 +809,9 @@ class FootballApp {
       this.hud.hide();this.rewardPicker.suspend();
     }
     if(!timeUpdated)this.advanceTime(dt);
-    if(this.audio.paused===audioActive)this.audio.pause(!audioActive);
-    this.audio.update(this.physics.ball,this.controls,audioActive,dt);
+    const ambientActive=this.active&&!this.paused;
+    if(this.audio.paused===ambientActive)this.audio.pause(!ambientActive);
+    this.audio.update(this.physics.ball,this.controls,audioActive,dt,ambientActive);
     this.shotTrail.update(audioActive?dt*this.timeScale:0);
     if(audioActive&&this.pendingStartWhistle&&this.audio.whistle())this.pendingStartWhistle=false;
     this.motion.update(dt,this.physics.ball,this.active&&audioActive&&!this.menu&&!this.rewardActive&&!this.paused);

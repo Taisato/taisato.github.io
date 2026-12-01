@@ -26,7 +26,7 @@ Every destination below is inside **`assets/audio/`**.
 | `roll.mp3` | `ball_roll_grass_loop.mp3` | Continuous rolling while the ball moves on the ground |
 | `Whistle.mp3` | `whistle_start_01.mp3` | Once when a fresh mode entry or new run becomes ready |
 | `normal wind.mp3` | `wind_normal.mp3` | Default continuous wind ambience |
-| `Heavy wind.mp3` | `wind_heavy.mp3` | Alternative ambience selected through Settings → Wind |
+| `Heavy wind.mp3` | `wind_heavy.mp3` | Heavy wind in 3 Touch or Freeroam |
 
 ## Playback behavior
 
@@ -35,7 +35,7 @@ Every destination below is inside **`assets/audio/`**.
 - Very slow boot contacts fade smoothly toward silence. Contacts at 1.5 m/s and above retain their previous sound levels.
 - Light and hard frame hits use their own recordings. All three net recordings cycle without immediate repetition; touching the net with a boot is quieter.
 - Physical sounds come from their world positions and follow the player's head direction and distance. The starting whistle stays centred and keeps its stereo recording.
-- Wind keeps the supplied stereo image and surrounds the scene without following the ball. Normal is the default and Settings → Wind selects Heavy and saves the choice. Loop seams are crossfaded, and switching ambience blends the recordings. Normal uses gain 0.0448, 40% of its previous gain. Heavy uses 0.048. Ball resets and new chances do not restart the wind. True suspension or leaving the game stops it.
+- Wind uses the supplied stereo recordings. The normal mix uses gain 0.0448 and full Heavy uses 0.048. In 3 Touch, Heavy enters close to Normal’s perceived level, then builds to its full mix. Both recordings are available at their original mix levels in Freeroam. The ball follows the swells in the recording. The loops continue through ball resets and chance changes.
 - Leading low-level padding is removed from decoded impact samples, preserving 4 ms before the detected onset. The MP3 files themselves are unchanged.
 - Rolling uses a crossfaded middle section of `roll.mp3`, avoiding its initial thump. Its level is 24.4 dB below the original mix, making it a faint close-range detail. One loop follows the ball, with volume and rate adjusted smoothly. Airborne motion, stopping, respawning with A in VR (B on the keyboard), calibration and interrupted play stop it.
 - Opening the menu gradually slows ongoing and newly triggered game sounds with the world to 0.25× speed over 0.6 seconds. Existing sources, including the rolling loop, keep their playback position. Recordings last four times as long at quarter speed, with lower pitch. Closing the menu gradually restores the normal rate. Original sound variation and the quiet rolling mix are retained.
@@ -48,6 +48,8 @@ Every destination below is inside **`assets/audio/`**.
 Upload the entire ZIP contents beside `index.html`, preserving folders. Playback and mixing are in `src/audio.js`; game events and startup connect it through `src/app.js` and `src/main.js`. The audio manifest and all 15 MP3s are in `assets/audio/`. Replace the code and assets together.
 
 Keep the exact installed filenames, including case. To replace a recording, overwrite its MP3 at the same path and reload. The `gain` field in `assets/audio/manifest.json` controls that recording's relative level. To change its filename, update the matching `file` field while retaining its `id`. Loop settings describe the supplied rolling and wind sources; revisit them if those recordings are replaced.
+
+If a wind recording or its loop points change, update its loudness measurements in `src/audio/wind-envelope.js`. The table samples the finished stereo loop every eighth of a second and keeps its gusts in sync with the ball.
 
 ## Useful next recordings
 

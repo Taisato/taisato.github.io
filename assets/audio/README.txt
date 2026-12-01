@@ -1,5 +1,5 @@
 All 15 supplied MP3 files are installed here, including both wind ambiences.
-Normal wind is the default; Settings > Wind switches to Heavy.
+3 Touch manages the wind automatically. Freeroam has Wind strength and Wind sound in Settings > Other.
 
 manifest.json is the active recording map. Keep each id stable.
 The file field names its MP3; gain controls relative playback level.

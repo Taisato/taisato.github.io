@@ -1,6 +1,6 @@
 import { FT } from "../../vendor/three.js";
 import {SKY_OPTIONS} from '../config.js';
-import {DEFAULT_SETTINGS,HUD_HEIGHT,VR_RESOLUTION_OPTIONS,formatHUDHeight,normalizeHUDHeight} from '../settings.js';
+import {DEFAULT_SETTINGS,HUD_HEIGHT,WIND_STRENGTH,VR_RESOLUTION_OPTIONS,formatHUDHeight,normalizeHUDHeight,normalizeWindStrength} from '../settings.js';
 import {UI,panel,label,tracked,brand,heart,touch,pitch,button,shape} from './theme.js';
 import {createOpticalMaterial} from '../render/optics.js';
 import {abilityPages,BASE_TREES,drawAbilitySwitcher,drawUnlockMark,UNLOCK_GOLD} from './ability-switcher.js';
@@ -38,8 +38,9 @@ class FootballInterface {
    chromatic:typeof settings.chromatic==='boolean'?settings.chromatic:this.settings.chromatic,noise:typeof settings.noise==='boolean'?settings.noise:this.settings.noise,
    shotTrace:typeof settings.shotTrace==='boolean'?settings.shotTrace:this.settings.shotTrace,
    wind:settings.wind==='normal'||settings.wind==='heavy'?settings.wind:this.settings.wind,
+   windStrength:Number.isFinite(settings.windStrength)?normalizeWindStrength(settings.windStrength):this.settings.windStrength,
    stadium:SKY_OPTIONS.some(option=>option.id===settings.stadium)?settings.stadium:this.settings.stadium};
-  const key=[next.turnSpeed,next.hudHeight,next.vrResolution,next.chromatic,next.noise,next.shotTrace,next.wind,next.stadium].join('|');if(key===this.settingsKey)return;this.settingsKey=key;this.settings=next;
+  const key=[next.turnSpeed,next.hudHeight,next.vrResolution,next.chromatic,next.noise,next.shotTrace,next.wind,next.windStrength,next.stadium].join('|');if(key===this.settingsKey)return;this.settingsKey=key;this.settings=next;
   if(this.visible&&this.page==='settings')this.drawMenu();
  }
  setRenderSize(width,height,rightWidth=width,rightHeight=height,leftViewport,rightViewport){
@@ -118,12 +119,20 @@ class FootballInterface {
    this.buttons.push({id:'progress-cancel',label:'Cancel',x:48,y:444,w:420,h},
     {id:'progress-confirm',label:info.confirm,x:492,y:444,w:420,h});
   }else{
-   label(c,'Wind',48,241,28);
-   this.buttons.push({id:'toggle-wind',label:s.wind==='heavy'?'Heavy':'Normal',x:720,y:212,w:192,h,on:true},
-    {id:'credits',label:'Credits',x:48,y:289,w:864,h},
-    {id:'unlock-all',label:'Unlock all',x:48,y:364,w:420,h},
-    {id:'reset-progress',label:'Reset progress',x:492,y:364,w:420,h});
-   if(this.progressStatus)label(c,this.progressStatus,48,466,22,UI.mint);
+   let row=205;
+   if(freeroam){
+    label(c,'Wind strength',48,row+h/2,28);label(c,s.windStrength+'%',702,row+h/2,30,UI.white,'center',750);
+    this.buttons.push({id:'wind-down',label:'−',x:492,y:row,w:112,h,disabled:s.windStrength<=WIND_STRENGTH.min},
+     {id:'wind-up',label:'+',x:800,y:row,w:112,h,disabled:s.windStrength>=WIND_STRENGTH.max});
+    row+=72;
+    label(c,'Wind sound',48,row+h/2,28);
+    this.buttons.push({id:'toggle-wind',label:s.wind==='heavy'?'Heavy':'Normal',x:720,y:row,w:192,h,on:true});
+    row+=72;
+   }
+   this.buttons.push({id:'credits',label:'Credits',x:48,y:row,w:864,h},
+    {id:'unlock-all',label:'Unlock all',x:48,y:row+72,w:420,h},
+    {id:'reset-progress',label:'Reset progress',x:492,y:row+72,w:420,h});
+   if(this.progressStatus)label(c,this.progressStatus,48,row+153,22,UI.mint);
   }
   this.buttons.push({id:'settings-back',label:'Back',x:48,y:527,w:864,h:62});
   for(const b of this.buttons){c.save();if(b.disabled)c.globalAlpha=.32;button(c,b,{selected:b.category===this.category,primary:b.on||b.id==='settings-back',hover:!b.disabled&&this.hover===b.id});c.restore();}
