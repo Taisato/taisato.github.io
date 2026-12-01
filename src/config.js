@@ -8,6 +8,8 @@ const FB = Object.freeze({
 });
 const footballClamp = (value,min,max)=>Math.max(min,Math.min(max,value));
 const KEEPER_FREEROAM_LEVEL = 75;
+const FINALE_START_GOALS = 80;
+const BASE_GAME_GOALS = 100;
 
 const SKY_OPTIONS = Object.freeze([
   {id:'quiet-orbit',name:'Blue'},
@@ -21,4 +23,4 @@ const SKY_OPTIONS = Object.freeze([
   {id:'rose',name:'Rose'},
   {id:'lime',name:'Lime'}
 ].map(Object.freeze));
-export { FB, footballClamp, KEEPER_FREEROAM_LEVEL, SKY_OPTIONS };
+export { FB, footballClamp, KEEPER_FREEROAM_LEVEL, FINALE_START_GOALS, BASE_GAME_GOALS, SKY_OPTIONS };

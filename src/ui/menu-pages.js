@@ -6,7 +6,7 @@ const PROGRESS_ACTIONS=Object.freeze({
   },
   'reset-progress':{
     question:'Reset your progress?',confirm:'Reset progress',done:'Progress reset.',
-    lines:['Clear your high score, unlocks and Freeroam loadout.','Any active 3 Touch run will restart.','Your settings and calibration stay saved.']
+    lines:['Clear your score, unlocks, Freeroam loadout and soundtrack progress.','Any active 3 Touch run will restart.','Your settings and calibration stay saved.']
   }
 });
 
@@ -36,6 +36,7 @@ class FootballMenuPages {
     this.progressCancel=document.querySelector('#progress-cancel');
     this.progressConfirm=document.querySelector('#progress-confirm');
     this.progressStatus=document.querySelector('#progress-status');
+    this.nowPlaying=document.querySelector('#now-playing');
     this.pendingProgress=null;this.progressHandler=null;
     for(const button of this.progressButtons)button.addEventListener('click',()=>this.openProgressPrompt(button.id));
     this.progressCancel.addEventListener('click',()=>this.closeProgressPrompt(true));
@@ -69,6 +70,12 @@ class FootballMenuPages {
 
   setHighScore(score) {
     for(const element of this.highScores)element.textContent=String(score);
+  }
+
+  setNowPlaying(title) {
+    const text=trackCredit(title);
+    if(this.nowPlaying.textContent===text)return;
+    this.nowPlaying.textContent=text;this.nowPlaying.hidden=!text;
   }
 
   set onProgressAction(handler) {
@@ -127,4 +134,6 @@ class FootballMenuPages {
   get backPage() {return this.page==='credits'||this.page==='abilities'?'settings':'main';}
 }
 
-export { FootballMenuPages, PROGRESS_ACTIONS };
+function trackCredit(title){return title?'Now playing '+title+' by Devious Fellow':'';}
+
+export { FootballMenuPages, PROGRESS_ACTIONS, trackCredit };

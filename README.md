@@ -4,7 +4,7 @@
 
 For GitHub Pages, extract the ZIP directly into the repository's existing publishing folder. Overwrite the matching files. Keep **`index.html`**, **`src/`**, **`styles/`**, **`vendor/`** and **`assets/`** together at that level. Open the published HTTPS URL to play, including on a headset.
 
-Choose **Freeroam** or **3 TOUCH**, then **Enter VR** or **Play on screen**. Complete the floor and playing-position calibration once in VR. The game remembers it for both modes in the same browser. Press **X** on the left controller to recalibrate. Controls are available in the collapsed help section.
+Your first visit opens directly on the pitch in **3 TOUCH**. If your browser requires an input for sound, press a movement key or tap the pitch to hear the opening. On a headset, **Enter VR** takes the same run into immersive mode. On later visits you can also choose **Freeroam** from the launcher. Complete the floor and playing-position calibration once in VR. The game remembers it for both modes in the same browser. Press **X** on the left controller to recalibrate.
 
 For a local desktop preview, run `python3 -m http.server 8000` in the extracted folder and open `http://localhost:8000/`.
 
@@ -14,13 +14,13 @@ For a local desktop preview, run `python3 -m http.server 8000` in the extracted 
 
 The ball, goalkeeper, net simulation and challenge clock all run in slow motion. Physics still uses its normal fixed timestep, gravity and velocity values. Menu selection, camera tracking and controller poses remain responsive. Movement and kicking are disabled while selecting menu options.
 
-Game sounds slow down with the world: existing sounds continue from their current playback position, and new impacts use the current speed. At quarter speed, recordings take four times as long and play at a lower pitch. Rolling retains its quiet mix.
+Match sound effects slow down with the world. The soundtrack continues at its recorded tempo.
 
 A shot already in flight can score, be saved or go out while the menu is open. The result is counted once. Placement for the next chance waits until the menu closes. Switching away from the app, losing the graphics context or calibrating still suspends gameplay rather than allowing an unseen simulation to continue.
 
 ## Settings
 
-Choose **Settings** in the launcher or in-game menu. Settings opens on **Graphics**, with tabs for **Gameplay** and **Other**. In VR, point and press the trigger to select a tab or control.
+Choose **Settings** in the launcher or in-game menu. Settings opens on **Graphics**, with tabs for **Gameplay**, **Audio** and **Other**. In VR, point and press the trigger to select a tab or control.
 
 | Setting | Options | Default |
 | --- | --- | --- |
@@ -30,6 +30,7 @@ Choose **Settings** in the launcher or in-game menu. Settings opens on **Graphic
 | Chromatic aberration | On / Off | On |
 | Noise | On / Off | On |
 | Shot Trace | On / Off | Off |
+| Music volume | 0%–100% in steps of 10% | 70% |
 | Wind strength (Freeroam) | 0%–100% in steps of 10% | 0% |
 | Wind sound (Freeroam) | Normal / Heavy | Normal |
 | Stadium (Freeroam) | Blue, Amber, Violet, Jade, Crimson, Turquoise, Gold, Indigo, Rose, Lime | Blue |
@@ -50,13 +51,15 @@ Open **Settings → Other → Credits** for the game and sound attribution and s
 
 In 3 Touch, listen to the wind when lining up a shot. The crosswind grows over the run. A gust can carry a long, lofted ball sideways, while a low drive stays closer to its original line. The goalkeeper judges the flight in the same wind.
 
-In Freeroam, open **Settings → Other** to choose the wind strength and either stereo recording. At 0% you can hear the wind and practise a calm shot. Higher settings let you practise in gusts. Both preferences are saved. Wind audio continues through new chances and follows menu slow motion.
+In Freeroam, open **Settings → Audio** to choose the wind strength and either stereo recording. At 0% you can hear the wind and practise a calm shot. Higher settings let you practise in gusts. Both preferences are saved. Wind audio continues through new chances and follows menu slow motion.
 
 In Freeroam, **Graphics → Stadium** changes the sky and its lighting immediately. In VR, use the arrows beside the current name. Your choice is saved for Freeroam.
 
 Turn on **Shot Trace** to see the path the ball takes after each strike for up to 2.5 seconds. The setting applies in both Freeroam and 3 Touch.
 
 ## Modes
+
+Devious Fellow composed and produced the seven-track soundtrack. Open the pause menu to see the current track. Reaching 100 goals completes the base game. After the first victory credits, you can continue the same run. **Settings → Other → Reset progress** also resets the soundtrack's opening and ending.
 
 **Freeroam** uses the full-size pitch, current ball physics and goalkeeper. Right-controller **A** spawns a new ball; keyboard **B** does the same.
 

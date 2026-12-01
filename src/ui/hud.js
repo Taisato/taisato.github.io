@@ -2,6 +2,7 @@ import { FT } from '../../vendor/three.js';
 import {UI,shape,label,tracked,heart,touch} from './theme.js';
 import {createOpticalMaterial} from '../render/optics.js';
 import {HUD_HEIGHT,normalizeHUDHeight} from '../settings.js';
+import {BASE_GAME_GOALS} from '../config.js';
 const HUD_STRIP_PIXELS=132;
 const DEFAULT_STRIPS_DOWN=3;
 const HUD_FILL='rgba(8,13,29,.94)';
@@ -117,7 +118,9 @@ function drawHUD(c,s,width=900,height=250,textRegions=null,scorePosition=s.score
  drawScore(c,scorePosition,s.practice,width,height,textRegions);
  c.fillStyle=UI.line;c.fillRect(598,30,1,84);tracked(c,'LIVES',634,42,17,UI.muted,2);textRegion(c,textRegions,3,'LIVES',634,42,17,2,width,height);
  drawCapacity(c,lives,maxLives,634,true);
- const over=s.phase==='gameover',result=s.phase==='result',word=over?(s.practice?'NEW BALL':'RUN OVER'):result?({goal:s.goalValue>1?'GOAL +'+s.goalValue:'GOAL',out:'OUT',saved:'SAVED',touches:'NO TOUCHES',miss:'MISS',retry:'RETRY'}[s.outcome]||'NEXT'):'';
+ const wonBaseGame=!s.practice&&s.score>=BASE_GAME_GOALS&&s.score-s.goalValue<BASE_GAME_GOALS;
+ const goal=wonBaseGame?'3 TOUCH COMPLETE':s.goalValue>1?'GOAL +'+s.goalValue:'GOAL';
+ const over=s.phase==='gameover',result=s.phase==='result',word=over?(s.practice?'NEW BALL':'RUN OVER'):result?({goal,out:'OUT',saved:'SAVED',touches:'NO TOUCHES',miss:'MISS',retry:'RETRY'}[s.outcome]||'NEXT'):'';
  if(windNotice){
   shape(c,172,158,556,78,13);c.fillStyle=UI.ink;c.fill();c.strokeStyle=UI.mint;c.lineWidth=2;c.stroke();
   label(c,WIND_NOTICE,450,197,30,UI.white,'center',700);

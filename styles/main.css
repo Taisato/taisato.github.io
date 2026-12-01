@@ -17,7 +17,7 @@
 .settings-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:28px}
 #launcher[data-mode=challenge] #abilities{display:none}
 #launcher[data-mode=freeroam] .pause-title{display:none}
-.settings-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:0 0 14px}
+.settings-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:0 0 14px}
 .settings-tabs button{min-width:0;min-height:44px;padding:8px 2px;border:1px solid var(--line);border-radius:8px 2px 8px 2px;color:var(--muted);background:var(--panel);font-size:14px;font-weight:700}
 .settings-tabs button:hover{color:var(--white);border-color:#8298bc}
 .settings-tabs button[aria-selected=true]{border-color:var(--mint);color:var(--mint);background:#183c3a}
@@ -88,6 +88,16 @@
 .credits-page ul{margin:0 0 28px;padding-inline-start:1.35em;color:var(--muted)}
 .credits-page li+li{margin-top:6px}
 .credits-page strong{color:var(--white)}
+.credits-page .credits-music{display:block;margin-top:12px}
+#now-playing{margin:0 0 18px;font-size:13px;font-weight:550;line-height:1.45;color:var(--muted)}
+#pitch-enter-vr{position:fixed;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));width:auto;min-height:44px;padding:10px 17px;z-index:3;color:var(--mint);background:var(--ink)}
+#launcher[data-active=false] #now-playing{display:none}
+#ending-credits{position:fixed;inset:0;z-index:6;display:grid;place-items:center;padding:16px;background:linear-gradient(180deg,#0407119c,#050a12db)}
+.ending-panel{position:relative;width:min(760px,100%,132dvh);text-align:center}
+#ending-canvas{display:block;width:100%;height:auto}
+#ending-continue{position:absolute;left:50%;bottom:3.3%;transform:translateX(-50%);width:auto;min-width:116px;min-height:44px;padding:8px 18px;background:var(--ink);color:var(--mint)}
+@media(max-width:540px){#ending-continue{position:static;transform:none;margin-top:8px}.ending-panel{width:min(100%,112dvh)}}
+.visually-hidden{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;clip:rect(0,0,0,0)}
 #credits-title:focus{outline:none}
 @media(max-width:540px){
   #launcher[data-page=credits] .brand{min-height:0;margin-bottom:18px}

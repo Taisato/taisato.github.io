@@ -1,5 +1,5 @@
 import { FT } from "../../vendor/three.js";
-import { FB, footballClamp, KEEPER_FREEROAM_LEVEL } from "../config.js";
+import { FB, footballClamp, KEEPER_FREEROAM_LEVEL, FINALE_START_GOALS, BASE_GAME_GOALS } from "../config.js";
 import { FootballPhysics } from "../physics/ball.js";
 import { FootballGoalkeeperVisual } from "./visuals.js";
 import { FootballKeeperRagdoll } from "./ragdoll.js";
@@ -16,7 +16,7 @@ function smoothstep(start, end, value) {
   return t * t * (3 - 2 * t);
 }
 
-function setKeeperTuning(profile, skill) {
+function setKeeperTuning(profile, skill, finale) {
   profile.reaction = .38 - .305 * skill;
   profile.predictionInterval = .09 - .055 * skill;
   profile.trackingSpeed = 2.05 + 2.5 * skill;
@@ -28,6 +28,18 @@ function setKeeperTuning(profile, skill) {
   profile.diveDuration = .80 - .24 * skill;
   profile.landDuration = .32 - .10 * skill;
   profile.recoveryDuration = 1.35 - .53 * skill;
+  if (finale > 0) {
+    profile.reaction *= 1 - .52 * finale;
+    profile.predictionInterval *= 1 - .28 * finale;
+    profile.trackingSpeed *= 1 + .55 * finale;
+    profile.acceleration *= 1 + .9 * finale;
+    profile.diveTravel += .88 * finale;
+    profile.pushDuration *= 1 - .37 * finale;
+    profile.diveDuration *= 1 - .26 * finale;
+    // Reach full extension at contact; an early dive lands under a high shot.
+    profile.diveLead += (profile.pushDuration + .63 * profile.diveDuration - profile.diveLead) * finale;
+    profile.recoveryDuration *= 1 - .23 * finale;
+  }
 }
 
 /* One keeper, one real body. Shot prediction only chooses the animation;
@@ -88,15 +100,16 @@ class FootballGoalkeeper {
   setDifficulty(level = null) {
     this.difficultyLevel = level == null ? null : Math.max(0,Math.floor(Number.isFinite(level) ? level : 0));
     const effective = this.difficultyLevel ?? Math.max(0,KEEPER_FREEROAM_LEVEL-this.keeperLevelOffset);
-    // The early curve reaches 40% of the original ramp at level 15 and
-    // 100% at 75. Beyond it, another 150 goals earn half the remaining gain.
+    // The final twenty goals add a quicker read and stronger first push to the
+    // ordinary curve. A player's Keeper Setback also delays this ramp.
     const portion = Math.min(1,effective / KEEPER_FREEROAM_LEVEL);
     const progress = 8*portion / (3+5*portion);
     const extraLevels = Math.max(0,effective-KEEPER_FREEROAM_LEVEL);
     const lateGain = .07*(extraLevels/(150+extraLevels));
     this._skill = .29 + .47*progress + lateGain;
     this._lowSkill = .33 + .49*(1-(1-progress)**1.55) + lateGain;
-    setKeeperTuning(this._tuning, this._skill);
+    this._finale = smoothstep(FINALE_START_GOALS-1, BASE_GAME_GOALS-1, effective);
+    setKeeperTuning(this._tuning, this._skill, this._finale);
     Object.assign(this._readTuning, this._tuning);
     return this;
   }
@@ -220,12 +233,13 @@ class FootballGoalkeeper {
           }
           const profile = this._readTuning;
           const low = 1 - smoothstep(.55, 1.85, threat.y);
-          setKeeperTuning(profile, this._skill + (this._lowSkill - this._skill) * low);
+          setKeeperTuning(profile, this._skill + (this._lowSkill - this._skill) * low, this._finale);
           // A close shooter gets a quicker set and first push. The keeper still
           // has to cover the distance using the visible body before the ball arrives.
           const close = this._closeRange;
-          profile.reaction = Math.max(.044, profile.reaction * (1 - .49 * close) - .06 * close);
-          profile.pushDuration = Math.max(.044, profile.pushDuration * (1 - .26 * close) - .022 * close);
+          const firstStep = .044 - .014 * this._finale;
+          profile.reaction = Math.max(firstStep, profile.reaction * (1 - .49 * close) - .06 * close);
+          profile.pushDuration = Math.max(firstStep, profile.pushDuration * (1 - .26 * close) - .022 * close);
           profile.diveDuration *= 1 - .22 * close;
           // Springing high leaves less sideways travel during a full-stretch dive.
           profile.diveTravel -= .45 * smoothstep(1.4, 2.4, threat.y) * (1 - .7 * close);
@@ -242,6 +256,11 @@ class FootballGoalkeeper {
     const s = this.state, t = this.threat, dx = t.x - this.position.x;
     // Once the keeper has pushed off, the cadence and extent of this dive are committed.
     Object.assign(this._committedTuning, this._readTuning);
+    if (this._finale > 0) {
+      const read = this._committedTuning;
+      const quickDive = footballClamp((t.time - read.pushDuration) / .60, .21, read.diveDuration);
+      read.diveDuration += (quickDive - read.diveDuration) * this._finale;
+    }
     this._reverseDelayArmed = false;
     s.takeoffSpeed = s.lateralSpeed;
     s.side = dx < 0 ? -1 : 1;
@@ -328,7 +347,7 @@ class FootballGoalkeeper {
         engage = (1 - smoothstep(6,14,Math.hypot(p.x,depth))) *
           (1 - smoothstep(1.4,3.8,ballToPlayer)) * (1 - smoothstep(.55,1.35,p.y)) *
           (1 - smoothstep(3.5,7,ball.velocity.length()));
-        const front = Math.max(homeDepth, Math.min(MAX_SET_DEPTH,depth * .52));
+        const front = Math.max(homeDepth, Math.min(MAX_SET_DEPTH,depth * (.52 - .09 * this._finale)));
         targetDepth += (front - homeDepth) * engage;
         // The angle bisector meets the goal line closer to the near post.
         // Stand on that bisector at the chosen depth, leaving room to set.
@@ -408,8 +427,8 @@ class FootballGoalkeeper {
       // Set first, then push off. A central ball is blocked by the ready body;
       // lateral and low balls prompt the actual sideways save animation.
       const dx = this.threat.x - this.position.x;
-      if (incoming && Math.abs(yawDelta) < .34 && this.threat.time < tuning.diveLead && this.threat.time > .055 &&
-          (Math.abs(dx) > .48 || this.threat.y < .55 || this.threat.y > 1.82)) this._beginSave();
+      if (incoming && Math.abs(yawDelta) < .34 + .14 * this._finale && this.threat.time < tuning.diveLead && this.threat.time > .055 &&
+          (Math.abs(dx) > .48 || this.threat.y < .55 || this.threat.y > 1.82 - .19 * this._finale)) this._beginSave();
     } else {
       this._phaseTime += dt;
       if (s.phase === 'push') {
