@@ -21,7 +21,7 @@ import { FootballProgression, PROGRESSION_KEY } from "./game/progression.js";
 import { normalizeAbilityLevels } from "./game/abilities.js";
 import { FootballAbilitySwitcher } from "./ui/ability-switcher.js";
 import { FootballAudio } from "./audio.js";
-import { FootballSoundtrack } from "./music/soundtrack.js";
+import { FootballSoundtrack, soundtrackStorageKey } from "./music/soundtrack.js";
 import { FootballCreditsRoll } from "./ui/credits-roll.js";
 import { TURN_SPEED, HUD_HEIGHT, WIND_STRENGTH, MUSIC_VOLUME, formatHUDHeight, VR_RESOLUTION_OPTIONS, normalizeSettings, readSettings, saveSettings } from "./settings.js";
 import { warmImpactRendering } from "./render/impact-warmup.js";
@@ -64,7 +64,7 @@ class FootballApp {
     this.progression=progression;
     this.progression.refresh();
     this.progressEpoch=this.progression.epoch;
-    this.soundtrack=new FootballSoundtrack({epoch:this.progressEpoch,onTrack:title=>{
+    this.soundtrack=new FootballSoundtrack({epoch:this.progressEpoch,onLibrary:()=>this.syncTrackLibrary(),onTrack:title=>{
       this.menuPages.setNowPlaying(title);this.interface.setNowPlaying(title);
     }});
     this.mode=this.soundtrack.firstVisit?'challenge':'freeroam';
@@ -89,6 +89,8 @@ class FootballApp {
       settings:()=>this.setMenuPage('settings'),'settings-back':()=>this.setMenuPage('main'),
       'settings-category':category=>this.setMenuPage('settings',false,category),
       credits:()=>this.setMenuPage('credits'),'credits-back':()=>this.setMenuPage('settings'),
+      soundtrack:()=>this.setMenuPage('soundtrack'),'soundtrack-back':()=>this.setMenuPage('settings',false,'audio'),
+      'preview-track':id=>this.toggleTrackPreview(id),
       abilities:()=>this.setMenuPage('abilities'),'abilities-back':()=>this.setMenuPage('settings'),
       'ability-level':(id,level)=>this.setPracticeLevels({...this.practiceLevels,[id]:level}),
       'abilities-clear':()=>this.setPracticeLevels({}),
@@ -125,7 +127,7 @@ class FootballApp {
     this.calibrationFromGameover=false;
     this.rewardAwaitRelease=false;
     this.pendingStartWhistle=false;
-    this.abort=new AbortController();this.spawnPoint=new FT.Vector3();this.origin=new FT.Vector3();
+    this.abort=new AbortController();this.spawnPoint=new FT.Vector3();this.origin=new FT.Vector3(0,0,-18);
     this.ballBefore=new FT.Vector3();this.ballDraw=new FT.Vector3();this.orientationBefore=new FT.Quaternion();
     this.renderBall={position:this.ballDraw,orientation:new FT.Quaternion(),radius:FB.ballRadius};
     this.ui={launcher:document.querySelector('#launcher'),status:document.querySelector('#status'),enter:document.querySelector('#enter-vr'),
@@ -151,11 +153,14 @@ class FootballApp {
     this.abilitySwitcher.setLevels(this.practiceLevels);
     this.interface.setAbilityLevels(this.practiceLevels);
     this.menuPages.onProgressAction=action=>this.applyProgressAction(action);
+    this.menuPages.onPreviewTrack=id=>this.toggleTrackPreview(id);
+    this.syncTrackLibrary();
     this.syncProgression();
     const on=(el,event,fn)=>el?.addEventListener(event,fn,{signal:this.abort.signal});
     on(window,'pointerdown',this.resumeSound);on(window,'keydown',this.resumeSound);
     on(window,'storage',event=>{
       if(event.key===PROGRESSION_KEY&&this.progression.refresh())this.syncProgression();
+      if(event.key===soundtrackStorageKey(this.progressEpoch))this.soundtrack.refresh();
     });
     on(this.ui.enter,'click',()=>this.enterVR());on(this.ui.pitchVR,'click',()=>this.enterVR());on(this.ui.desktop,'click',()=>this.enterDesktop());
     on(this.ui.resume,'click',()=>this.setMenu(false));on(this.ui.exit,'click',()=>this.exit());
@@ -212,8 +217,8 @@ class FootballApp {
       }
     });
     on(document,'pointerlockchange',()=>{if(this.controls.desktop&&this.active&&!document.pointerLockElement)this.controls.keys.clear();});
-    this.controls.setDesktop(true);this.controls.place(new FT.Vector3(0,0,4),0);
-    this.physics.reset(new FT.Vector3(0,FB.ballRadius,2.7));this.field.updateBall(this.physics.ball);this.syncBallHistory();
+    this.controls.setDesktop(true);this.controls.place(this.origin,0);
+    this.physics.reset(new FT.Vector3(this.origin.x,FB.ballRadius,this.origin.z-1.3));this.field.updateBall(this.physics.ball);this.syncBallHistory();
     this.applySettings();this.setMenuPage(menuPages.page,false);
     this.resize();warmImpactRendering(this.renderer,this.scene,this.goalkeeper,this.keeperBlood,this.netVisual);
     this.syncPage();this.detectVR();this.renderer.setAnimationLoop(this.frame);
@@ -224,8 +229,9 @@ class FootballApp {
     }
   }
   resumeSound=()=>{
-    if(!this.active||this.disposed||this.paused||this.contextLost)return;
-    if(this.audio.context?.state!=='running')this.audio.start();
+    if(this.disposed||this.paused||this.contextLost)return;
+    if(this.active&&this.audio.context?.state!=='running')this.audio.start();
+    if(!this.active&&!this.soundtrack.previewTrack)return;
     this.soundtrack.gesture();
   };
   resize(){const w=window.innerWidth||1280,h=window.innerHeight||720;this.renderer.setSize(w,h);this.camera.aspect=w/h;this.camera.updateProjectionMatrix();}
@@ -313,9 +319,21 @@ class FootballApp {
     if(page==='abilities'&&this.mode!=='freeroam')return;
     if(page!=='main'&&this.pending)return;
     if(page!=='main'&&this.active&&!this.menu&&!this.contextLost)this.setMenu(true);
+    if(this.menuPage==='soundtrack'&&page!=='soundtrack')this.soundtrack.stopPreview();
+    if(page==='soundtrack')this.soundtrack.refresh();
     this.menuPages.setPage(page,focus,category);
     this.abilitySwitcher.setOpen(page==='abilities'&&!this.session);
     this.interface.setPage(page,this.menuPages.category);
+  }
+  syncTrackLibrary(){
+    const {heardTracks,previewTrack}=this.soundtrack;
+    this.menuPages.setTrackLibrary(heardTracks,previewTrack);
+    this.interface.setTrackLibrary(heardTracks,previewTrack);
+  }
+  toggleTrackPreview(id){
+    if(this.menuPage!=='soundtrack'||this.creditsRoll.active||this.pending||this.paused||this.contextLost)return;
+    if(this.soundtrack.previewTrack===id)this.soundtrack.stopPreview();
+    else this.soundtrack.playPreview(id);
   }
   syncProgression() {
     const {highScore,unlockScore,epoch,trees,rares,unseenIds}=this.progression;

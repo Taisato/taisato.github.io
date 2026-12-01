@@ -25,6 +25,19 @@
 .settings-link{display:flex;align-items:center;justify-content:space-between;margin-top:10px;text-align:left}
 .settings-link span{color:var(--mint);font-size:20px;line-height:1}
 #settings-back{margin-top:22px}
+#launcher[data-page=soundtrack]{align-items:safe center}
+#launcher[data-page=soundtrack] .brand{min-height:0;margin-bottom:20px}
+.soundtrack-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.soundtrack-heading h2{margin-bottom:0}
+#soundtrack-count,#soundtrack-help{font-size:14px;color:var(--muted)}
+#soundtrack-count{font-variant-numeric:tabular-nums;white-space:nowrap}
+#soundtrack-help{margin:7px 0 17px;line-height:1.45}
+#soundtrack-tracks{list-style:none;padding:0;margin:0 0 18px;display:grid;gap:4px}
+.soundtrack-track{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:8px 2px 8px 2px;color:var(--white);background:var(--panel);text-align:left;font-weight:650}
+.soundtrack-track:hover:enabled{border-color:var(--muted);background:#20304b}
+.soundtrack-track[aria-pressed=true]{border-color:var(--mint);background:#153630}
+.soundtrack-track:disabled{opacity:1;color:var(--muted);border-color:#34435d66;background:transparent;font-weight:400}
+.soundtrack-track span:last-child{font-size:13px;font-weight:650;color:var(--mint)}
 #settings-page h2{margin-bottom:18px}
 #settings-page [role=tabpanel]{min-height:272px}
 .progress-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:18px}

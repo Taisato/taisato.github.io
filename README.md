@@ -59,9 +59,9 @@ Turn on **Shot Trace** to see the path the ball takes after each strike for up t
 
 ## Modes
 
-Devious Fellow composed and produced the seven-track soundtrack. Open the pause menu to see the current track. Reaching 100 goals completes the base game. After the first victory credits, you can continue the same run. **Settings → Other → Reset progress** also resets the soundtrack's opening and ending.
+Devious Fellow composed and produced the seven-track soundtrack. Open the pause menu to see the current track. **Settings → Audio → Soundtrack** lets you replay any track you have heard during a run or the credits. A song's title appears in your library when it first plays. Leaving the library returns the run's music to where you left it. Reaching 100 goals completes the base game. After the first victory credits, you can continue the same run. **Settings → Other → Reset progress** clears your listening history and resets the soundtrack's opening and ending.
 
-**Freeroam** uses the full-size pitch, current ball physics and goalkeeper. Right-controller **A** spawns a new ball; keyboard **B** does the same.
+**Freeroam** starts you on the lit attacking half, facing the goalkeeper. Behind you, the turf and its markings gradually fade into the sky's horizon colour by the halfway line. Right-controller **A** spawns a new ball; keyboard **B** does the same.
 
 When you bring the ball close under control, the keeper steps out inside the six-yard box to narrow the angle. He sets himself for the shot and retreats as you move away. A direct kick, a fast body collision or a hard shot to the torso or head can knock him down. The fall follows the direction and point of contact. The keeper gets back to his feet and repositions for the next play.
 

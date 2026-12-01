@@ -1,7 +1,7 @@
 import { FT } from "../../vendor/three.js";
 import { FB } from "../config.js";
 import { FootballPlayerVisuals } from "../player/visuals.js";
-import { applyPitchPaint, PITCH_PAINT, pitchFloodlight, runoffOpacity } from "../render/markings.js";
+import { applyPitchPaint, PITCH_PAINT, perimeterFloodlight, pitchFloodlight, runoffOpacity } from "../render/markings.js";
 
 /* Floodlit full-size training pitch, reconstructed from the supplied reference. Units: metres. */
 class FootballField {
@@ -83,7 +83,7 @@ class FootballField {
     this.pitchLighting=material.userData.pitchLighting;
     const positions=[],colours=[],uvs=[];
     const surface=(x,z)=>{
-      const fade=pitchFloodlight(x,z);
+      const fade=perimeterFloodlight(x,z);
       const stripe=(Math.floor((z+FB.halfLength)/(FB.length/12))&1)?.90:1.15;
       const cross=(Math.floor((x+FB.halfWidth)/(FB.width/8))&1)?.985:1.025;
       // Broad, subtle light pools fade smoothly into the unlit run-off area.
@@ -115,33 +115,30 @@ class FootballField {
   _makeGoals() {
     const frameMaterial = this.material(new FT.MeshStandardMaterial({color: 0xf0f1e8, roughness: .8, metalness: .05}));
     const frameGeometry = this.geometry(new FT.CylinderGeometry(1, 1, 1, 24));
-    const frames = new FT.InstancedMesh(frameGeometry, frameMaterial, 6);
+    const frames = new FT.InstancedMesh(frameGeometry, frameMaterial, 3);
     const jointGeometry = this.geometry(new FT.SphereGeometry(1, 24, 12));
-    const joints = new FT.InstancedMesh(jointGeometry, frameMaterial, 4);
+    const joints = new FT.InstancedMesh(jointGeometry, frameMaterial, 2);
     const half = FB.goalWidth * .5 + FB.postRadius;
     const top = FB.goalHeight + FB.postRadius;
-    let index = 0, jointIndex = 0;
-    for (const end of [-1, 1]) {
-      const z = end * FB.halfLength;
-      for (const side of [-1, 1]) {
-        this.translation.set(side * half, top * .5, z);
-        this.quaternion.identity();
-        this.scale.set(FB.postRadius, top, FB.postRadius);
-        this.matrix.compose(this.translation, this.quaternion, this.scale);
-        frames.setMatrixAt(index++, this.matrix);
-        // The capsule collision frame already has rounded endpoints. Fill
-        // the missing outer corner where the two flat-ended tubes meet.
-        this.translation.set(side * half, top, z);
-        this.scale.setScalar(FB.postRadius);
-        this.matrix.compose(this.translation, this.quaternion, this.scale);
-        joints.setMatrixAt(jointIndex++, this.matrix);
-      }
-      this.translation.set(0, top, z);
-      this.quaternion.setFromAxisAngle(new FT.Vector3(0, 0, 1), Math.PI / 2);
-      this.scale.set(FB.postRadius, half * 2, FB.postRadius);
+    const z = -FB.halfLength;
+    for (let post=0; post<2; post++) {
+      const x = post===0 ? -half : half;
+      this.translation.set(x, top * .5, z);
+      this.quaternion.identity();
+      this.scale.set(FB.postRadius, top, FB.postRadius);
       this.matrix.compose(this.translation, this.quaternion, this.scale);
-      frames.setMatrixAt(index++, this.matrix);
+      frames.setMatrixAt(post, this.matrix);
+      // The collision capsules include the two rounded outer corners.
+      this.translation.set(x, top, z);
+      this.scale.setScalar(FB.postRadius);
+      this.matrix.compose(this.translation, this.quaternion, this.scale);
+      joints.setMatrixAt(post, this.matrix);
     }
+    this.translation.set(0, top, z);
+    this.quaternion.setFromAxisAngle(new FT.Vector3(0, 0, 1), Math.PI / 2);
+    this.scale.set(FB.postRadius, half * 2, FB.postRadius);
+    this.matrix.compose(this.translation, this.quaternion, this.scale);
+    frames.setMatrixAt(2, this.matrix);
     frames.instanceMatrix.needsUpdate = true;
     joints.instanceMatrix.needsUpdate = true;
     this.root.add(frames, joints);

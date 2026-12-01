@@ -1,3 +1,5 @@
+import {SOUNDTRACK_TRACKS} from '../music/soundtrack.js';
+
 // Launcher pages are available before the graphics and sound finish loading.
 const PROGRESS_ACTIONS=Object.freeze({
   'unlock-all':{
@@ -17,11 +19,27 @@ class FootballMenuPages {
       main:document.querySelector('#menu-main'),
       settings:document.querySelector('#settings-page'),
       credits:document.querySelector('#credits-page'),
-      abilities:document.querySelector('#abilities-page')
+      abilities:document.querySelector('#abilities-page'),
+      soundtrack:document.querySelector('#soundtrack-page')
     };
     this.settingsButton=document.querySelector('#settings');
     this.creditsButton=document.querySelector('#credits');
     this.abilitiesButton=document.querySelector('#abilities');
+    this.soundtrackButton=document.querySelector('#soundtrack');
+    this.soundtrackCount=document.querySelector('#soundtrack-count');
+    this.soundtrackHelp=document.querySelector('#soundtrack-help');
+    this.soundtrackTitle=document.querySelector('#soundtrack-title');
+    this.musicVolume=document.querySelector('#music-volume');
+    const trackList=document.querySelector('#soundtrack-tracks');
+    this.trackButtons=SOUNDTRACK_TRACKS.map(track=>{
+      const item=document.createElement('li'),button=document.createElement('button');
+      const name=document.createElement('span'),action=document.createElement('span');
+      button.type='button';button.className='soundtrack-track';
+      button.addEventListener('click',()=>{if(!button.disabled)this.onPreviewTrack?.(track.id);});
+      button.append(name,action);item.append(button);trackList.append(item);
+      return {button,name,action};
+    });
+    this.setTrackLibrary(new Set(),'');
     this.tabs=[...document.querySelectorAll('[data-settings-category]')];
     this.category='graphics';
     this.creditsTitle=document.querySelector('#credits-title');
@@ -51,6 +69,8 @@ class FootballMenuPages {
     this.settingsButton.addEventListener('click',()=>navigate('settings'));
     this.creditsButton.addEventListener('click',()=>navigate('credits'));
     this.abilitiesButton.addEventListener('click',()=>navigate('abilities'));
+    this.soundtrackButton.addEventListener('click',()=>navigate('soundtrack'));
+    document.querySelector('#soundtrack-back').addEventListener('click',()=>navigate('settings','audio'));
     document.querySelector('#settings-back').addEventListener('click',()=>navigate('main'));
     document.querySelector('#credits-back').addEventListener('click',()=>navigate('settings'));
     document.querySelector('#abilities-back').addEventListener('click',()=>navigate('settings'));
@@ -76,6 +96,24 @@ class FootballMenuPages {
     const text=trackCredit(title);
     if(this.nowPlaying.textContent===text)return;
     this.nowPlaying.textContent=text;this.nowPlaying.hidden=!text;
+  }
+
+  setTrackLibrary(heardTracks,previewTrack) {
+    let count=0;
+    SOUNDTRACK_TRACKS.forEach((track,i)=>{
+      const heard=heardTracks.has(track.id),selected=heard&&track.id===previewTrack;
+      const {button,name,action}=this.trackButtons[i];
+      button.disabled=!heard;
+      name.textContent=heard?track.name:'Locked';
+      action.textContent=heard?(selected?'Stop':'Play'):'';
+      if(heard){
+        count++;button.setAttribute('aria-label',action.textContent+' '+track.name);
+        button.setAttribute('aria-pressed',String(selected));
+      }else{
+        button.removeAttribute('aria-pressed');button.removeAttribute('aria-label');
+      }
+    });
+    this.soundtrackCount.textContent=count+' / '+SOUNDTRACK_TRACKS.length+' heard';
   }
 
   set onProgressAction(handler) {
@@ -105,7 +143,7 @@ class FootballMenuPages {
     if(!Object.hasOwn(this.sections,page))return;
     const previous=this.page,lastCategory=this.category;
     if(page==='settings'){
-      this.category=category??({credits:'other',abilities:'gameplay',main:'graphics'}[previous]??this.category);
+      this.category=category??({credits:'other',abilities:'gameplay',soundtrack:'audio',main:'graphics'}[previous]??this.category);
       for(const tab of this.tabs){
         const active=tab.dataset.settingsCategory===this.category;
         tab.setAttribute('aria-selected',String(active));
@@ -121,19 +159,22 @@ class FootballMenuPages {
     this.settingsButton.setAttribute('aria-expanded',String(page==='settings'));
     this.creditsButton.setAttribute('aria-expanded',String(page==='credits'));
     this.abilitiesButton.setAttribute('aria-expanded',String(page==='abilities'));
+    this.soundtrackButton.setAttribute('aria-expanded',String(page==='soundtrack'));
+    if(page==='soundtrack')this.soundtrackHelp.textContent=trackHelp(this.musicVolume.valueAsNumber);
     this.launcher.dataset.page=page;
 
     if(focus&&!this.launcher.hidden){
       const activeTab=this.tabs.find(tab=>tab.dataset.settingsCategory===this.category);
-      const settingsFocus={credits:this.creditsButton,abilities:this.abilitiesButton}[previous]??activeTab;
-      const target={main:this.settingsButton,settings:settingsFocus,credits:this.creditsTitle,abilities:this.abilitiesTitle};
+      const settingsFocus={credits:this.creditsButton,abilities:this.abilitiesButton,soundtrack:this.soundtrackButton}[previous]??activeTab;
+      const target={main:this.settingsButton,settings:settingsFocus,credits:this.creditsTitle,abilities:this.abilitiesTitle,soundtrack:this.soundtrackTitle};
       target[page].focus();
     }
   }
 
-  get backPage() {return this.page==='credits'||this.page==='abilities'?'settings':'main';}
+  get backPage() {return this.page==='credits'||this.page==='abilities'||this.page==='soundtrack'?'settings':'main';}
 }
 
 function trackCredit(title){return title?'Now playing '+title+' by Devious Fellow':'';}
+function trackHelp(volume){return volume===0?'Music is muted. Raise the volume in Audio to listen.':'Hear tracks in Three Touch to unlock them here.';}
 
-export { FootballMenuPages, PROGRESS_ACTIONS, trackCredit };
+export { FootballMenuPages, PROGRESS_ACTIONS, trackCredit, trackHelp };

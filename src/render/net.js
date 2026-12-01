@@ -31,7 +31,7 @@ class FootballGoalNetVisual {
     this.material=field.material(new FT.MeshBasicMaterial({map:this.texture,color:0xe8ece0,
       transparent:true,opacity:.9,depthWrite:false,alphaTest:0,side:2,forceSinglePass:true}));
     this.frayMaterial=field.material(new FT.MeshBasicMaterial({color:0xe8ece0,side:2}));
-    for(const net of nets.goals)this.goals.push(this._build(net));
+    for(const net of nets.goals)if(net.sign<0)this.goals.push(this._build(net));
     this.render(1);
   }
   setSkyLighting(tint) {

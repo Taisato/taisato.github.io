@@ -4,10 +4,20 @@ import { FB } from '../config.js';
 const PITCH_PAINT = Object.freeze({lineWidth:.115, minimumPixels:.45, centreRadius:9.15,
   penaltyDepth:FB.penaltyDepth, goalAreaDepth:FB.goalAreaDepth, penaltySpot:11, cornerRadius:1});
 
-// The first seven metres past the lines, including the goal nets, are fully lit.
-function pitchFloodlight(x, z) {
+const HALFWAY_FADE_METRES = 12;
+
+// The first seven metres past the touchlines and the attacking goal stay fully lit.
+function perimeterFloodlight(x, z) {
   const outside = Math.max(Math.abs(x) - FB.halfWidth, Math.abs(z) - FB.halfLength);
   return outside <= 7 ? 1 : Math.exp(-Math.pow((outside - 7) / 11, 1.55));
+}
+
+function pitchFloodlight(x, z) {
+  if (z >= 0) return 0;
+  const perimeter = perimeterFloodlight(x, z);
+  if (z <= -HALFWAY_FADE_METRES) return perimeter;
+  const t = -z / HALFWAY_FADE_METRES;
+  return perimeter * t * t * (3 - 2 * t);
 }
 
 function runoffOpacity(light) {
@@ -145,13 +155,16 @@ function applyPitchPaint(material) {
       vec3 reflection = mix(grass, vec3(dot(grass, vec3(.2126, .7152, .0722))), .78);
       vec3 litGrass = diffuseColor.rgb * uPitchFlood + reflection * uPitchAmbient * skyLight;
       litGrass = mix(litGrass, uPitchHorizon, smoothstep(18.0, 62.0, distanceOutside));
-      diffuseColor.rgb = mix(litGrass, uPitchPaint * uPitchFlood, pitchPaintCoverage(vPitchPoint));
+      vec3 painted = mix(litGrass, uPitchPaint * uPitchFlood, pitchPaintCoverage(vPitchPoint));
+      // Apply after the paint so the centre circle and touchlines fade with the grass.
+      float halfLight = 1.0 - smoothstep(-${HALFWAY_FADE_METRES.toFixed(1)}, 0.0, vPitchPoint.y);
+      diffuseColor.rgb = mix(uPitchHorizon, painted, halfLight);
     `);
   };
-  material.customProgramCacheKey=()=> 'football-pitch-paint-lighting';
+  material.customProgramCacheKey=()=> 'football-half-pitch-paint-lighting';
   material.userData.pitchPaint=PITCH_PAINT;
   material.userData.pitchLighting={flood,ambient,horizon};
   return material;
 }
 
-export {PITCH_PAINT, PITCH_PAINT_FRAGMENT, applyPitchPaint, pitchFloodlight, runoffOpacity};
+export {PITCH_PAINT, PITCH_PAINT_FRAGMENT, applyPitchPaint, perimeterFloodlight, pitchFloodlight, runoffOpacity};
