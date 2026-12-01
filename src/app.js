@@ -75,7 +75,7 @@ class FootballApp {
     this.hasPracticeAbilities=Object.keys(this.practiceLevels).length>0;
     this.practiceSpawn=new FT.Vector3();this.practicePlayer=new FT.Vector3();this.practiceYaw=0;
     this.idleSnapshot={mode:'freeroam',practice:false,phase:'ready',score:0,round:0,outcome:null};
-    this.modeInput={ball:this.physics.ball,previous:null,events:this.physics.events,keeper:this.goalkeeper};
+    this.modeInput={ball:this.physics.ball,previous:null,events:this.physics.events};
     this.observeChallengeMotion=(previous,current,radius,events,offWoodwork)=>this.activeRules?.observeMotion(previous,current,radius,events,offWoodwork);
     const creditsPage=document.querySelector('#credits-page');
     const credits={
@@ -102,6 +102,7 @@ class FootballApp {
       'hud-height-up':()=>this.changeSettings({hudHeight:this.settings.hudHeight+HUD_HEIGHT.step}),
       'toggle-chromatic':()=>this.changeSettings({chromatic:!this.settings.chromatic}),
       'toggle-noise':()=>this.changeSettings({noise:!this.settings.noise}),
+      'toggle-graphic-violence':()=>this.changeSettings({graphicViolence:!this.settings.graphicViolence}),
       'toggle-shot-trace':()=>this.changeSettings({shotTrace:!this.settings.shotTrace}),
       'music-down':()=>this.changeSettings({musicVolume:this.settings.musicVolume-MUSIC_VOLUME.step}),
       'music-up':()=>this.changeSettings({musicVolume:this.settings.musicVolume+MUSIC_VOLUME.step}),
@@ -116,7 +117,8 @@ class FootballApp {
     this.creditsRoll=new FootballCreditsRoll(this.scene,()=>this.finishCredits());
     this.onScoreTick=(step,total)=>this.audio.scoreTick(step,total);
     this.onTreeUnlock=()=>this.audio.treeUnlock();
-    this.rewardPicker=new FootballRewardPicker(this.scene,(id,hand)=>this.chooseReward(id,hand),()=>this.rerollReward());
+    this.rewardPicker=new FootballRewardPicker(this.scene,(id,hand)=>this.chooseReward(id,hand),
+      ()=>this.rerollReward(),()=>this.audio.reelTick());
     this.optics=new FootballOptics(this.renderer,this.scene,this.camera);
     this.motion=new FootballMotionSources(this.field,this.controls,this.goalkeeper);
     this.optics.setMotionSources(this.motion.sources);this.optics.setHUD(this.hud.mesh);
@@ -142,6 +144,7 @@ class FootballApp {
       windControls:document.querySelector('#freeroam-wind-controls'),windStrength:document.querySelector('#wind-strength'),windValue:document.querySelector('#wind-strength-value'),
       musicVolume:document.querySelector('#music-volume'),musicValue:document.querySelector('#music-volume-value'),
       shotTrace:document.querySelector('#toggle-shot-trace'),
+      graphicViolence:document.querySelector('#toggle-graphic-violence'),
       vrResolution:document.querySelector('#vr-resolution'),
       stadium:document.querySelector('#stadium'),stadiumRow:document.querySelector('#freeroam-stadium-row')};
     this.ui.stadium.append(...SKY_OPTIONS.map(sky=>new Option(sky.name,sky.id)));
@@ -171,6 +174,7 @@ class FootballApp {
     on(this.ui.chromatic,'click',()=>this.changeSettings({chromatic:!this.settings.chromatic}));
     on(this.ui.noise,'click',()=>this.changeSettings({noise:!this.settings.noise}));
     on(this.ui.shotTrace,'click',()=>this.changeSettings({shotTrace:!this.settings.shotTrace}));
+    on(this.ui.graphicViolence,'click',()=>this.changeSettings({graphicViolence:!this.settings.graphicViolence}));
     on(this.ui.vrResolution,'change',()=>this.changeSettings({vrResolution:Number(this.ui.vrResolution.value)}));
     on(this.ui.wind,'click',()=>this.togglePracticeWind());
     on(this.ui.windStrength,'input',()=>this.setPracticeWindStrength(this.ui.windStrength.valueAsNumber));
@@ -251,6 +255,10 @@ class FootballApp {
   get rewardActive(){return this.mode==='challenge'&&this.challenge.phase==='reward';}
   applySettings() {
     const settings=this.settings;
+    if(this.goalkeeper.graphicViolence!==settings.graphicViolence){
+      this.goalkeeper.setGraphicViolence(settings.graphicViolence);
+      if(!settings.graphicViolence)this.keeperBlood.clear();
+    }
     if(this.mode==='freeroam')this.applyModeSky();
     this.controls.turnSpeedMultiplier=settings.turnSpeed;this.optics.setEffects(settings);this.syncWindSound();
     this.soundtrack.setVolume(settings.musicVolume);
@@ -268,7 +276,7 @@ class FootballApp {
     this.ui.hudHeightValue.value=heightLabel;
     this.ui.hudHeight.setAttribute('aria-valuetext',heightLabel);
     if(!settings.shotTrace)this.shotTrail.clear();
-    for(const [element,enabled]of [[this.ui.chromatic,settings.chromatic],[this.ui.noise,settings.noise],[this.ui.shotTrace,settings.shotTrace]]){
+    for(const [element,enabled]of [[this.ui.chromatic,settings.chromatic],[this.ui.noise,settings.noise],[this.ui.graphicViolence,settings.graphicViolence],[this.ui.shotTrace,settings.shotTrace]]){
       element.setAttribute('aria-checked',String(enabled));element.textContent=enabled?'On':'Off';
     }
     this.ui.launcher.dataset.chromatic=String(settings.chromatic);
@@ -283,7 +291,7 @@ class FootballApp {
   }
   changeSettings(patch) {
     const next=normalizeSettings({...this.settings,...patch}),old=this.settings;
-    if(next.turnSpeed===old.turnSpeed&&next.hudHeight===old.hudHeight&&next.chromatic===old.chromatic&&next.noise===old.noise&&
+    if(next.turnSpeed===old.turnSpeed&&next.hudHeight===old.hudHeight&&next.chromatic===old.chromatic&&next.noise===old.noise&&next.graphicViolence===old.graphicViolence&&
       next.wind===old.wind&&next.windStrength===old.windStrength&&next.musicVolume===old.musicVolume&&next.stadium===old.stadium&&next.shotTrace===old.shotTrace&&next.vrResolution===old.vrResolution)return;
     this.settings=next;this.applySettings();saveSettings(next);
   }
@@ -326,9 +334,9 @@ class FootballApp {
     this.interface.setPage(page,this.menuPages.category);
   }
   syncTrackLibrary(){
-    const {heardTracks,previewTrack}=this.soundtrack;
-    this.menuPages.setTrackLibrary(heardTracks,previewTrack);
-    this.interface.setTrackLibrary(heardTracks,previewTrack);
+    const {availableTracks,previewTrack}=this.soundtrack;
+    this.menuPages.setTrackLibrary(availableTracks,previewTrack);
+    this.interface.setTrackLibrary(availableTracks,previewTrack);
   }
   toggleTrackPreview(id){
     if(this.menuPage!=='soundtrack'||this.creditsRoll.active||this.pending||this.paused||this.contextLost)return;
@@ -359,6 +367,7 @@ class FootballApp {
         this.applyChallengeEffects();
       }
     }
+    this.soundtrack.setLibraryUnlocked(this.progression.allUnlocked);
     this.menuPages.setHighScore(highScore);
     this.abilitySwitcher.setProgression(trees,unseenIds,rares);
     this.interface.setProgression(highScore,trees,unseenIds,rares);
@@ -689,7 +698,10 @@ class FootballApp {
         this.shotTrail.start(position);
       }
     }else if(event.type==='frame')this.audio.frame(speed??2,position);
-    else if(event.type==='save')this.audio.save(speed??4,position,event.surface);
+    else if(event.type==='save'){
+      this.audio.save(speed??4,position,event.surface);
+      if(event.caught)this.shotTrail.finish(position);
+    }
     else if(event.type==='keeper-sever'){
       if(this.activeRules?.phase!=='gameover')this.keeperBlood.hit(event.part,position,event.direction);
     }
@@ -827,6 +839,10 @@ class FootballApp {
           const inputRate=elapsed>0&&Math.abs(elapsed-FB.fixedStep)>1e-9?FB.fixedStep/elapsed:1;
           previousSampleTime=sampleTime;
           this.goalkeeper.update(FB.fixedStep,this.physics.ball,roundResult ? null : this.controls.headWorld);
+          const possession=this.goalkeeper.possession;
+          if(this.mode==='freeroam'&&possession.active&&this.goalkeeper.time-possession.heldSince>=1.35){
+            possession.releaseForReturn(this.physics.ball,this.controls.headWorld);
+          }
           const feet=this.simulationFeet(sampleAlpha,inputRate);
           if(!blocked&&!roundResult){
             const impact=this.goalkeeper.collidePlayer(feet,sampleAlpha,inputRate);

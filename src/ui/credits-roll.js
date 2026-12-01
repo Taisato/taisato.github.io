@@ -1,5 +1,5 @@
 import { FT } from '../../vendor/three.js';
-import { UI, panel, brand, tracked, label } from './theme.js';
+import { UI, panel, brand, tracked, label, creditLine } from './theme.js';
 
 const WIDTH=960, HEIGHT=660, LEFT=52, TOP=116, ROLL_WIDTH=856, ROLL_HEIGHT=424;
 const METRES_PER_PIXEL=1.38/WIDTH;
@@ -32,7 +32,7 @@ function creditSheet(credits){
     }
     if(line)write(line,27,UI.muted,500);
   }
-  function role(value){y+=58;write(value,22,UI.mint,700);y+=5;}
+  function role(value,color=UI.mint){y+=58;write(value,22,color,700);y+=5;}
   function person(element){
     const name=element.querySelector('strong').textContent;
     write(name,44,UI.white,700);
@@ -40,18 +40,22 @@ function creditSheet(credits){
   }
   write('3 Touch complete',30,UI.mint,600);
   write('100 goals',68,UI.white,900);
-  role('Game by');
-  write(credits.querySelector('[data-credit="creator"] strong').textContent,44,UI.white,700);
-  role('Soundtrack');
-  person(credits.querySelector('[data-credit="music"]'));
+  y+=58;
+  for(const key of ['creator','music']){
+    lines.push({contributor:true,value:credits.querySelector('[data-credit="'+key+'"]').textContent,y});
+    y+=45;
+  }
   role('Sound effects');
-  description(credits.querySelector('[data-credit="effects"]').textContent.replace(/,$/,'.'));
-  role(credits.querySelector('h3').textContent.replace(/:$/,''));
+  description(credits.querySelector('[data-credit="effects"]').textContent);
+  role(credits.querySelector('h3').textContent.replace(/:$/,''),UI.creditBlue);
   for(const entry of credits.querySelectorAll('li')){person(entry);y+=34;}
   y+=60;write('Thank you for playing',45,UI.white,700);
   const last=lines[lines.length-1];
   sheet.height=Math.ceil(last.y+ROLL_HEIGHT*.52);
-  for(const line of lines)label(c,line.value,ROLL_WIDTH/2,line.y,line.size,line.color,'center',line.weight);
+  for(const line of lines){
+    if(line.contributor)creditLine(c,line.value,ROLL_WIDTH/2,line.y,26,true);
+    else label(c,line.value,ROLL_WIDTH/2,line.y,line.size,line.color,'center',line.weight);
+  }
   return sheet;
 }
 

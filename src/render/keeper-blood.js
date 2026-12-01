@@ -103,7 +103,7 @@ class KeeperBlood {
     return this.seed/4294967296;
   }
   hit(part,position,direction,kind='sever'){
-    if(!position||!direction||this.sources.some(s=>s.part===part))return;
+    if(this.keeper.graphicViolence===false||!position||!direction||this.sources.some(s=>s.part===part))return;
     const axis=new FT.Vector3().copy(direction).normalize();
     const shape=FLOWS[kind]||FLOWS.sever,flow=shape.volume,ends=kind==='sever'?2:1;
     for(let end=0;end<ends;end++){

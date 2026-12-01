@@ -120,7 +120,7 @@ function drawHUD(c,s,width=900,height=250,textRegions=null,scorePosition=s.score
  drawCapacity(c,lives,maxLives,634,true);
  const wonBaseGame=!s.practice&&s.score>=BASE_GAME_GOALS&&s.score-s.goalValue<BASE_GAME_GOALS;
  const goal=wonBaseGame?'3 TOUCH COMPLETE':s.goalValue>1?'GOAL +'+s.goalValue:'GOAL';
- const over=s.phase==='gameover',result=s.phase==='result',word=over?(s.practice?'NEW BALL':'RUN OVER'):result?({goal,out:'OUT',saved:'SAVED',touches:'NO TOUCHES',miss:'MISS',retry:'RETRY'}[s.outcome]||'NEXT'):'';
+ const over=s.phase==='gameover',result=s.phase==='result',word=over?(s.practice?'NEW BALL':'RUN OVER'):result?({goal,out:'OUT',saved:'SAVED',touches:'NO MOVES',miss:'MISS',retry:'RETRY'}[s.outcome]||'NEXT'):'';
  if(windNotice){
   shape(c,172,158,556,78,13);c.fillStyle=UI.ink;c.fill();c.strokeStyle=UI.mint;c.lineWidth=2;c.stroke();
   label(c,WIND_NOTICE,450,197,30,UI.white,'center',700);

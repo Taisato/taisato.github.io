@@ -9,6 +9,7 @@ const RECOVERY_SECONDS=2;
 const FIRST_TIME_PARRY_SECONDS=1;
 const DISTANCE_BANK_METERS=23;
 const MAX_GOAL_CARRY_TOUCHES=2;
+const AWAY_FROM_GOAL_SECONDS=3;
 
 class FootballChallenge {
   constructor({random=Math.random,drafts=true,highScore=0}={}) {
@@ -16,8 +17,8 @@ class FootballChallenge {
     this.setHighScore(highScore);
     this.active=false;this.phase='idle';this.score=0;this.lives=3;this.touches=3;
     this.round=0;this.outcome=null;this.resultAge=0;this.chance=null;this.goalValue=0;
-    this.time=0;this.lastTouchTime=0;this.settledAge=0;this.saveStoppedAge=0;
-    this.savePending=false;this._lastPhysicalTouchTime=-Infinity;this._lastTouchGentle=false;
+    this.time=0;this.lastTouchTime=0;this.settledAge=0;
+    this._lastPhysicalTouchTime=-Infinity;this._lastTouchGentle=false;
     this._motion=null;this._motionObserved=false;
     this.effects={...THREE_TOUCH_BASE_EFFECTS};
     this._practiceLevels={};
@@ -179,7 +180,7 @@ class FootballChallenge {
     this._practiceTouchCredit=this.effects.maxTouches;
     this.touches=this.maxTouches;this.phase='ready';this.outcome=null;this.resultAge=0;
     this.goalValue=0;
-    this.lastTouchTime=this.time;this.settledAge=0;this.saveStoppedAge=0;this.savePending=false;
+    this.lastTouchTime=this.time;this.settledAge=0;this.awayFromGoalAge=0;
     this._physicalTouches=0;this._lastTouchLeft=false;this._woodworkUsed=false;this._lastTouchOutsideBox=false;this._shotDistance=0;
     this._lastTouchInstepVolley=false;
     this._lastShot=null;this._lastTouchSpentFinal=false;
@@ -224,7 +225,7 @@ class FootballChallenge {
     // The required gap is shared by both feet. Every physical contact slides
     // the window forward, including contacts in the same touch sequence.
     this._lastPhysicalTouchTime=time;this._lastTouchGentle=gentle;
-    this.lastTouchTime=this.time;this.settledAge=0;this.saveStoppedAge=0;this.savePending=false;
+    this.lastTouchTime=this.time;this.settledAge=0;
     this.phase='live';
     this._physicalTouches++;
     // The latest ball contact owns the finish, even during the touch cooldown.
@@ -275,7 +276,6 @@ class FootballChallenge {
   }
 
   _keeperSave(event) {
-    this.savePending=!event.forcedParry;
     this._lastFrameEnd=0;
     this._directOutsideShot=false;
     this._firstTimeParryUntil=-Infinity;
@@ -332,7 +332,7 @@ class FootballChallenge {
     return outcome;
   }
 
-  update(dt,{ball,previous,events=[],keeper=null}={}) {
+  update(dt,{ball,previous,events=[]}={}) {
     if(!this.active||!(dt>0)||!Number.isFinite(dt))return null;
     dt=Math.min(dt,.1);this.time+=dt;
     if(this.phase==='result'||this.phase==='gameover'){this.resultAge+=dt;return null;}
@@ -348,7 +348,10 @@ class FootballChallenge {
       if(event.type==='touch'){
         if(this._touch(event))return this._resolve('touches');
       }
-      else if(event.type==='save')this._keeperSave(event);
+      else if(event.type==='save'){
+        if(event.caught&&this.phase==='live')return this._resolve('saved');
+        this._keeperSave(event);
+      }
       else if(event.type==='frame')this._frameHit(event);
       else if(event.type==='bounce')this._firstTimeParryUntil=-Infinity;
     }
@@ -361,14 +364,17 @@ class FootballChallenge {
     if(Math.abs(p.x)>FB.halfWidth+r||Math.abs(p.z)>FB.halfLength+r)return this._resolve('out');
     if(this.phase==='ready')return null;
     const speed=Math.hypot(v.x,v.y,v.z),grounded=p.y<=r+.045;
-    const nearKeeper=keeper?.enabled!==false&&!keeper?.ragdoll?.active&&keeper?.position&&
-      Math.hypot(p.x-keeper.position.x,p.z-keeper.position.z)<1.35&&p.y<2.2;
-    // A parry is live. Only a ball that genuinely settles at the keeper for a
-    // sustained interval counts as secured; a player's recovery clears this.
-    this.saveStoppedAge=this.savePending&&nearKeeper&&speed<.38?this.saveStoppedAge+dt:0;
-    if(this.saveStoppedAge>=.8)return this._resolve('saved');
     this.settledAge=this.touches===0&&grounded&&speed<.16?this.settledAge+dt:0;
     if(this.settledAge>=.55)return this._resolve('touches');
+    if(this.touches===0){
+      // The horizontal dot product is positive when the distance to the
+      // nearest point of the scoring mouth is increasing.
+      const halfMouth=FB.goalWidth*.5-r;
+      const dx=p.x-footballClamp(p.x,-halfMouth,halfMouth);
+      const dz=p.z+FB.halfLength+r;
+      this.awayFromGoalAge=dx*v.x+dz*v.z>0?this.awayFromGoalAge+dt:0;
+      if(this.awayFromGoalAge>=AWAY_FROM_GOAL_SECONDS-1e-9)return this._resolve('touches');
+    }else this.awayFromGoalAge=0;
     // The last shot gets time to complete its flight, bounces and goal-line
     // crossing. There is no time limit before shooting or with touches left.
     if(this.touches===0&&this.time-this.lastTouchTime>14)return this._resolve('touches');

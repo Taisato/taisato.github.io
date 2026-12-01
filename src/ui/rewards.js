@@ -61,9 +61,10 @@ function linesFor(context, text, width) {
 }
 
 class FootballRewardPicker {
-  constructor(scene, onChoose, onReroll) {
+  constructor(scene, onChoose, onReroll, onReelClick) {
     this.onChoose = onChoose;
     this.onReroll = onReroll;
+    this.onReelClick = onReelClick;
     this.rerollsLeft = 0;
     this.active = false;
     this.visible = false;
@@ -175,7 +176,12 @@ class FootballRewardPicker {
       else card.removeAttribute('aria-description');
     });
     this.reels = choices.map((choice, lane) => makeReel(catalog, choice, lane));
-    this.rollDuration = Math.max(...this.reels.map(reel => reel.end));
+    // Let the last moving reel drive a single mechanical click for the panel.
+    const lastReel = this.reels.reduce((longest, reel) => reel.end > longest.end ? reel : longest);
+    this.rollDuration = lastReel.end;
+    this.clickStops = lastReel.ends;
+    this.nextClick = 0;
+    this.lastClickAt = -Infinity;
     this.elapsed = 0;
     this.ready = this.rollDuration === 0;
     this.paintKey = '';
@@ -292,6 +298,14 @@ class FootballRewardPicker {
     if (!interactive) {this.suspend(); return;}
     if (!this.visible || controls.desktop !== this.desktop) this.present(controls);
     this.elapsed += dt;
+    if (this.nextClick < this.clickStops.length && this.elapsed >= this.clickStops[this.nextClick]) {
+      do { this.nextClick++; } while (this.nextClick < this.clickStops.length && this.elapsed >= this.clickStops[this.nextClick]);
+      // Merge rapid changes and missed frames into one soft click.
+      if (this.elapsed - this.lastClickAt >= .045) {
+        this.onReelClick?.();
+        this.lastClickAt = this.elapsed;
+      }
+    }
     this.ready = this.elapsed >= this.rollDuration;
     if (!this.desktop) this.point(controls);
     if (this.hold && this.commitAt === Infinity) {

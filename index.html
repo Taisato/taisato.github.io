@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#080d1d">
 <link rel="icon" href="data:,">
 <title>First Touch · VR Football</title>
-<link rel="stylesheet" href="./styles/main.css?v=6276978889ac">
+<link rel="stylesheet" href="./styles/main.css?v=364187878642">
 </head>
 <body>
 <svg class="symbols" aria-hidden="true"><defs>
@@ -39,6 +39,7 @@
 <div class="setting-row"><div><label for="vr-resolution">VR resolution</label><small class="setting-description" id="vr-resolution-help">Applies immediately in VR.</small></div><select id="vr-resolution" class="setting-select" aria-describedby="vr-resolution-help"></select></div>
 <div class="setting-row"><span id="chromatic-label">Chromatic aberration</span><button id="toggle-chromatic" class="setting-toggle" type="button" role="switch" aria-checked="true" aria-labelledby="chromatic-label">On</button></div>
 <div class="setting-row"><span id="noise-label">Noise</span><button id="toggle-noise" class="setting-toggle" type="button" role="switch" aria-checked="true" aria-labelledby="noise-label">On</button></div>
+<div class="setting-row"><span id="graphic-violence-label">Graphic violence toggle</span><button id="toggle-graphic-violence" class="setting-toggle" type="button" role="switch" aria-checked="true" aria-labelledby="graphic-violence-label">On</button></div>
 <div class="setting-row" id="freeroam-stadium-row" hidden><label for="stadium">Stadium</label><select id="stadium" class="setting-select"></select></div>
 </div>
 <div id="gameplay-panel" role="tabpanel" aria-labelledby="settings-gameplay" hidden>
@@ -79,7 +80,11 @@
 </section>
 <section id="credits-page" class="settings-page credits-page" hidden aria-labelledby="credits-title">
 <h2 id="credits-title" tabindex="-1">Credits</h2>
-<p class="credits-attribution"><span data-credit="effects">All sound effects are taken from the public domain,</span> <span data-credit="creator">game made by <strong>Taisato</strong></span> <span class="credits-music" data-credit="music"><strong>Devious Fellow</strong> — The entire soundtrack composition and producing</span></p>
+<p class="credits-attribution">
+  <span data-credit="effects">All sound effects are taken from the public domain.</span>
+  <span data-credit="creator"><strong>Taisato</strong> - Game design and development</span>
+  <span data-credit="music"><strong>Devious Fellow</strong> - The entire soundtrack composition and producing</span>
+</p>
 <h3>Special thanks to:</h3>
 <ul>
   <li><strong>Ludi</strong>, for help with nailing the physics system</li>
@@ -137,62 +142,63 @@
 <script type="importmap">
 {
   "imports": {
-    "./src/app.js": "./src/app.js?v=6276978889ac",
-    "./src/assets.js": "./src/assets.js?v=6276978889ac",
-    "./src/audio.js": "./src/audio.js?v=6276978889ac",
-    "./src/audio/wind-envelope.js": "./src/audio/wind-envelope.js?v=6276978889ac",
-    "./src/config.js": "./src/config.js?v=6276978889ac",
-    "./src/game/abilities.js": "./src/game/abilities.js?v=6276978889ac",
-    "./src/game/ability-draft.js": "./src/game/ability-draft.js?v=6276978889ac",
-    "./src/game/challenge.js": "./src/game/challenge.js?v=6276978889ac",
-    "./src/game/progression.js": "./src/game/progression.js?v=6276978889ac",
-    "./src/keeper/cut-mesh.js": "./src/keeper/cut-mesh.js?v=6276978889ac",
-    "./src/keeper/cut-surface.js": "./src/keeper/cut-surface.js?v=6276978889ac",
-    "./src/keeper/footwork.js": "./src/keeper/footwork.js?v=6276978889ac",
-    "./src/keeper/impact-wounds.js": "./src/keeper/impact-wounds.js?v=6276978889ac",
-    "./src/keeper/injuries.js": "./src/keeper/injuries.js?v=6276978889ac",
-    "./src/keeper/keeper.js": "./src/keeper/keeper.js?v=6276978889ac",
-    "./src/keeper/loose-limb.js": "./src/keeper/loose-limb.js?v=6276978889ac",
-    "./src/keeper/meshes.js": "./src/keeper/meshes.js?v=6276978889ac",
-    "./src/keeper/player-contact.js": "./src/keeper/player-contact.js?v=6276978889ac",
-    "./src/keeper/ragdoll.js": "./src/keeper/ragdoll.js?v=6276978889ac",
-    "./src/keeper/visuals.js": "./src/keeper/visuals.js?v=6276978889ac",
-    "./src/keeper/wound-strands.js": "./src/keeper/wound-strands.js?v=6276978889ac",
-    "./src/keeper/wound-surface.js": "./src/keeper/wound-surface.js?v=6276978889ac",
-    "./src/main.js": "./src/main.js?v=6276978889ac",
-    "./src/music/soundtrack.js": "./src/music/soundtrack.js?v=6276978889ac",
-    "./src/physics/ball.js": "./src/physics/ball.js?v=6276978889ac",
-    "./src/physics/nets.js": "./src/physics/nets.js?v=6276978889ac",
-    "./src/physics/shot-surface.js": "./src/physics/shot-surface.js?v=6276978889ac",
-    "./src/physics/shot-techniques.js": "./src/physics/shot-techniques.js?v=6276978889ac",
-    "./src/player/boots.js": "./src/player/boots.js?v=6276978889ac",
-    "./src/player/calibration-storage.js": "./src/player/calibration-storage.js?v=6276978889ac",
-    "./src/player/controls.js": "./src/player/controls.js?v=6276978889ac",
-    "./src/player/visuals.js": "./src/player/visuals.js?v=6276978889ac",
-    "./src/render/impact-warmup.js": "./src/render/impact-warmup.js?v=6276978889ac",
-    "./src/render/keeper-blood.js": "./src/render/keeper-blood.js?v=6276978889ac",
-    "./src/render/markings.js": "./src/render/markings.js?v=6276978889ac",
-    "./src/render/motion.js": "./src/render/motion.js?v=6276978889ac",
-    "./src/render/net.js": "./src/render/net.js?v=6276978889ac",
-    "./src/render/optics.js": "./src/render/optics.js?v=6276978889ac",
-    "./src/render/shot-trail.js": "./src/render/shot-trail.js?v=6276978889ac",
-    "./src/render/xr-resolution.js": "./src/render/xr-resolution.js?v=6276978889ac",
-    "./src/settings.js": "./src/settings.js?v=6276978889ac",
-    "./src/ui/ability-switcher.js": "./src/ui/ability-switcher.js?v=6276978889ac",
-    "./src/ui/calibration.js": "./src/ui/calibration.js?v=6276978889ac",
-    "./src/ui/credits-roll.js": "./src/ui/credits-roll.js?v=6276978889ac",
-    "./src/ui/hud.js": "./src/ui/hud.js?v=6276978889ac",
-    "./src/ui/menu-pages.js": "./src/ui/menu-pages.js?v=6276978889ac",
-    "./src/ui/menu.js": "./src/ui/menu.js?v=6276978889ac",
-    "./src/ui/rewards.js": "./src/ui/rewards.js?v=6276978889ac",
-    "./src/ui/theme.js": "./src/ui/theme.js?v=6276978889ac",
-    "./src/world/field.js": "./src/world/field.js?v=6276978889ac",
-    "./src/world/sky.js": "./src/world/sky.js?v=6276978889ac",
-    "./src/world/stand.js": "./src/world/stand.js?v=6276978889ac",
-    "./vendor/three.js": "./vendor/three.js?v=6276978889ac"
+    "./src/app.js": "./src/app.js?v=364187878642",
+    "./src/assets.js": "./src/assets.js?v=364187878642",
+    "./src/audio.js": "./src/audio.js?v=364187878642",
+    "./src/audio/wind-envelope.js": "./src/audio/wind-envelope.js?v=364187878642",
+    "./src/config.js": "./src/config.js?v=364187878642",
+    "./src/game/abilities.js": "./src/game/abilities.js?v=364187878642",
+    "./src/game/ability-draft.js": "./src/game/ability-draft.js?v=364187878642",
+    "./src/game/challenge.js": "./src/game/challenge.js?v=364187878642",
+    "./src/game/progression.js": "./src/game/progression.js?v=364187878642",
+    "./src/keeper/cut-mesh.js": "./src/keeper/cut-mesh.js?v=364187878642",
+    "./src/keeper/cut-surface.js": "./src/keeper/cut-surface.js?v=364187878642",
+    "./src/keeper/footwork.js": "./src/keeper/footwork.js?v=364187878642",
+    "./src/keeper/impact-wounds.js": "./src/keeper/impact-wounds.js?v=364187878642",
+    "./src/keeper/injuries.js": "./src/keeper/injuries.js?v=364187878642",
+    "./src/keeper/keeper.js": "./src/keeper/keeper.js?v=364187878642",
+    "./src/keeper/loose-limb.js": "./src/keeper/loose-limb.js?v=364187878642",
+    "./src/keeper/meshes.js": "./src/keeper/meshes.js?v=364187878642",
+    "./src/keeper/player-contact.js": "./src/keeper/player-contact.js?v=364187878642",
+    "./src/keeper/possession.js": "./src/keeper/possession.js?v=364187878642",
+    "./src/keeper/ragdoll.js": "./src/keeper/ragdoll.js?v=364187878642",
+    "./src/keeper/visuals.js": "./src/keeper/visuals.js?v=364187878642",
+    "./src/keeper/wound-strands.js": "./src/keeper/wound-strands.js?v=364187878642",
+    "./src/keeper/wound-surface.js": "./src/keeper/wound-surface.js?v=364187878642",
+    "./src/main.js": "./src/main.js?v=364187878642",
+    "./src/music/soundtrack.js": "./src/music/soundtrack.js?v=364187878642",
+    "./src/physics/ball.js": "./src/physics/ball.js?v=364187878642",
+    "./src/physics/nets.js": "./src/physics/nets.js?v=364187878642",
+    "./src/physics/shot-surface.js": "./src/physics/shot-surface.js?v=364187878642",
+    "./src/physics/shot-techniques.js": "./src/physics/shot-techniques.js?v=364187878642",
+    "./src/player/boots.js": "./src/player/boots.js?v=364187878642",
+    "./src/player/calibration-storage.js": "./src/player/calibration-storage.js?v=364187878642",
+    "./src/player/controls.js": "./src/player/controls.js?v=364187878642",
+    "./src/player/visuals.js": "./src/player/visuals.js?v=364187878642",
+    "./src/render/impact-warmup.js": "./src/render/impact-warmup.js?v=364187878642",
+    "./src/render/keeper-blood.js": "./src/render/keeper-blood.js?v=364187878642",
+    "./src/render/markings.js": "./src/render/markings.js?v=364187878642",
+    "./src/render/motion.js": "./src/render/motion.js?v=364187878642",
+    "./src/render/net.js": "./src/render/net.js?v=364187878642",
+    "./src/render/optics.js": "./src/render/optics.js?v=364187878642",
+    "./src/render/shot-trail.js": "./src/render/shot-trail.js?v=364187878642",
+    "./src/render/xr-resolution.js": "./src/render/xr-resolution.js?v=364187878642",
+    "./src/settings.js": "./src/settings.js?v=364187878642",
+    "./src/ui/ability-switcher.js": "./src/ui/ability-switcher.js?v=364187878642",
+    "./src/ui/calibration.js": "./src/ui/calibration.js?v=364187878642",
+    "./src/ui/credits-roll.js": "./src/ui/credits-roll.js?v=364187878642",
+    "./src/ui/hud.js": "./src/ui/hud.js?v=364187878642",
+    "./src/ui/menu-pages.js": "./src/ui/menu-pages.js?v=364187878642",
+    "./src/ui/menu.js": "./src/ui/menu.js?v=364187878642",
+    "./src/ui/rewards.js": "./src/ui/rewards.js?v=364187878642",
+    "./src/ui/theme.js": "./src/ui/theme.js?v=364187878642",
+    "./src/world/field.js": "./src/world/field.js?v=364187878642",
+    "./src/world/sky.js": "./src/world/sky.js?v=364187878642",
+    "./src/world/stand.js": "./src/world/stand.js?v=364187878642",
+    "./vendor/three.js": "./vendor/three.js?v=364187878642"
   }
 }
 </script>
-<script type="module" src="./src/main.js?v=6276978889ac"></script>
+<script type="module" src="./src/main.js?v=364187878642"></script>
 </body>
 </html>

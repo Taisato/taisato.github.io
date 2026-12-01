@@ -3,8 +3,8 @@ import {SOUNDTRACK_TRACKS} from '../music/soundtrack.js';
 // Launcher pages are available before the graphics and sound finish loading.
 const PROGRESS_ACTIONS=Object.freeze({
   'unlock-all':{
-    question:'Unlock all abilities?',confirm:'Unlock all',done:'All abilities unlocked.',
-    lines:['Unlock every tree and rare upgrade for drafts and Freeroam.','Your high score stays the same.']
+    question:'Unlock all abilities and songs?',confirm:'Unlock all',done:'All abilities and songs unlocked.',
+    lines:['Add every tree and rare upgrade to drafts and Freeroam.','Open all seven songs in the soundtrack library.']
   },
   'reset-progress':{
     question:'Reset your progress?',confirm:'Reset progress',done:'Progress reset.',
@@ -98,22 +98,23 @@ class FootballMenuPages {
     this.nowPlaying.textContent=text;this.nowPlaying.hidden=!text;
   }
 
-  setTrackLibrary(heardTracks,previewTrack) {
-    let count=0;
+  setTrackLibrary(availableTracks,previewTrack) {
+    this.availableTrackCount=availableTracks.size;
     SOUNDTRACK_TRACKS.forEach((track,i)=>{
-      const heard=heardTracks.has(track.id),selected=heard&&track.id===previewTrack;
+      const unlocked=availableTracks.has(track.id),selected=unlocked&&track.id===previewTrack;
       const {button,name,action}=this.trackButtons[i];
-      button.disabled=!heard;
-      name.textContent=heard?track.name:'Locked';
-      action.textContent=heard?(selected?'Stop':'Play'):'';
-      if(heard){
-        count++;button.setAttribute('aria-label',action.textContent+' '+track.name);
+      button.disabled=!unlocked;
+      name.textContent=unlocked?track.name:'Locked';
+      action.textContent=unlocked?(selected?'Stop':'Play'):'';
+      if(unlocked){
+        button.setAttribute('aria-label',action.textContent+' '+track.name);
         button.setAttribute('aria-pressed',String(selected));
       }else{
         button.removeAttribute('aria-pressed');button.removeAttribute('aria-label');
       }
     });
-    this.soundtrackCount.textContent=count+' / '+SOUNDTRACK_TRACKS.length+' heard';
+    this.soundtrackCount.textContent=this.availableTrackCount+' / '+SOUNDTRACK_TRACKS.length+' unlocked';
+    this.soundtrackHelp.textContent=trackHelp(this.musicVolume.valueAsNumber,this.availableTrackCount);
   }
 
   set onProgressAction(handler) {
@@ -160,7 +161,7 @@ class FootballMenuPages {
     this.creditsButton.setAttribute('aria-expanded',String(page==='credits'));
     this.abilitiesButton.setAttribute('aria-expanded',String(page==='abilities'));
     this.soundtrackButton.setAttribute('aria-expanded',String(page==='soundtrack'));
-    if(page==='soundtrack')this.soundtrackHelp.textContent=trackHelp(this.musicVolume.valueAsNumber);
+    if(page==='soundtrack')this.soundtrackHelp.textContent=trackHelp(this.musicVolume.valueAsNumber,this.availableTrackCount);
     this.launcher.dataset.page=page;
 
     if(focus&&!this.launcher.hidden){
@@ -175,6 +176,9 @@ class FootballMenuPages {
 }
 
 function trackCredit(title){return title?'Now playing '+title+' by Devious Fellow':'';}
-function trackHelp(volume){return volume===0?'Music is muted. Raise the volume in Audio to listen.':'Hear tracks in Three Touch to unlock them here.';}
+function trackHelp(volume,availableCount){
+  if(volume===0)return 'Music is muted. Raise the volume in Audio to listen.';
+  return availableCount===SOUNDTRACK_TRACKS.length?'Select a track to listen.':'Hear tracks in Three Touch to unlock them here.';
+}
 
 export { FootballMenuPages, PROGRESS_ACTIONS, trackCredit, trackHelp };

@@ -140,6 +140,8 @@ class FootballGoalkeeperVisual {
       reach=1;settle=1;recover=this.smooth(0,1,t);roll=1.48*(1-this.smooth(0,.65,t));hipY=this.mix(.238,.50,this.smooth(0,.50,t));hipY=this.mix(hipY,.884,this.smooth(.45,1,t));
     }
     const activeDive=reach*(1-recover),fw=this.footwork;
+    const scoop=(state.scoop||0)*(1-activeDive);
+    hipY-=.48*scoop;
     const feetWeight=alpha===null?0:phase==='ready'?1:phase==='push'?1-push:0;
     if(alpha===null)alpha=1; // The ragdoll stands into a stationary ready pose.
     const effort=this.mix(fw.previousEffort,fw.effort,alpha)*feetWeight;
@@ -165,7 +167,7 @@ class FootballGoalkeeperVisual {
     const legLead=this.ankleTargets[1].z-this.ankleTargets[0].z;
     const twist=footballClamp(legLead*.17,-.09,.09)*feetWeight;
     const guardLean=offload*.035+weight*guardedLoad*.070;
-    this.hip.set(sway,hipY,0);this.rotate(this.bodyQ,-.09*(1-activeDive)-effort*.045,twist,-dir*roll-weight*.021-guardLean);
+    this.hip.set(sway,hipY,0);this.rotate(this.bodyQ,-.09*(1-activeDive)-effort*.045-.62*scoop,twist,-dir*roll-weight*.021-guardLean);
     this.upperQ.copy(this.bodyQ).multiply(this.q.setFromAxisAngle(this.up,-1.7*twist));
     this.bone.pelvis.position.copy(this.hip);this.bone.pelvis.quaternion.copy(this.bodyQ);
     this.bone.torso.position.set(0,-.01,0).applyQuaternion(this.bodyQ).add(this.hip);this.bone.torso.quaternion.copy(this.upperQ);
@@ -206,6 +208,20 @@ class FootballGoalkeeperVisual {
       }
       if(phase==='recover'){
         const support=this.smooth(.08,.30,t)*(1-this.smooth(.48,.84,t));this.v4.set(dir*(sg===dir?.30:.12),sg===dir?.11:.45,sg===dir?-.10:-.30);wrist.lerp(this.v4,support);
+      }
+      const gather=state.gather||0,carry=state.carry||0;
+      if(gather>0 && state.gatherTarget){
+        // Wrap both palms around the contact point. The same arm-length
+        // constraint drives the rendered gloves and their collision shapes.
+        this.leadTarget.copy(state.gatherTarget).sub(state.position).applyQuaternion(this.inverseYaw).multiplyScalar(1/this.scale);
+        this.leadTarget.x+=sg*.124;
+        if(carry>0){
+          this.v4.set(sg*.198,.25,-.32).applyQuaternion(this.upperQ).add(this.hip);
+          this.leadTarget.lerp(this.v4,carry);
+        }
+        this.v3.subVectors(this.leadTarget,shoulder).normalize();
+        this.leadTarget.addScaledVector(this.v3,-.094);
+        wrist.lerp(this.leadTarget,gather*(1-activeDive*(1-carry)));
       }
       this.v3.set(sg*.40,-.60,-.40).lerp(this.v4.set(sg*.22,-.55,1),activeDive);this.solveJoint(shoulder,wrist,.281,.259,this.v3,elbow);this.aimBone(bones.upperArm,shoulder,elbow);this.aimBone(bones.forearm,elbow,wrist);
       this.readyHandQuaternion(wrist,elbow,sg,bones.forearm.quaternion,activeDive,bones.hand.quaternion);bones.elbow.position.copy(elbow);bones.elbow.quaternion.copy(bones.upperArm.quaternion).slerp(bones.forearm.quaternion,.5);

@@ -1,7 +1,7 @@
 import { SKY_OPTIONS } from './config.js';
 
 const SETTINGS_KEY='first-touch.settings.v1';
-const DEFAULT_SETTINGS=Object.freeze({turnSpeed:1,hudHeight:0,vrResolution:1,chromatic:true,noise:true,shotTrace:false,wind:'normal',windStrength:0,musicVolume:70,stadium:SKY_OPTIONS[0].id});
+const DEFAULT_SETTINGS=Object.freeze({turnSpeed:1,hudHeight:0,vrResolution:1,chromatic:true,noise:true,graphicViolence:true,shotTrace:false,wind:'normal',windStrength:0,musicVolume:70,stadium:SKY_OPTIONS[0].id});
 const TURN_SPEED=Object.freeze({min:.25,max:4,step:.25});
 const HUD_HEIGHT=Object.freeze({min:-2,max:2,step:.5});
 const WIND_STRENGTH=Object.freeze({min:0,max:100,step:10});
@@ -35,6 +35,7 @@ function normalizeSettings(value){
   vrResolution:VR_RESOLUTION_OPTIONS.some(option=>option.scale===source.vrResolution)?source.vrResolution:DEFAULT_SETTINGS.vrResolution,
   chromatic:typeof source.chromatic==='boolean'?source.chromatic:DEFAULT_SETTINGS.chromatic,
   noise:typeof source.noise==='boolean'?source.noise:DEFAULT_SETTINGS.noise,
+  graphicViolence:typeof source.graphicViolence==='boolean'?source.graphicViolence:DEFAULT_SETTINGS.graphicViolence,
   shotTrace:typeof source.shotTrace==='boolean'?source.shotTrace:DEFAULT_SETTINGS.shotTrace,
   wind:source.wind==='heavy'?'heavy':DEFAULT_SETTINGS.wind,
   windStrength:normalizeWindStrength(source.windStrength),

@@ -121,6 +121,7 @@ class FootballAudio {
         for(let i=0;i<curve.length;i++){const x=i/(curve.length-1)*2-1,a=Math.abs(x);curve[i]=Math.sign(x)*(a<=.8?a:.8+.18*Math.tanh((a-.8)/.18));}
         this.ceiling.curve=curve;this.ceiling.oversample='2x';this.gain.connect(this.ceiling);this.ceiling.connect(this.context.destination);
         this.makeFallbacks();
+        this.reelClick=this.makeReelClick();
         this.unlockChime=this.makeUnlockChime();
       }
       // Called in the entry gesture, before any await.
@@ -152,6 +153,18 @@ class FootballAudio {
       kick[i]=edge*(last*.55*Math.exp(-t*80)+Math.sin(2*Math.PI*(130*t-100*t*t))*.55*Math.exp(-t*55));
       net[i]=edge*last*.65*Math.exp(-t*20);
     }
+  }
+  makeReelClick(){
+    const rate=this.context.sampleRate,buffer=this.context.createBuffer(1,Math.ceil(.021*rate),rate);
+    const data=buffer.getChannelData(0);
+    for(let i=0;i<data.length;i++){
+      const t=i/rate,phase=2*Math.PI*t;
+      const edge=Math.min(1,t/.0007,(data.length-1-i)/(.003*rate));
+      // A light spring striking a tooth, with a short, damped metal resonance.
+      data[i]=edge*(.56*Math.exp(-t*410)*Math.sin(phase*1680)+
+        .26*Math.exp(-t*560)*Math.sin(phase*2910)+.18*Math.exp(-t*230)*Math.sin(phase*980));
+    }
+    return buffer;
   }
   makeScoreClick(recording){
     // Roll off the impact thud and keep the short metallic ring of the recorded frame.
@@ -388,6 +401,10 @@ class FootballAudio {
   }
   whistle(){return this.available()&&this.play('whistle_start_01',.65,null);}
   treeUnlock(){return !!this.voice(this.unlockChime,.69,null);}
+  reelTick(){
+    // The reel moves in menu time even while the world and its sound slow down.
+    return !!this.voice(this.reelClick,.085,null,this.variation()/this.timeScale);
+  }
   scoreTick(step,total,when){
     if(!this.available()||!Number.isSafeInteger(step)||!Number.isSafeInteger(total)||step<1||step>total)return false;
     const semitones=9*(step-1)/Math.max(4,total-1);

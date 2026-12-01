@@ -14,6 +14,7 @@ class KeeperFootwork {
     }));
     this.start = new FT.Vector3();
     this.land = new FT.Vector3();
+    this.runningLand = new FT.Vector3();
     this.lastRoot = new FT.Vector3();
     this.velocity = new FT.Vector3();
   }
@@ -45,22 +46,29 @@ class KeeperFootwork {
     this.swing=i; this.lastFoot=i; this.elapsed=0;
     this.start.copy(f.at); this.land.copy(f.home);
     this.startYaw=f.yaw; this.endYaw=state.yaw;
-    this.duration=footballClamp(.46/(speed+.53),.14,.31);
+    this.duration=footballClamp(.46/(speed+.53),.115,.31);
     // Spend less time standing on the injured leg. The sound foot takes a
     // short, quick step; the guarded foot swings for longer and stays low.
     this.duration*=1+.27*f.guard-.25*other.guard;
-    const lead=Math.min(.33/Math.max(.01,speed),1.28*this.duration)*(1-.16*f.guard-.28*other.guard);
+    // At a run the hips travel farther during the swing. Land ahead of
+    // the hips so the sole can stay planted through the next stride.
+    const strideLead=.33+.43*footballClamp((speed-1.65)/2.8,0,1);
+    const lead=Math.min(strideLead/Math.max(.01,speed),1.40*this.duration)*(1-.16*f.guard-.28*other.guard);
     this.land.addScaledVector(this.velocity,lead);
     this.land.y=0;
     // In a sideways shuffle the trailing shoe closes the gap without
     // stepping across the supporting foot, even when the attacker cuts back.
-    const support=other.at,cs=Math.cos(state.yaw),sn=Math.sin(state.yaw);
-    const gap=f.side*((this.land.x-support.x)*cs-(this.land.z-support.z)*sn);
-    const spread=f.side*Math.max(0,.28-gap);
-    this.land.x+=cs*spread;this.land.z-=sn*spread;
+    this.keepFeetApart(this.land,f.side,other.at,state.yaw);
     const dx=this.land.x-this.start.x,dz=this.land.z-this.start.z;
     this.lift=footballClamp(.014+Math.hypot(dx,dz)*.17,.018,.107)*(1-.45*f.guard);
     this.roll=footballClamp(-(dx*Math.sin(state.yaw)+dz*Math.cos(state.yaw))/.54,-1,1);
+  }
+
+  keepFeetApart(landing,side,support,yaw) {
+    const cs=Math.cos(yaw),sn=Math.sin(yaw);
+    const gap=side*((landing.x-support.x)*cs-(landing.z-support.z)*sn);
+    const spread=side*Math.max(0,.28-gap);
+    landing.x+=cs*spread;landing.z-=sn*spread;
   }
 
   step(state,dt,chippedLegs) {
@@ -98,13 +106,29 @@ class KeeperFootwork {
     this.effort+=(footballClamp(speed/1.65,0,1)-this.effort)*(1-Math.exp(-dt*11));
     if(this.swing<0){this.weight=0;return;}
     const f=this.feet[this.swing],support=this.feet[1-this.swing];
+    const elapsedBefore=this.elapsed;
     this.elapsed+=dt;
+    if(speed>1.65){
+      // Shorten the first step as the keeper accelerates. Adjust the swing
+      // target while airborne so the planted leg never has to drag behind.
+      const progress=Math.min(1,this.elapsed/this.duration);
+      const cadence=footballClamp(.46/(speed+.53),.115,.31)*(1+.27*f.guard-.25*support.guard);
+      const stretch=Math.hypot(support.at.x-support.home.x,support.at.z-support.home.z);
+      const urgency=footballClamp((stretch-.20)*12,0,3.8)*(1-Math.max(f.guard,support.guard));
+      this.elapsed+=dt*(Math.max(1,this.duration/cadence)-1+urgency);
+      this.runningLand.copy(f.home).addScaledVector(v,cadence*(1.4-progress)*(1-.16*f.guard-.28*support.guard));
+      this.keepFeetApart(this.runningLand,f.side,support.at,state.yaw);
+      this.land.lerp(this.runningLand,(1-progress)*Math.min(1,dt*22));
+    }
     // A sharp cutback can stretch the planted leg before a guarded swing
     // finishes. Set the swinging shoe down early so the trailing foot can follow.
     if(f.guard||support.guard){
       const stretch=Math.hypot(support.at.x-support.home.x,support.at.z-support.home.z);
       this.elapsed+=dt*footballClamp((stretch-.19)*8,0,2.25)*Math.max(f.guard,support.guard);
     }
+    // A cutback must give the swinging foot time to travel sideways.
+    const stepDistance=Math.max(.15,this.land.distanceTo(this.start));
+    this.elapsed=Math.min(this.elapsed,elapsedBefore+dt*10.4*this.duration/stepDistance);
     const p=Math.min(1,this.elapsed/this.duration),e=p*p*(3-2*p),arch=Math.sin(Math.PI*p)**2;
     f.at.lerpVectors(this.start,this.land,e);
     f.at.y=this.lift*arch;

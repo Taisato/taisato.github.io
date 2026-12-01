@@ -68,7 +68,7 @@ class FootballShotTrail {
   }
 
   record(position) {
-    if (this.remaining <= 0 || !Number.isFinite(position.x + position.y + position.z)) return;
+    if (!this.samples || this.remaining <= 0 || !Number.isFinite(position.x + position.y + position.z)) return;
     const last = (this.samples - 1) * 3;
     const dx = position.x - this.points[last], dy = position.y - this.points[last + 1], dz = position.z - this.points[last + 2];
     this.steps++;
@@ -85,6 +85,11 @@ class FootballShotTrail {
       this.samples++;
       this.steps = 0;
     }
+  }
+
+  finish(position) {
+    this.record(position);
+    this.samples = 0;
   }
 
   update(seconds) {

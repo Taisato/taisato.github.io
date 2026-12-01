@@ -14,6 +14,7 @@ const TRACKS = {
 const MIX_HEADROOM=.48, FIRST_INTERLUDE=120, FADE_SECONDS=.65;
 const ENDING_DURATION=43.16;
 const SOUNDTRACK_TRACKS=Object.freeze(Object.entries(TRACKS).map(([id,{name}])=>Object.freeze({id,name})));
+const ALL_TRACK_IDS=new Set(Object.keys(TRACKS));
 const soundtrackStorageKey=epoch=>'first-touch.soundtrack.v1'+(epoch?'.'+epoch:'');
 const freshProgress=()=>({entered:false,opening:false,hallaway:false,completed:false,wait:FIRST_INTERLUDE});
 function trackURL(id){
@@ -43,7 +44,7 @@ class FootballSoundtrack {
   constructor({epoch=0,onTrack=()=>{},onLibrary=()=>{},random=Math.random,createAudio=()=>new Audio(),storage}={}) {
     try {this.storage=storage===undefined?globalThis.localStorage:storage;} catch {this.storage=null;}
     this.onTrack=onTrack;this.onLibrary=onLibrary;this.random=random;this.createAudio=createAudio;
-    this.heardTracks=new Set();this.previewTrack='';this.previewMedia=null;
+    this.heardTracks=new Set();this.libraryUnlocked=false;this.previewTrack='';this.previewMedia=null;
     this.previewSerial=0;this.previewPending=false;this.previewAudible=false;
     this.epoch=epoch;this.progress=freshProgress();this.refresh(false);
     this.volume=70;this.media=null;this.track='';this.next='';this.nowPlaying='';
@@ -57,6 +58,13 @@ class FootballSoundtrack {
   get firstVisit(){return !this.progress.entered;}
   get needsOpening(){return !this.progress.opening;}
   get hasCompleted(){return this.progress.completed;}
+  // Library access can be granted in Settings. Story cues follow actual run playback.
+  get availableTracks(){return this.libraryUnlocked?ALL_TRACK_IDS:this.heardTracks;}
+  setLibraryUnlocked(value){
+    if(this.libraryUnlocked===value)return;
+    this.libraryUnlocked=value;
+    this.onLibrary();
+  }
   get creditsDuration(){return this.track==='deepending'&&Number.isFinite(this.media?.duration)&&this.media.duration>0?this.media.duration:this.endingLength;}
   get creditsTime(){return this.track==='deepending'?this.media?.currentTime||0:0;}
   get creditsPlayhead(){
@@ -87,7 +95,7 @@ class FootballSoundtrack {
   }
   setEpoch(epoch){
     if(epoch===this.epoch)return;
-    this.leaveRun();this.epoch=epoch;this.progress=freshProgress();this.heardTracks.clear();this.refresh(false);
+    this.leaveRun();this.epoch=epoch;this.progress=freshProgress();this.heardTracks.clear();this.libraryUnlocked=false;this.refresh(false);
     this.gap=45;this.saveClock=0;this.lastRegular='';this.failed.clear();
     this.onLibrary();
   }
@@ -141,7 +149,7 @@ class FootballSoundtrack {
   }
   gesture(){this.blocked=false;if(this.previewTrack)this.tryPreview();else this.tryPlay();}
   playPreview(id){
-    if(this.disposed||this.credits||!this.heardTracks.has(id))return false;
+    if(this.disposed||this.credits||!this.availableTracks.has(id))return false;
     if(this.previewTrack===id){this.tryPreview();return true;}
     if(!this.previewMedia){
       try {this.previewMedia=this.createAudio();} catch {return false;}

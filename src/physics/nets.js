@@ -574,16 +574,17 @@ class FootballGoalNets {
       }
     }
   }
-  substep(physics,alpha,h) {
+  substep(physics,alpha,h,freeBall=true) {
     if(this._disposed)return;
     // A clear central entry can happen while both cloth meshes are asleep.
-    for(const net of this.goals){this._updateMouthSide(net,physics);this._updateHoleSide(net,physics);}
+    if(freeBall)for(const net of this.goals){this._updateMouthSide(net,physics);this._updateHoleSide(net,physics);}
     // Sample the tracked translation and angular sweep at their own rate.
     // A stationary shoe takes one contact pass at 120 Hz even when a distant
     // fast ball requires many CCD substeps.
     while(this._bootIndex<this._bootSamples&&(this._bootIndex+1)/this._bootSamples<=alpha+1e-8){
       const footAlpha=++this._bootIndex/this._bootSamples;for(const net of this.goals)if(net.active)this._boots(net,physics,footAlpha,this.dt/this._bootSamples);
     }
+    if(!freeBall)return;
     for(const net of this.goals){
       if(!net.active)continue;
       this._ball(net,physics,h);

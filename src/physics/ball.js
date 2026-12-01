@@ -297,18 +297,20 @@ class FootballPhysics {
     b.velocity.clampLength(0, (this._shotSpeedLimit || cfg.maxSpeed) * b.curvePace);
     const footCount = this.prepareFeet(feet, dt);
     if (nets) nets.beginStep(dt, this, this.footData, footCount);
+    const possession = goalkeeper?.possession;
     let travel = b.velocity.length() * dt;
     for (let i = 0; i < footCount; i++) travel = Math.max(travel, this.footData[i].distance);
     if (goalkeeper && goalkeeper.isNear(b, travel)) travel = Math.max(travel, goalkeeper.maxTravel || 0);
     const steps = Math.max(1, Math.min(24, Math.ceil(travel / .042)));
     const h = dt / steps;
-    for (let step = 0; step < steps; step++) {
+    for (let step = 0; step < steps && !possession?.active; step++) {
       const alpha = (step + 1) / steps;
       this._previous.copy(b.position);
       this.integrate(h);
       for (let i = 0; i < footCount; i++) this.collideFoot(this.footData[i], alpha, h);
       for (let i = 0; i < this.frames.length; i++) this.collideFrame(this.frames[i]);
       if (goalkeeper) goalkeeper.collide(this, alpha, h);
+      if (possession?.active) break;
       if (nets) nets.substep(this, alpha, h);
       this.collideGround(h);
       // Rules observe the resolved path, including crossings within a fixed
@@ -323,6 +325,11 @@ class FootballPhysics {
         this._rotation.setFromAxisAngle(this._spinAxis, spinSpeed * h);
         b.orientation.premultiply(this._rotation).normalize();
       }
+    }
+    if (possession?.active) {
+      possession.placeBall(b);
+      // The gloves now carry the ball. Boots and the cloth still complete their step.
+      if (nets) nets.substep(this, 1, dt, false);
     }
     if (nets) nets.endStep();
     for (let i = 0; i < footCount; i++) {

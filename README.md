@@ -29,6 +29,7 @@ Choose **Settings** in the launcher or in-game menu. Settings opens on **Graphic
 | VR resolution | 100% (Full), 85%, 70%, 50% | 100% (Full) |
 | Chromatic aberration | On / Off | On |
 | Noise | On / Off | On |
+| Graphic violence toggle | On / Off | On |
 | Shot Trace | On / Off | Off |
 | Music volume | 0%–100% in steps of 10% | 70% |
 | Wind strength (Freeroam) | 0%–100% in steps of 10% | 0% |
@@ -47,7 +48,7 @@ The two effects are independent. Disabling aberration removes world colour separ
 
 Open **Settings → Other → Credits** for the game and sound attribution and special thanks.
 
-**Settings → Other** also contains **Unlock all** and **Reset progress**. Unlock all opens the full ability pool while keeping your actual high score. Reset progress clears the high score, unlocks and Freeroam loadout, and restarts an active 3 Touch run. Both actions ask for confirmation. Your settings and calibration survive a progress reset.
+**Settings → Other** also contains **Unlock all** and **Reset progress**. Unlock all opens the full ability pool and all seven songs in the soundtrack library. Reset progress clears the high score, unlocks and Freeroam loadout, and restarts an active 3 Touch run. Both actions ask for confirmation. Your settings and calibration survive a progress reset.
 
 In 3 Touch, listen to the wind when lining up a shot. The crosswind grows over the run. A gust can carry a long, lofted ball sideways, while a low drive stays closer to its original line. The goalkeeper judges the flight in the same wind.
 
@@ -59,11 +60,13 @@ Turn on **Shot Trace** to see the path the ball takes after each strike for up t
 
 ## Modes
 
-Devious Fellow composed and produced the seven-track soundtrack. Open the pause menu to see the current track. **Settings → Audio → Soundtrack** lets you replay any track you have heard during a run or the credits. A song's title appears in your library when it first plays. Leaving the library returns the run's music to where you left it. Reaching 100 goals completes the base game. After the first victory credits, you can continue the same run. **Settings → Other → Reset progress** clears your listening history and resets the soundtrack's opening and ending.
+Devious Fellow composed and produced the seven-track soundtrack. Open the pause menu to see the current track. **Settings → Audio → Soundtrack** lets you replay songs as you hear them during a run or the credits. You can also use **Unlock all** to play the entire album. Listening in the library preserves the story cues for your run. Leaving the library returns the run's music to where you left it. Reaching 100 goals completes the base game. After the first victory credits, you can continue the same run. **Settings → Other → Reset progress** clears your listening history and resets the soundtrack's opening and ending.
 
 **Freeroam** starts you on the lit attacking half, facing the goalkeeper. Behind you, the turf and its markings gradually fade into the sky's horizon colour by the halfway line. Right-controller **A** spawns a new ball; keyboard **B** does the same.
 
-When you bring the ball close under control, the keeper steps out inside the six-yard box to narrow the angle. He sets himself for the shot and retreats as you move away. A direct kick, a fast body collision or a hard shot to the torso or head can knock him down. The fall follows the direction and point of contact. The keeper gets back to his feet and repositions for the next play.
+When you bring the ball within about 11 metres of the centre of goal, the keeper comes out to narrow the angle. He stays inside the six-yard box and retreats as you move away. More capable keepers close faster and can hold faster shots. A loose ball within reach can be scooped up, while a shot hard enough to bruise him can still rebound. In Freeroam he briefly holds a catch, then sends the ball back toward you.
+
+A direct kick, a fast body collision or a hard shot to the torso or head can knock him down. The fall follows the direction and point of contact. The keeper gets back to his feet and repositions for the next play.
 
 A firm, square shot from close range can leave a small, faint bruise without upgrades. A harder strike can leave a larger, stronger mark. Shots from farther away or at an angle need more impact speed. Direct boot kicks can also leave either kind of bruise. An exceptionally forceful swing can take out a small piece. Light contact leaves the skin untouched. Solid bruises slightly slow the keeper's response, and a keeper with a piece missing from one leg favours that leg when he walks.
 
@@ -78,8 +81,8 @@ In Freeroam, spawning a ball lets the keeper finish his movement or get back up.
 - Lose one life when the ball goes out, the keeper secures it, or the final shot fails.
 - The final allowed touch gets time to complete its shot. The next distinct touch loses the chance.
 - By default, contacts less than 0.5 seconds apart count as one continuous sequence across both feet. Every contact still affects the ball normally.
-- A parry remains playable when touches remain. Recovering the ball clears the pending save.
-- There is no preparation timer or timer while touches remain. A final shot resolves when it stops, leaves play, scores or reaches the 14-second simulation-time failsafe.
+- A catch ends the chance. A parry stays in play, so you can follow it up if you have touches left.
+- You can take as long as you like to line up a shot while you have touches left.
 - At zero lives, choose **Again**. Right-controller **A** also restarts a finished VR run. Free-ball respawn is disabled during a live challenge.
 
 Use the menu to switch modes, restart or recalibrate. Recalibration preserves the current chance, ball, touches and lives. New chances refresh both legs before rendering their new position and clear old contact histories.

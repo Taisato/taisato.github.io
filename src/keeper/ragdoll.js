@@ -129,9 +129,13 @@ class FootballKeeperRagdoll {
     return {a: this.particles[a], b: this.particles[b], minimum, maximum};
   }
 
+  restoreParts() {
+    for(const name of NAMES)this.particles[name].detached=false;
+  }
+
   reset() {
     this.active = false;
-    for(const name of NAMES)this.particles[name].detached=false;
+    this.restoreParts();
     this.phase = 'ready';
     this.recoveryYaw = this.homeYaw;
     this.recoveryPosition.set(0, 0, 0);
@@ -213,7 +217,10 @@ class FootballKeeperRagdoll {
     dt = Math.min(dt, .05);
     copyPose(this.previous, this.current);
     this.previousReadyWeight = this.readyWeight;
-    if(this.phase==='resting')return false;
+    if(this.phase==='resting'){
+      if(!recover)return false;
+      this.beginGetUp();
+    }
     if (this.phase === 'getup') return this.getUp(dt, readyLandmarks);
     const substeps = Math.max(1, Math.ceil(dt * 120 - 1e-7));
     for (let i = 0; i < substeps; i++) this.fall(dt / substeps);

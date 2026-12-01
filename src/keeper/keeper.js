@@ -6,10 +6,12 @@ import { FootballKeeperRagdoll } from "./ragdoll.js";
 import { FootballKeeperPlayerContact } from "./player-contact.js";
 import { KeeperInjuries, collisionPart, EXTREME_SHOT_SPEED } from "./injuries.js";
 import { KeeperImpactWounds } from "./impact-wounds.js";
+import { KeeperPossession } from "./possession.js";
 
 const BALL_IMPACT = {strength: .40};
 // Leave room for the planted foot, reaching glove, and the forward part of a dive.
 const MAX_SET_DEPTH = FB.goalAreaDepth - 1.1;
+const MAX_SET_WIDTH = FB.goalWidth * .5 + FB.goalAreaDepth - 1.35;
 
 function smoothstep(start, end, value) {
   const t = footballClamp((value - start) / (end - start), 0, 1);
@@ -21,6 +23,8 @@ function setKeeperTuning(profile, skill, finale) {
   profile.predictionInterval = .09 - .055 * skill;
   profile.trackingSpeed = 2.05 + 2.5 * skill;
   profile.idleSpeed = 1.05 + .8 * skill;
+  profile.rushSpeed = 1.65 + 2.9 * skill + .7 * finale;
+  profile.rushAcceleration = 7 + 7 * skill + 2 * finale;
   profile.acceleration = 7 + 9 * skill;
   profile.diveLead = .31 + .18 * skill;
   profile.diveTravel = 1.15 + 1.25 * skill;
@@ -52,6 +56,7 @@ class FootballGoalkeeper {
     this.homeZ = this.goalEnd * (FB.halfLength - .88);
     this.homeYaw = this.goalEnd < 0 ? Math.PI : 0;
     this.enabled = true;
+    this.graphicViolence = true;
     this.time = 0;
     this.position = new V(0, 0, this.homeZ);
     this.velocity = new V();
@@ -64,8 +69,10 @@ class FootballGoalkeeper {
       position: this.position, yaw: this.homeYaw,
       phase: 'ready', phaseProgress: 0, side: 1, targetHeight: 1,
       lateralSpeed: 0, longitudinalSpeed: 0, takeoffSpeed: 0, time: 0,
-      reachTarget: new V(0, 1, this.homeZ - this.goalEnd * .36)
+      reachTarget: new V(0, 1, this.homeZ - this.goalEnd * .36),
+      gather: 0, scoop: 0, carry: 0, gatherTarget: new V()
     };
+    this.possession = new KeeperPossession(this);
     this.previousState = this._newState();
     this.renderState = this._newState();
     this.getupState = this._newState();
@@ -130,9 +137,27 @@ class FootballGoalkeeper {
   get tuning() { return this._tuning; }
   get incapacitated() { return this.injuries.active || this.wounds.torsoOpen; }
 
+  setGraphicViolence(enabled) {
+    if (this.graphicViolence === enabled) return;
+    this.graphicViolence = enabled;
+    if (!enabled) {
+      this.clearInjuries();
+      this.ragdoll.restoreParts();
+    }
+  }
+
+  clearInjuries() {
+    this.wounds.reset();
+    this.injuries.reset();
+    this._lastDamage = -Infinity;
+    for (const capsule of this.visual.capsules) capsule.detached = false;
+    for (const capsule of this.colliders) capsule.detached = false;
+  }
+
   _newState() {
     return {position: new FT.Vector3(), yaw: 0, phase: 'ready', phaseProgress: 0,
-      side: 1, targetHeight: 1, lateralSpeed: 0, longitudinalSpeed: 0, takeoffSpeed: 0, time: 0, reachTarget: new FT.Vector3()};
+      side: 1, targetHeight: 1, lateralSpeed: 0, longitudinalSpeed: 0, takeoffSpeed: 0, time: 0, reachTarget: new FT.Vector3(),
+      gather: 0, scoop: 0, carry: 0, gatherTarget: new FT.Vector3()};
   }
 
   _copyState(target, source) {
@@ -141,12 +166,13 @@ class FootballGoalkeeper {
     target.side = source.side; target.targetHeight = source.targetHeight;
     target.lateralSpeed = source.lateralSpeed; target.takeoffSpeed = source.takeoffSpeed; target.time = source.time;
     target.longitudinalSpeed = source.longitudinalSpeed;
+    target.gather = source.gather; target.scoop = source.scoop; target.carry = source.carry;
+    target.gatherTarget.copy(source.gatherTarget);
   }
 
   reset() {
     this.resetAbilityChance();
-    this.wounds.reset();this.injuries.reset();this._lastDamage=-Infinity;
-    for(const c of this.visual.capsules)c.detached=false;
+    this.clearInjuries();
     this.ragdoll.reset(); this._ragdollHandoff = false; this._lastRagdollImpact = -Infinity;
     this.position.set(0, 0, this.homeZ); this.velocity.set(0, 0, 0);
     this.state.phase = 'ready'; this.state.phaseProgress = 0;
@@ -165,6 +191,7 @@ class FootballGoalkeeper {
   }
 
   clearContacts() {
+    this.possession.clear();
     this.playerContact.reset();
     this.injuries.clearContacts();
     this._lastImpact = -10;
@@ -228,7 +255,7 @@ class FootballGoalkeeper {
             const range = this._shotRange ?? Math.hypot(ball.position.x, ball.position.z - end * FB.halfLength);
             this._closeRange = 1 - smoothstep(2, 14, range);
             const speed = this.velocity.z;
-            this._setDepth = footballClamp(FB.halfLength - end * (this.position.z + speed * Math.abs(speed) / 13),
+            this._setDepth = footballClamp(FB.halfLength - end * (this.position.z + speed * Math.abs(speed) / (2 * this._tuning.rushAcceleration)),
               FB.halfLength - end * this.homeZ, MAX_SET_DEPTH);
           }
           const profile = this._readTuning;
@@ -272,7 +299,7 @@ class FootballGoalkeeper {
     const lateral = footballClamp(Math.abs(dx) - .86, .32, this._committedTuning.diveTravel);
     this._diveEnd.copy(this.position);
     const steppedOut = Math.max(0,(this.homeZ-this.position.z)*this.goalEnd);
-    const diveWidth = 3.28 + steppedOut * .8;
+    const diveWidth = Math.min(MAX_SET_WIDTH, Math.max(Math.abs(this.position.x), 3.28 + steppedOut * .8));
     this._diveEnd.x = footballClamp(this.position.x + s.side * lateral, -diveWidth, diveWidth);
     this._diveEnd.z -= this.goalEnd * .12;
     this.velocity.set(0, 0, 0); s.longitudinalSpeed = 0; this._phase('push'); this.dives++;
@@ -291,6 +318,7 @@ class FootballGoalkeeper {
   receiveImpact(velocity, point, capsule, options) {
     if (!this.enabled || this.time - this._lastRagdollImpact < .07) return false;
     if (!this.ragdoll.hit(this.visual.landmarks, velocity, point, capsule, this._fixedDt, options)) return false;
+    this.possession.clear();
     this.visual.captureRagdollPose();
     this._ragdollHandoff = false;
     this._lastRagdollImpact = this.time;
@@ -340,26 +368,41 @@ class FootballGoalkeeper {
     let targetDepth = homeDepth, facing = this.homeYaw;
     if (ball && attacker) {
       const p = ball.position, depth = (line - p.z) * end;
-      const ballToPlayer = Math.hypot(p.x - attacker.x,p.z - attacker.z);
-      // Come to meet a player in control. A loose ball, lob, or distant shooter
-      // passing the same patch of grass mustn't drag the keeper out of goal.
-      if (depth > 0 && ballToPlayer < 3.8 && p.y < 1.35) {
-        engage = (1 - smoothstep(6,14,Math.hypot(p.x,depth))) *
-          (1 - smoothstep(1.4,3.8,ballToPlayer)) * (1 - smoothstep(.55,1.35,p.y)) *
-          (1 - smoothstep(3.5,7,ball.velocity.length()));
-        const front = Math.max(homeDepth, Math.min(MAX_SET_DEPTH,depth * (.52 - .09 * this._finale)));
-        targetDepth += (front - homeDepth) * engage;
-        // The angle bisector meets the goal line closer to the near post.
-        // Stand on that bisector at the chosen depth, leaving room to set.
+      if (depth > 0 && depth < 15 && p.y < 1.35) {
+        const speed = ball.velocity.length(), ballToPlayer = Math.hypot(p.x-attacker.x,p.z-attacker.z);
+        const playerRange = Math.hypot(attacker.x,line-attacker.z);
+        const carrier = (1-smoothstep(9.2,11.8,playerRange)) * (1-smoothstep(1.5,3.8,ballToPlayer)) *
+          (1-smoothstep(.55,1.35,p.y)) * (1-smoothstep(5.5,9,speed));
+        // A loose ball can be collected even after its carrier peels away.
+        // Feather the pursuit at the edge of the area to avoid a sudden turn.
+        const loose = (1-smoothstep(MAX_SET_DEPTH+.5,FB.goalAreaDepth+.25,depth)) *
+          (1-smoothstep(MAX_SET_WIDTH+.4,MAX_SET_WIDTH+1,Math.abs(p.x))) *
+          (1-smoothstep(2.5,5,speed)) * (1-smoothstep(.42,.85,p.y));
+        engage = Math.max(carrier,loose);
+        // Close along the angle bisector. Keep the ball a glove's reach in front
+        // when there is room, or set on that same angle at the six-yard limit.
         const post = FB.goalWidth * .5;
         const left = Math.hypot(p.x + post, depth), right = Math.hypot(p.x - post, depth);
         const bisector = post * (left - right) / (left + right);
-        const angleX = bisector + (p.x - bisector) * Math.min(1,targetDepth / depth);
+        const span = Math.hypot(p.x-bisector,depth);
+        const distanceToKeeper = Math.hypot(p.x-this.position.x,depth-depthNow);
+        const collect = Math.max(1-smoothstep(1.55,3.55,distanceToKeeper),smoothstep(1.4,2.7,ballToPlayer));
+        const acute = smoothstep(.25,.70,Math.abs(p.x)/depth);
+        const coveringFraction = .73 - .21*this._skill - (.17-.13*acute)*this._finale;
+        const gloveFraction = Math.max(0,1-.50/span);
+        const fraction = Math.min(MAX_SET_DEPTH/depth,coveringFraction+(gloveFraction-coveringFraction)*collect);
+        const angleX = bisector + (p.x-bisector)*fraction;
+        // Bring the near post into cover before advancing across an acute
+        // angle. Running diagonally at the ball from goal centre exposes it.
+        const linedUp = 1-smoothstep(.35,2.5,Math.abs(this.position.x-(bisector+(p.x-bisector)*depthNow/depth)));
+        targetDepth += (Math.max(homeDepth,depth*fraction)-homeDepth)*engage*(.35+.65*linedUp);
         groundTargetX += (angleX - groundTargetX) * engage;
       }
       const stance = Math.max(engage,smoothstep(.1,1.1,depthNow-homeDepth));
-      const angle = Math.atan2(p.x-this.position.x,Math.max(.4,depth-depthNow));
-      facing -= end * footballClamp(angle,-.75,.75) * stance;
+      const angle = this.threat.valid && engage < .2
+        ? Math.atan2(-ball.velocity.x,end*ball.velocity.z)
+        : Math.atan2(p.x-this.position.x,Math.max(.05,depth-depthNow));
+      facing -= end * footballClamp(angle,-1.45,1.45) * stance;
     }
     // Set at the depth already earned once the ball is in flight. Retreat
     // when the attack recedes or a lofted ball has gone over the keeper.
@@ -382,9 +425,10 @@ class FootballGoalkeeper {
       if(this.wounds.active)this.wounds.step(dt);
       return;
     }
+    this.possession.track(ball, dt);
     this._predictTimer -= dt;
     if (this._predictTimer <= 0) {
-      this._predict(ball);
+      this._predict(this.possession.active ? null : ball);
       this._predictTimer = (this.threat.valid ? this._readTuning : this._tuning).predictionInterval;
     }
     else this.threat.time = Math.max(0, this.threat.time - dt);
@@ -394,7 +438,9 @@ class FootballGoalkeeper {
     this._wrongFooted = s.phase !== 'ready' && this.threat.valid &&
       (this.threat.x - this._diveStart.x) * s.side < -.35;
     if (this._wrongFooted) this._reverseDelayArmed = true;
-    if (s.phase === 'ready') {
+    if (s.phase === 'ready' && this.possession.active) {
+      this.velocity.set(0, 0, 0); s.lateralSpeed = s.longitudinalSpeed = 0;
+    } else if (s.phase === 'ready') {
       const mark = this._markCarrier(ball, attacker);
       const yawDelta = Math.atan2(Math.sin(mark.yaw - s.yaw), Math.cos(mark.yaw - s.yaw));
       s.yaw += Math.abs(yawDelta) < .001 ? yawDelta : yawDelta * (1 - Math.exp(-7 * dt));
@@ -403,18 +449,29 @@ class FootballGoalkeeper {
       const incoming = this.threat.valid && this._threatAge >= tuning.reaction + .008 * solidHits &&
         (mark.control < .35 || this.threat.time < .40);
       const target = incoming ? this.threat.x : mark.x;
-      const lateralLimit = 2.68 + Math.max(0,(this.homeZ-this.position.z)*this.goalEnd) * .8;
+      const setWidth = 2.68 + Math.max(0,(this.homeZ-this.position.z)*this.goalEnd) * .8;
+      const lateralLimit = setWidth + (MAX_SET_WIDTH-setWidth)*mark.control;
       const targetX = footballClamp(target, -lateralLimit, lateralLimit);
       const delta = targetX - this.position.x;
-      const maximum = (incoming ? tuning.trackingSpeed : tuning.idleSpeed) * mobility;
-      const desired = Math.sign(delta) * Math.min(maximum, Math.sqrt(Math.abs(delta) * 17));
+      const chipped = this.wounds.chippedLegs;
+      const rushSpeed = tuning.rushSpeed * mobility * (chipped[0] || chipped[1] ? .80 : 1);
+      const shuffle = Math.min(rushSpeed,(tuning.idleSpeed+.65)*mobility);
+      const closingX = shuffle+(rushSpeed-shuffle)*Math.abs(Math.sin(s.yaw));
+      const maximum = incoming ? tuning.trackingSpeed*mobility : tuning.idleSpeed*mobility+(closingX-tuning.idleSpeed*mobility)*mark.control;
+      let desired = Math.sign(delta) * Math.min(maximum, Math.sqrt(Math.abs(delta) * 17));
+      const targetZ = mark.z;
+      const depth = targetZ - this.position.z;
+      const depthAcceleration = tuning.rushAcceleration * mobility;
+      const depthLimit = depth*this.goalEnd < 0 ? rushSpeed : 1.85*mobility;
+      let depthSpeed = Math.sign(depth) * Math.min(depthLimit, Math.sqrt(2 * depthAcceleration * Math.abs(depth)));
+      if (mark.control > 0 && !incoming) {
+        const pace = Math.hypot(desired,depthSpeed);
+        if (pace > rushSpeed) {desired *= rushSpeed/pace; depthSpeed *= rushSpeed/pace;}
+      }
       const acceleration = tuning.acceleration * mobility * dt;
       this.velocity.x += footballClamp(desired - this.velocity.x, -acceleration, acceleration);
       this.position.x += this.velocity.x * dt;
-      const targetZ = mark.z;
-      const depth = targetZ - this.position.z;
-      const depthSpeed = Math.sign(depth) * Math.min(1.85 * mobility, Math.sqrt(Math.abs(depth) * 11));
-      this.velocity.z += footballClamp(depthSpeed - this.velocity.z, -6.5 * dt * mobility, 6.5 * dt * mobility);
+      this.velocity.z += footballClamp(depthSpeed - this.velocity.z, -depthAcceleration * dt, depthAcceleration * dt);
       const depthStep = this.velocity.z * dt;
       if (depthStep * depth > 0 && Math.abs(depthStep) >= Math.abs(depth)) {
         this.position.z = targetZ; this.velocity.z = 0;
@@ -427,7 +484,7 @@ class FootballGoalkeeper {
       // Set first, then push off. A central ball is blocked by the ready body;
       // lateral and low balls prompt the actual sideways save animation.
       const dx = this.threat.x - this.position.x;
-      if (incoming && Math.abs(yawDelta) < .34 + .14 * this._finale && this.threat.time < tuning.diveLead && this.threat.time > .055 &&
+      if (incoming && !this.possession.gathering && Math.abs(yawDelta) < .34 + .14 * this._finale && this.threat.time < tuning.diveLead && this.threat.time > .055 &&
           (Math.abs(dx) > .48 || this.threat.y < .55 || this.threat.y > 1.82 - .19 * this._finale)) this._beginSave();
     } else {
       this._phaseTime += dt;
@@ -478,6 +535,10 @@ class FootballGoalkeeper {
     s.longitudinalSpeed = a.longitudinalSpeed + (b.longitudinalSpeed - a.longitudinalSpeed) * alpha;
     s.targetHeight = a.targetHeight + (b.targetHeight - a.targetHeight) * alpha;
     s.reachTarget.lerpVectors(a.reachTarget, b.reachTarget, alpha);
+    if (a.gather > 0) s.gatherTarget.lerpVectors(a.gatherTarget, b.gatherTarget, alpha);
+    s.gather = a.gather + (b.gather - a.gather) * alpha;
+    s.scoop = a.scoop + (b.scoop - a.scoop) * alpha;
+    s.carry = a.carry + (b.carry - a.carry) * alpha;
     if (a.phase === b.phase) s.phaseProgress = a.phaseProgress + (b.phaseProgress - a.phaseProgress) * alpha;
     this.visual.updatePose(s,alpha);
     if(this.wounds.active)this.wounds.render(alpha);
@@ -498,7 +559,7 @@ class FootballGoalkeeper {
 
   shotDamage(physics,capsule,incoming) {
     const ball=physics.ball;
-    if(!ball.fromPlayerShot||physics.time-this._lastDamage<=.10)return null;
+    if(!this.graphicViolence||!ball.fromPlayerShot||physics.time-this._lastDamage<=.10)return null;
     const speedSq=ball.velocity.lengthSq();
     this._impactPoint.copy(this._point).addScaledVector(this._normal,capsule.radius);
     if(capsule.part&&speedSq>=EXTREME_SHOT_SPEED**2&&incoming*incoming>=.22*speedSq){
@@ -524,7 +585,8 @@ class FootballGoalkeeper {
 
   collide(physics, alpha, h) {
     const ball = physics.ball;
-    if(!this.enabled)return;
+    if(!this.enabled || this.possession.active ||
+       (this.time < this.possession.releaseUntil && !ball.fromPlayerShot))return;
     if(this.injuries.active)this.injuries.collideBall(physics,alpha,h);
     if(this.bodyClearance(ball)>0)return;
     const dt = this._fixedDt;
@@ -551,6 +613,15 @@ class FootballGoalkeeper {
         if (this._normal.lengthSq() > 1e-9) this._normal.normalize(); else this._normal.set(0, 0, -this.goalEnd);
       }
       const incoming = -this._relative.copy(ball.velocity).sub(this._surface).dot(this._normal);
+      const catchable = capsule.kind === 'glove' && this.possession.canCatch(ball, alpha, incoming, i);
+      const wrongFootParry = this._wrongFooted && this.keeperWrongFootParry && !this._wrongFootParryUsed;
+      if (catchable && !wrongFootParry) {
+        this.possession.catch(physics, incoming);
+        return;
+      }
+      // Assess the incident shot once. A ball slowed by this contact must
+      // separate before a second glove can gather the rebound.
+      if (incoming > .4) this.possession.blockUntil = Math.max(this.possession.blockUntil, this.time + .22);
       const damage=incoming>0?this.shotDamage(physics,capsule,incoming):null;
       const through=damage?.kind==='hole'&&this.wounds.apertureContains(ball.position,ball.velocity,ball.radius);
       if(!through)ball.position.addScaledVector(this._normal,sum-distance+.00015);
@@ -571,8 +642,8 @@ class FootballGoalkeeper {
       ball.velocity.addScaledVector(this._normal, incoming * (1 + restitution));
       physics.surfaceFriction(this._normal, this._surface, incoming * .28);
       if (incoming > .4 && physics.time - this._lastImpact > .09) {
-        const canGather = capsule.kind === 'glove' && ball.velocity.lengthSq() < 3.2 ** 2;
-        const forcedParry = canGather && this._wrongFooted && this.keeperWrongFootParry && !this._wrongFootParryUsed;
+        const canGather = catchable || (capsule.kind === 'glove' && ball.velocity.lengthSq() < 3.2 ** 2);
+        const forcedParry = canGather && wrongFootParry;
         if (forcedParry) {
           const away = Math.sign(ball.position.x - this.position.x) || -this.state.side;
           ball.velocity.x = away * Math.max(1.48, Math.abs(ball.velocity.x));

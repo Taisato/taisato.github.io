@@ -97,11 +97,14 @@
 .setting-select:hover{border-color:#8298bc}.setting-select:focus-visible{outline:2px solid var(--lilac);outline-offset:4px}
 .credits-page p,.credits-page li{line-height:1.55}
 .credits-page p{margin:0}
-.credits-page h3{margin:24px 0 10px;color:var(--mint);font-size:16px}
+.credits-page{--credit-blue:#a9c8ff}
+.credits-page h3{margin:24px 0 10px;color:var(--credit-blue);font-size:16px}
 .credits-page ul{margin:0 0 28px;padding-inline-start:1.35em;color:var(--muted)}
 .credits-page li+li{margin-top:6px}
 .credits-page strong{color:var(--white)}
-.credits-page .credits-music{display:block;margin-top:12px}
+.credits-attribution [data-credit]{display:block}
+.credits-attribution [data-credit=creator]{margin:12px 0 4px}
+.credits-attribution strong{color:var(--credit-blue)}
 #now-playing{margin:0 0 18px;font-size:13px;font-weight:550;line-height:1.45;color:var(--muted)}
 #pitch-enter-vr{position:fixed;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));width:auto;min-height:44px;padding:10px 17px;z-index:3;color:var(--mint);background:var(--ink)}
 #launcher[data-active=false] #now-playing{display:none}

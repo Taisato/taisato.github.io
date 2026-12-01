@@ -1,4 +1,4 @@
-const UI=Object.freeze({ink:'#080d1d',panel:'#10192e',raised:'#18233d',line:'#34435d',muted:'#99aac4',white:'#f1f6ff',mint:'#9cfbd7',lilac:'#b6a1ff',red:'#ff8eaa'});
+const UI=Object.freeze({ink:'#080d1d',panel:'#10192e',raised:'#18233d',line:'#34435d',muted:'#99aac4',white:'#f1f6ff',mint:'#9cfbd7',lilac:'#b6a1ff',red:'#ff8eaa',creditBlue:'#a9c8ff'});
 function shape(c,x,y,w,h,cut=14){c.beginPath();c.moveTo(x+cut,y);c.lineTo(x+w,y);c.lineTo(x+w,y+h-cut);c.lineTo(x+w-cut,y+h);c.lineTo(x,y+h);c.lineTo(x,y+cut);c.closePath();}
 function panel(c,w,h){
  c.clearRect(0,0,w,h);shape(c,2,2,w-4,h-4,24);c.fillStyle=UI.ink;c.fill();c.strokeStyle=UI.line;c.lineWidth=2;c.stroke();
@@ -7,6 +7,16 @@ function panel(c,w,h){
  c.fillStyle=UI.mint;c.fillRect(32,1,72,4);c.fillStyle=UI.lilac;c.fillRect(108,1,28,4);
 }
 function label(c,value,x,y,size=24,color=UI.white,align='left',weight=600){c.fillStyle=color;c.font=weight+' '+size+'px Arial, "Liberation Sans", sans-serif';c.textAlign=align;c.textBaseline='middle';c.fillText(value,x,y);}
+function creditLine(c,text,x,y,size,centered=false){
+ const dash=text.indexOf(' - ');
+ if(dash<0){label(c,text,x,y,size,UI.muted,centered?'center':'left',500);return;}
+ const name=text.slice(0,dash),role=text.slice(dash),font=size+'px Arial, "Liberation Sans", sans-serif';
+ c.font='700 '+font;
+ const nameWidth=c.measureText(name).width;
+ if(centered){c.font='500 '+font;x-=(nameWidth+c.measureText(role).width)/2;}
+ label(c,name,x,y,size,UI.creditBlue,'left',700);
+ label(c,role,x+nameWidth,y,size,UI.white,'left',500);
+}
 function tracked(c,value,x,y,size=18,color=UI.muted,spacing=3){c.fillStyle=color;c.font='600 '+size+'px Arial, "Liberation Sans", sans-serif';c.textAlign='left';c.textBaseline='middle';for(const char of value){c.fillText(char,x,y);x+=c.measureText(char).width+spacing;}}
 function brand(c,x,y,scale=1){c.save();c.translate(x,y);c.transform(1,0,-.10,1,0,0);label(c,'FIRST TOUCH',0,0,34*scale,UI.white,'left',900);c.restore();}
 function heart(c,x,y,size,active=true){
@@ -18,4 +28,4 @@ function touch(c,x,y,size,active=true){
 }
 function pitch(c,x,y,w,h,color=UI.mint){c.save();c.strokeStyle=color;c.lineWidth=2.5;c.strokeRect(x,y,w,h);c.beginPath();c.moveTo(x+w*.5,y);c.lineTo(x+w*.5,y+h);c.stroke();c.beginPath();c.arc(x+w*.5,y+h*.5,h*.18,0,Math.PI*2);c.stroke();c.strokeRect(x,y+h*.28,w*.15,h*.44);c.strokeRect(x+w*.85,y+h*.28,w*.15,h*.44);c.restore();}
 function button(c,b,{hover=false,selected=false,primary=false}={}){shape(c,b.x,b.y,b.w,b.h,12);c.fillStyle=primary?(hover?'#c6ffe9':UI.mint):(hover?'#263653':selected?'#183c3a':UI.panel);c.fill();c.strokeStyle=primary?UI.mint:selected?UI.mint:hover?'#8298bc':UI.line;c.lineWidth=selected?2.5:1.5;c.stroke();label(c,b.label,b.x+b.w/2,b.y+b.h/2,primary?33:26,primary?UI.ink:UI.white,'center',primary?800:600);}
-export {UI,shape,panel,label,tracked,brand,heart,touch,pitch,button};
+export {UI,shape,panel,label,creditLine,tracked,brand,heart,touch,pitch,button};
