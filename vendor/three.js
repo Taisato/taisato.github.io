@@ -4254,6 +4254,7 @@ const FT = Object.freeze({
   PlaneGeometry:Ia, CylinderGeometry:mi, SphereGeometry:La, BufferGeometry:Nn, BufferAttribute:vn,
   InstancedMesh:Nr, Color:Z, HemisphereLight:Io, DirectionalLight:ts, WebGLRenderer:Nu,
   WebGLRenderTarget:$e, DepthTexture:li, HalfFloatType:p, UnsignedByteType:l, AlwaysDepth:1,
+  CustomBlending:5, ZeroFactor:200, SrcAlphaFactor:204, OneMinusSrcAlphaFactor:205,
   SRGBColorSpace:M, LinearSRGBColorSpace:N, LinearFilter:o
 });
 

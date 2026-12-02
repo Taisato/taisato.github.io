@@ -635,9 +635,9 @@ class FootballControls {
     this.temp.subVectors(point,hand.rayPosition);hand.ray.scale.y=this.temp.length();
     if(this.temp.lengthSq()>1e-8)hand.ray.quaternion.setFromUnitVectors(this.up,this.temp.normalize());
   }
-  pulse(footId,strength=.25) {
+  pulse(footId,strength=.25,duration=35) {
     const actuator=this.hands.find(hand=>hand.name===footId)?.source?.gamepad?.hapticActuators?.[0];
-    if(actuator?.pulse)try{const p=actuator.pulse(footballClamp(strength,0,1),35);p?.catch?.(()=>{});}catch{}
+    if(actuator?.pulse)try{const p=actuator.pulse(footballClamp(strength,0,1),duration);p?.catch?.(()=>{});}catch{}
   }
   invalidate(){this.requireCalibrationRelease();this._xrMenuSelections.clear();for(const hand of this.hands){this.resetFootHistory(hand);hand.ready=false;hand.foot.enabled=false;hand.poseAge=this.trackingHoldSeconds;}this.velocity.set(0,0,0);this.runBonusSpeed=0;this.runBonusSample.copy(this.runBonusTravel);}
   clearEdges(){this.edges.ball=false;this.edges.menu=false;this.edges.calibrate=false;}

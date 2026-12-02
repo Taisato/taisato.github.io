@@ -77,6 +77,13 @@ function tube(role,points,radius,finish, fixed=false){
   return {role,finish,fixed,segments,center:center.map(n=>n/total),minY,maxY};
 }
 const flat=points=>points.map(([x,y])=>[x,y,0]);
+// Octagonal cast bases. The collider and the rendered bevels share every corner.
+function weightLoops(x){
+  return [[.066,.148,.003],[.075,.165,.016],[.074,.159,.059],[.056,.129,.090]].map(([w,l,y])=>{
+    const b=.023;
+    return [[-w+b,-l],[w-b,-l],[w,-l+b],[w,l-b],[w-b,l],[-w+b,l],[-w,l-b],[-w,-l+b]].map(([dx,z])=>[x+dx,y,z]);
+  });
+}
 const cardboard=DIE_CUT.map(cardCell);
 for(const side of [-1,1]){
   const x=side*.16;
@@ -88,7 +95,8 @@ cardboard.push(tube('brace',[[-.16,.045,-.211],[.16,.045,-.211]],.016,'dowel'));
 const metal=[];
 for(const side of [-1,1]){
   const x=side*.205;
-  metal.push(tube('base',[[x-.027,.049,-.12],[x-.027,.049,.12],[x+.027,.049,.12],[x+.027,.049,-.12]],.048,'weight',true));
+  const weight=tube('base',[[x-.027,.049,-.12],[x-.027,.049,.12],[x+.027,.049,.12],[x+.027,.049,-.12]],.048,'weight',true);
+  weight.loops=weightLoops(weight.center[0]);metal.push(weight);
   metal.push(tube('rail',flat([[x,.074],[x,.749],[side*.22,.793],[side*.277,.84],[side*.292,.889],[side*.292,1.343]]),.021,'yellow'));
 }
 metal.push(tube('frame',flat([[-.292,1.343],[-.287,1.404],[-.268,1.447],[-.23,1.476],[-.098,1.523],

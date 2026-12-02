@@ -15,7 +15,7 @@
 
 .setting-description{display:block;margin-top:3px;color:var(--muted);font-size:13px;line-height:1.35;font-weight:400}
 .settings-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:28px}
-.practice-tools,.obstacle-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.obstacle-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 #launcher[data-mode=challenge] .practice-tools{display:none}
 #launcher[data-page=obstacles]{align-items:safe center}
 #launcher[data-page=obstacles] .brand{min-height:0;margin-bottom:20px}
@@ -28,14 +28,13 @@
 #obstacle-status{min-height:1.45em;margin:10px 0;font-size:14px;color:var(--mint);line-height:1.45}
 .practice-tools .secondary,.obstacle-controls .secondary{min-width:0;padding-inline:12px}
 #launcher[data-mode=freeroam] .pause-title{display:none}
-.settings-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:0 0 14px}
-.settings-tabs button{min-width:0;min-height:44px;padding:8px 2px;border:1px solid var(--line);border-radius:8px 2px 8px 2px;color:var(--muted);background:var(--panel);font-size:14px;font-weight:700}
-.settings-tabs button:hover{color:var(--white);border-color:#8298bc}
-.settings-tabs button[aria-selected=true]{border-color:var(--mint);color:var(--mint);background:#183c3a}
-.settings-tabs button:focus-visible{outline-offset:2px}
-.settings-link{display:flex;align-items:center;justify-content:space-between;margin-top:10px;text-align:left}
+.settings-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;border-bottom:1px solid var(--line)}
+.settings-tabs button{min-width:0;min-height:44px;padding:8px 2px;color:var(--muted);background:transparent;border:0;border-bottom:2px solid transparent;font-size:15px;font-weight:700}
+.settings-tabs button:hover{color:var(--white);background:#172438}
+.settings-tabs button[aria-selected=true]{border-color:var(--mint);color:var(--mint)}
+.settings-tabs button:focus-visible{outline-offset:-3px}
+.settings-link{display:flex;align-items:center;justify-content:space-between;text-align:left}
 .settings-link span{color:var(--mint);font-size:20px;line-height:1}
-#settings-back{margin-top:22px}
 #launcher[data-page=soundtrack]{align-items:safe center}
 #launcher[data-page=soundtrack] .brand{min-height:0;margin-bottom:20px}
 .soundtrack-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
@@ -54,8 +53,6 @@
 #autoplay-state{color:var(--muted);font-size:14px}
 #soundtrack-autoplay[aria-pressed=true]{background:#153630;border-color:var(--mint)}
 #soundtrack-autoplay[aria-pressed=true] #autoplay-state{color:var(--mint)}
-#settings-page h2{margin-bottom:18px}
-#settings-page [role=tabpanel]{min-height:272px}
 .progress-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:18px}
 .progress-actions .secondary{padding-inline:8px}
 .progress-prompt{padding:18px 0 8px}
@@ -184,3 +181,77 @@
 .ability-row[data-new=true] h4{padding-right:24px}
 .unlock-mark,#abilities .unlock-mark{display:inline-grid;place-items:center;width:1.35em;height:1.35em;border-radius:50%;border:1px solid #efc877;color:#efc877;background:#30291d;font-size:14px;line-height:1;font-weight:800}
 .ability-row .unlock-mark{position:absolute;right:10px;top:10px}
+
+/* The title, category tabs and footer stay in reach while the list scrolls. */
+#launcher[data-page]:not([data-page=main]){
+  --menu-inset:clamp(8px,2.4vmin,24px);
+  --menu-padding:clamp(16px,4vmin,32px);
+  padding:var(--menu-inset);
+  align-items:safe center;
+}
+#launcher[data-page]:not([data-page=main]) .card{
+  display:flex;
+  flex-direction:column;
+  max-height:calc(100dvh - 2 * var(--menu-inset));
+  padding:var(--menu-padding);
+}
+#launcher[data-page]:not([data-page=main]) .brand{display:none}
+#launcher[data-page]:not([data-page=main]) .card::before{left:var(--menu-padding)}
+#launcher[data-page=settings] .card{height:min(586px,calc(100dvh - 2 * var(--menu-inset)))}
+.settings-page{display:flex;flex-direction:column;min-height:0}
+.settings-page > *{flex-shrink:0}
+#settings-page{flex:1}
+.settings-page > h2,#settings-page > h2{margin:0 0 14px;font-size:clamp(25px,4vw,32px)}
+#settings-page .settings-list,.settings-page .credits-list,.settings-page .ability-catalog,
+#soundtrack-tracks,#obstacle-options{
+  flex:0 1 auto;
+  min-height:0;
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  scrollbar-color:#526784 transparent;
+  scroll-padding:6px;
+}
+#settings-page .settings-list{
+  flex:1;
+  padding:4px 8px 4px 4px;
+  margin-left:-4px;
+  scrollbar-gutter:stable;
+}
+.settings-list .setting-row,.settings-list .settings-link{
+  min-height:62px;
+  padding:6px 6px 6px 0;
+  border:0;
+  border-bottom:1px solid #34435d77;
+  border-radius:0;
+}
+.settings-list .settings-link{
+  min-height:53px;
+  background:transparent;
+  color:var(--white);
+}
+.settings-list .settings-link:hover:enabled{color:var(--mint);background:#172438}
+.settings-list .setting-toggle,.settings-list .setting-select{font-size:14px}
+.settings-list .turn-setting{margin:0;padding:13px 6px 9px 0;border-bottom:1px solid #34435d77}
+.settings-list .turn-setting .setting-row{min-height:20px;padding:0;border:0}
+.settings-list .turn-setting output{font-size:16px}
+.settings-list .turn-setting input[type=range]{margin:4px 0 0;height:26px}
+.settings-list .setting-description{font-size:13px;line-height:1.45}
+.settings-list .settings-link:focus-visible,.settings-list .turn-setting input:focus-visible,
+.settings-list:focus-visible,.credits-list:focus-visible{outline:2px solid var(--lilac);outline-offset:-2px}
+#settings-back,#credits-back{margin-top:14px}
+.settings-page > .secondary,.obstacle-controls .secondary,.soundtrack-controls .secondary{
+  min-height:46px;
+  padding-block:11px;
+}
+.settings-page .ability-catalog{max-height:min(65vh,600px)}
+.settings-page .credits-list{padding-right:8px}
+.credits-page ul{margin-bottom:0}
+#soundtrack-tracks,#obstacle-options{grid-auto-rows:max-content;align-content:start}
+#obstacle-status:empty{min-height:0;margin:6px 0}
+@media(max-height:460px){
+  #launcher[data-page]:not([data-page=main]){--menu-padding:12px}
+  .settings-page > h2,#settings-page > h2{margin-bottom:6px;font-size:24px}
+  #settings-back,#credits-back{margin-top:8px}
+  #launcher[data-page]:not([data-page=main]) .status{margin-top:6px}
+}

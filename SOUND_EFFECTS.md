@@ -1,10 +1,30 @@
-# First Touch — installed audio
+# First Touch audio
 
-All 15 supplied recordings are included and connected. The original MP3 bytes are preserved; files were given consistent names. Audio uses `assets/audio/manifest.json`.
+## Sound effects to provide
+
+The next recordings would give the steel obstacles their own everyday impact sounds and make a ball landing on grass audible. The cardboard tap, cardboard tear and metal pipe easter egg are already in the game.
+
+| Priority | Recording | Takes to send |
+| --- | --- | --- |
+| 1 | Yellow steel mannequin and hurdle contacts | A boot tapping hollow tubing, a firm boot knock and an inflated ball striking the tube. Let the short metallic ring die naturally. |
+| 2 | Metal bending and breaking | One short stressed creak and one sharp weld snap with a brief rattle. Separate files let an obstacle bend without sounding broken. |
+| 3 | Obstacles falling on turf | A steel frame tipping onto short grass and settling. Also capture the much lighter slap of a cardboard cutout falling. |
+| 4 | Ball bouncing on grass | A soft drop and a firm bounce of an inflated football on short turf. Capture the first bounce cleanly on each take. |
+| 5 | Keeper’s gloves | A cushioned two-handed catch and a sharper open-hand parry. Both currently use the keeper body-hit recording. |
+| 6 | Boots and keeper movement on grass | Short walking and running footfalls, a planted boot scuff, and a heavier landing after a keeper dive. Two or three footfall variations are enough to start. |
+| 7 | Net strain and tear | A gentle boot brushing the mesh and one short, sharp cord tear. These would distinguish dragging or breaking the net from the three ordinary net strikes. |
+
+For a later interface pass, a quiet ability-selection click and two related tones for a lost chance and the end of a run would help players hear those outcomes in the headset.
+
+Dry mono WAV at 48 kHz is ideal for these positional effects. Keep one event per file, with a clean start and its natural decay. Sending a soft and a hard take is more valuable than making several louder copies of one hit. These are recording requests for future integration.
+
+## Current audio
+
+The 18 supplied sound effects are mapped in `assets/audio/manifest.json`.
 
 The score counter uses a quiet metallic tick from the goal-frame recording. Each tick has a centred attack and a short, damped stereo echo. Successive ticks in a multi-point award rise in pitch.
 
-Cardboard training obstacles use two short, synthesized samples for the hollow thump of the sheet and the crackle of a tear. Steel rails use the goal-frame recordings with a lower pitch for buckling or breaking. Impacts play at the obstacle's position.
+Hits on the cardboard player use the recorded tap. Punching through the sheet plays the recorded tear. Each audible strike on the steel mannequin or hurdle has a 10% chance to play the falling pipe clip at a reduced level. Other strikes use the usual metal bar sound, with a lower pitch when a rail bends or breaks. These sounds come from the point of impact. The goalposts and crossbar use their usual light and hard frame recordings.
 
 Each ability earned at a high-score milestone plays a four-note chime when its banner appears. A narrow speaker tone and gentle saturation give it the muffled sound of a stadium intercom.
 
@@ -29,6 +49,9 @@ Every destination below is inside **`assets/audio/`**.
 | `Whistle.mp3` | `whistle_start_01.mp3` | Once when a fresh mode entry or new run becomes ready |
 | `normal wind.mp3` | `wind_normal.mp3` | Default continuous wind ambience |
 | `Heavy wind.mp3` | `wind_heavy.mp3` | Heavy wind in 3 Touch or Freeroam |
+| `cardboard tap.mp3` | `cardboard_thump.wav` | Boot or ball hitting the cardboard player |
+| `cardboard tear.mp3` | `cardboard_tear.wav` | A hit tearing the cardboard |
+| `metal pipe falling.mp3` | `metal_pipe_falling.wav` | Rare alternate hit on metal training obstacles |
 
 ## Playback behavior
 
@@ -47,24 +70,8 @@ Every destination below is inside **`assets/audio/`**.
 
 ## Where files go
 
-Upload the entire ZIP contents beside `index.html`, preserving folders. Playback and mixing are in `src/audio.js`; game events and startup connect it through `src/app.js` and `src/main.js`. The audio manifest and all 15 MP3s are in `assets/audio/`. Replace the code and assets together.
+Upload the entire ZIP contents beside `index.html`, preserving folders. The audio manifest and sound effects are in `assets/audio/`. Playback and mixing are in `src/audio.js`. Game events and startup connect it through `src/app.js` and `src/main.js`.
 
-Keep the exact installed filenames, including case. To replace a recording, overwrite its MP3 at the same path and reload. The `gain` field in `assets/audio/manifest.json` controls that recording's relative level. To change its filename, update the matching `file` field while retaining its `id`. Loop settings describe the supplied rolling and wind sources; revisit them if those recordings are replaced.
+Keep the exact installed filenames, including case. To replace a recording, put the new audio at the same path in the same format and reload. The `gain` field in `assets/audio/manifest.json` controls that recording’s relative level. To change its filename, update the matching `file` field while retaining its `id`. If a rolling or wind recording changes, check its loop points too.
 
 If a wind recording or its loop points change, update its loudness measurements in `src/audio/wind-envelope.js`. The table samples the finished stereo loop every eighth of a second and keeps its gusts in sync with the ball.
-
-## Useful next recordings
-
-The current build needs no extra files. These are proposed additions, not files it is currently trying to load.
-
-| Suggested filename | Missing detail | Next integration |
-| --- | --- | --- |
-| `keeper_glove_save_01.mp3` | A distinct ball-on-latex glove sound | Separate existing glove saves from body contacts. |
-| `ball_bounce_grass_01.mp3` | Ball bouncing on the pitch | Add a ground-impact audio event. |
-| `boot_step_grass_01.mp3` | Boots stepping on grass | Add movement-driven steps for walking/running and the keeper. |
-| `boot_scuff_grass_01.mp3` | A short boot scrape | Add a scuff trigger for suitable planted-foot movement. |
-| `keeper_land_grass_01.mp3` | Keeper landing after a dive | Add a landing event in the keeper animation. |
-
-Send these when available. Their eventual folder is also `assets/audio/`; adding a new filename by itself will not create a trigger. The new event and manifest mapping need to be connected as part of the next update. A separate gentle net-rubbing recording would also improve boot/net contact, which currently uses the provided net variants at lower volume.
-
-For repeated effects, optional `_02` / `_03` variants are useful. Prefer one event per file, little leading silence, a natural tail and no added reverb. Mono is suitable for positional effects; ambience may be stereo.

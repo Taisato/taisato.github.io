@@ -35,6 +35,10 @@ class FootballMenuPages {
     this.settingsButton=document.querySelector('#settings');
     this.creditsButton=document.querySelector('#credits');
     this.abilitiesButton=document.querySelector('#abilities');
+    this.calibrateButton=document.querySelector('#calibrate');
+    this.calibrateButton.addEventListener('click',()=>{
+      if(this.page==='settings'&&this.category==='gameplay'&&!this.calibrateButton.disabled)this.onCalibrate?.();
+    });
     this.obstaclesButton=document.querySelector('#obstacles');
     this.obstaclesTitle=document.querySelector('#obstacles-title');
     this.obstacleCount=document.querySelector('#obstacle-count');
@@ -125,6 +129,10 @@ class FootballMenuPages {
     for(const element of this.highScores)element.textContent=String(score);
   }
 
+  setCalibrationAccess(enabled) {
+    this.calibrateButton.hidden=this.calibrateButton.disabled=!enabled;
+  }
+
   setObstacleAccess(enabled) {
     this.obstaclesButton.hidden=this.obstaclesButton.disabled=!enabled;
     if(!enabled&&this.page==='obstacles')this.setPage('settings',false,'gameplay');
@@ -199,7 +207,9 @@ class FootballMenuPages {
         const active=tab.dataset.settingsCategory===this.category;
         tab.setAttribute('aria-selected',String(active));
         tab.tabIndex=active?0:-1;
-        document.getElementById(tab.getAttribute('aria-controls')).hidden=!active;
+        const panel=document.getElementById(tab.getAttribute('aria-controls'));
+        panel.hidden=!active;
+        if(active&&(previous==='main'||this.category!==lastCategory))panel.scrollTop=0;
       }
     }
     if(page!==previous||this.category!==lastCategory){

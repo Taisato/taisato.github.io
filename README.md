@@ -8,9 +8,13 @@ Your first visit opens directly on the pitch in **3 TOUCH**. If your browser req
 
 For a local desktop preview, run `python3 -m http.server 8000` in the extracted folder and open `http://localhost:8000/`.
 
+Each time you enter VR, the headset view opens from black. Red, green and blue images converge over 2.85 seconds. With chromatic aberration off, the view fades in from black. A live ball holds its position for the first 0.6 seconds of tracked viewing.
+
 ## Menu and slow motion
 
 **Y** opens the menu in VR; **Esc** opens it on desktop. Opening the menu eases the world from **1× to 0.25× speed over 0.6 seconds**, using the same transition as the chromatic aberration. Closing it eases back to normal. Reversing the transition midway continues from the current speed.
+
+Opening a menu or an ability pick adds a stronger colour fringe to the pitch behind it. The panel, lettering and pointer keep their usual fringe.
 
 The ball, goalkeeper, net simulation and challenge clock all run in slow motion. Physics still uses its normal fixed timestep, gravity and velocity values. Menu selection, camera tracking and controller poses remain responsive. Movement and kicking are disabled while selecting menu options.
 
@@ -20,7 +24,9 @@ A shot already in flight can score, be saved or go out while the menu is open. T
 
 ## Settings
 
-Choose **Settings** in the launcher or in-game menu. Settings opens on **Graphics**, with tabs for **Gameplay**, **Audio** and **Other**. In VR, point and press the trigger to select a tab or control.
+Choose **Settings** in the launcher or in-game menu. Settings opens on **Graphics**, with tabs for **Gameplay**, **Audio** and **Other**. Longer lists scroll while the tabs and **Back** stay in place. Use a wheel or swipe on screen. In VR, use the left thumbstick or point at a scroll arrow and press the trigger.
+
+To recalibrate your floor and playing stance, open **Settings → Gameplay → Calibrate**. This option also appears on the launcher when immersive VR is available. The left-controller **X** shortcut still works on the pitch.
 
 | Setting | Options | Default |
 | --- | --- | --- |
@@ -83,6 +89,8 @@ In Freeroam, spawning a ball lets the keeper finish his movement or get back up.
 **3 TOUCH** starts each chance with a stationary ball and the player facing the guarded goal. You have three touches and three lives. Opening chances are central, 11–15 metres from the goal line. Scoring gradually introduces longer approaches, tighter angles and a more capable keeper. At 15 goals, starts average about 20.7 metres from the goal line, roughly 4.2 metres outside the penalty area. Starting depth remains bounded at 27 metres.
 
 From 10 through 20 goals, each new score has a 50% chance of putting training obstacles on the pitch. The chance then rises steadily to 90% at 50 goals and stays there. Most obstacles stand square to the pitch, with some turned toward the shooter. A firm drive can punch through a cardboard player. Steel mannequins and low hurdles can tip, bend, or break at the welds. A retry preserves the field, including an empty pitch, fallen equipment, and openings torn by earlier shots.
+
+Both boots and shins follow the visible cutout and rails as you kick. You can put a toe through a gap, clip a tube with your heel, or drag a fallen panel with your sole. In VR, the controller for the striking foot gives a short tap for cardboard and a firmer pulse for steel. An ordinary boot strike can rock or move the steel mannequin. Its intact welds take a much harder, square impact to break.
 
 - Score to regain one life, up to your current life limit, and move to a new chance.
 - The goal counter sits in the middle of the HUD bar and rolls through every point in a goal award. Each number clicks into place, with a rising pitch on multi-point goals. The Freeroam Ability demo uses the same counter.
@@ -181,7 +189,7 @@ The optical effect still uses one reusable scene target and one composite pass, 
 | `src/physics/`, `src/render/` | Ball, goal nets, pitch paint, optical effects and motion sources |
 | `src/keeper/`, `assets/models/keeper/` | Keeper behavior, animation and geometry |
 | `src/world/`, `src/config.js` | Pitch and dimensions |
-| `src/audio.js`, `assets/audio/` | Sound playback and all 15 recordings |
+| `src/audio.js`, `assets/audio/` | Sound playback and all 18 sound-effect recordings |
 | `vendor/three.js` | Included graphics library |
 
 ## Verification

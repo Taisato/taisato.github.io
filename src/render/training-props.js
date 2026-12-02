@@ -104,12 +104,7 @@ function tubing(g,points,radius,style,sides=12){
 }
 function weightedShoe(g,p){
   const x=p.center[0],navy=pigment(0x333a39),edge=pigment(0x46504a),top=pigment(0x424945);
-  const profile=[[.066,.148,.003],[.075,.165,.016],[.074,.159,.059],[.056,.129,.090]],loops=[];
-  for(const [w,l,y] of profile){
-    const bevel=.023;
-    loops.push([[-w+bevel,-l],[w-bevel,-l],[w,-l+bevel],[w,l-bevel],
-      [w-bevel,l],[-w+bevel,l],[-w,l-bevel],[-w,-l+bevel]].map(([dx,z])=>[x+dx,y,z]));
-  }
+  const loops=p.loops;
   const a=new FT.Vector3(),b=new FT.Vector3(),origin=new FT.Vector3(),normal=new FT.Vector3();
   for(let n=0;n<3;n++)for(let i=0;i<8;i++){
     const j=(i+1)%8,lower=loops[n],upper=loops[n+1];

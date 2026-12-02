@@ -1,9 +1,41 @@
 import { FT } from '../../vendor/three.js';
 import { TRAINING_SHAPES } from '../world/training-shapes.js';
+import { FootballBoots } from '../player/boots.js';
 
 const V=FT.Vector3, Q=FT.Quaternion, clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const UP=new V(0,1,0), LOCAL_FACE=new V(0,0,1);
 const MAX_SCRAPS=36, bounds=new WeakMap(), shapes=new Map();
+const weights=new WeakMap(), weightNormal=new V();
+const BOOT_SKIN=.0015, BODY_HEIGHTS=[1.12,.73,.33];
+const contactProbes=new WeakMap();
+
+// Each sphere encloses one longitudinal slice. It only rejects empty space;
+// confirmation uses the calibrated shoe or shin surface used for ball contact.
+function probesFor(surface){
+  if(contactProbes.has(surface))return contactProbes.get(surface);
+  const {min,max}=surface.bounds,span=max.map((n,i)=>n-min[i]),axis=span.indexOf(Math.max(...span));
+  const count=4,half=span.map((n,i)=>n/(i===axis?2*count:2));
+  const reach=Math.hypot(...half)+BOOT_SKIN,probes=[];
+  for(let i=0;i<count;i++){
+    const center=new V().fromArray(min.map((v,k)=>(v+max[k])*.5));
+    center.setComponent(axis,min[axis]+(i+.5)*span[axis]/count);probes.push(center);
+  }
+  const radius=Math.max(...probes.map(point=>point.length()+reach));
+  const result={probes,reach,radius};contactProbes.set(surface,result);return result;
+}
+
+function boxGap(p,box,padZ=0){
+  return Math.max(box.minX-p.x,p.x-box.maxX,box.minY-p.y,p.y-box.maxY,box.minZ-padZ-p.z,p.z-box.maxZ-padZ);
+}
+function emptyBox(){
+  return {minX:Infinity,minY:Infinity,minZ:Infinity,maxX:-Infinity,maxY:-Infinity,maxZ:-Infinity};
+}
+function grow(box,x,y,z,r){
+  box.minX=Math.min(box.minX,x-r);box.maxX=Math.max(box.maxX,x+r);
+  box.minY=Math.min(box.minY,y-r);box.maxY=Math.max(box.maxY,y+r);
+  box.minZ=Math.min(box.minZ,z-r);box.maxZ=Math.max(box.maxZ,z+r);
+}
+function tearResistance(kind,sheet){return sheet?11:kind==='cardboard'?14:kind==='hurdle'?22:24;}
 
 // Closest point to the actual die-cut outline, including re-entrant edges.
 function sheetPoint(x,y,polygon,out){
@@ -24,12 +56,13 @@ function bendAt(piece,p,bend){
   const h=piece.maxY-piece.minY;
   if(h>.035)return p[2]+bend*clamp((p[1]-piece.minY)/h,0,1);
   const box=bounds.get(piece);
-  return p[2]+bend*clamp((p[0]-box.minX)/(box.maxX-box.minX||1),0,1);
+  return p[2]+bend*clamp((p[0]-box.bendStart)/box.bendSpan,0,1);
 }
 
 // The return value is signed distance to the material surface, not to the
 // bounding box. Keep the surface point too, for the impulse normal and lever.
 function partDistance(p,piece,bend,out){
+  if(piece.loops)return weights.get(piece).query(p,out,weightNormal);
   if(piece.polygon){
     const planar=sheetPoint(p.x,p.y,piece.polygon,out);
     const half=piece.thickness*.5,offset=p.z-piece.z;
@@ -57,7 +90,9 @@ function partDistance(p,piece,bend,out){
 }
 
 function eachPoint(piece,bend,visit){
-  if(piece.polygon){
+  if(piece.loops){
+    for(const loop of piece.loops)for(const [x,y,z] of loop)visit(x,y,z,0);
+  }else if(piece.polygon){
     const h=piece.thickness*.5;
     for(const [x,y] of piece.polygon){visit(x,y,piece.z-h,0);visit(x,y,piece.z+h,0);}
   }else for(const seg of piece.segments)for(const p of [seg.a,seg.b])visit(p[0],p[1],bendAt(piece,p,bend),seg.radius);
@@ -67,15 +102,23 @@ function shapeFor(kind){
   if(shapes.has(kind))return shapes.get(kind);
   const pieces=TRAINING_SHAPES[kind].pieces;
   const neighbors=pieces.map(()=>new Set()),edgeOwners=new Map();
-  const sample=new V(),near=new V();let extent=0;
+  const sample=new V(),near=new V(),shapeBox=emptyBox();let extent=0;
   for(const [i,piece] of pieces.entries()){
-    const c=piece.center,box={minX:Infinity,maxX:-Infinity,radius:0};
+    const c=piece.center,box=emptyBox();box.radius=0;
     eachPoint(piece,0,(x,y,z,r)=>{
-      box.minX=Math.min(box.minX,x);box.maxX=Math.max(box.maxX,x);
+      grow(box,x,y,z,r);grow(shapeBox,x,y,z,r);
       box.radius=Math.max(box.radius,Math.hypot(x-c[0],y-c[1],z-c[2])+r);
       extent=Math.max(extent,Math.hypot(x,y,z)+r);
     });
     bounds.set(piece,box);
+    if(piece.loops){
+      weights.set(piece,FootballBoots.makeContact(new Float32Array(piece.loops.flat(2)),
+        {min:[box.minX,box.minY,box.minZ],max:[box.maxX,box.maxY,box.maxZ]},true));
+    }
+    if(piece.segments){
+      const xs=piece.segments.flatMap(s=>[s.a[0],s.b[0]]);
+      box.bendStart=Math.min(...xs);box.bendSpan=Math.max(...xs)-box.bendStart||1;
+    }
     if(!piece.polygon)continue;
     for(let n=0;n<piece.polygon.length;n++){
       const a=piece.polygon[n].join(','),b=piece.polygon[(n+1)%piece.polygon.length].join(',');
@@ -97,7 +140,7 @@ function shapeFor(kind){
       }
     }
   }
-  const shape={pieces,neighbors,extent:extent+.65};
+  const shape={pieces,neighbors,extent:extent+.65,box:shapeBox};
   const intact={kind,shape,missing:[],bends:[],rest:[0,0]};
   refreshSupport(intact);
   shape.support=intact.support;shape.contactHull=intact.contactHull;shape.rest=intact.rest;
@@ -143,9 +186,14 @@ export class TrainingObstacles {
     this.normal=new V();this.contact=new V();this.surface=new V();this.relative=new V();this.spinAxis=new V();
     this.worldFrom=new V();this.worldTo=new V();this.drive=new V();this.arm=new V();
     this.q=new Q();this.tempQ=new Q();this.hitQ=new Q();this.nearestPart=-1;this.hitPart=-1;
+    this.bootQ=new Q();this.bootInverse=new Q();this.partInverse=new Q();
+    this.bootAnkle=new V();this.bootOrigin=new V();this.partOrigin=new V();this.probe=new V();
+    this.bootLocal=new V();this.bootPoint=new V();this.bootNormal=new V();this.bootVelocity=new V();
+    this.bootWorldPoint=new V();this.bootDrive=new V();this.bootAngular=new V();
+    this.worldBootQ=new Q();this.localStrike=new V();
   }
 
-  resetPlayerContact(){this.headPrimed=false;}
+  resetPlayerContact(){this.headPrimed=false;for(const prop of this.props)prop.footContact.clear();}
   clear(){this.props.length=0;this.fragments.length=0;this.resetPlayerContact();}
   setLayout(defs){
     this.clear();
@@ -157,7 +205,7 @@ export class TrainingObstacles {
       slideX:0,slideZ:0,yawSpeed:0,hingeX:1,hingeZ:0,angle:0,previousAngle:0,lift:0,previousLift:0,
       angularVelocity:0,tipped:false,settled:false,bends:new Float32Array(shape.pieces.length),
       missing:new Uint8Array(shape.pieces.length),revision:0,rest:shape.rest.slice(),support:shape.support,contactHull:shape.contactHull,
-      lastPlayer:-Infinity,lastSound:-Infinity,lastDeflection:-Infinity};
+      footContact:new Map(),lastPlayer:-Infinity,lastSound:-Infinity,lastDeflection:-Infinity};
     prop.quaternion=new Q().setFromAxisAngle(UP,yaw);prop.previousQuaternion=prop.quaternion.clone();
     this.props.push(prop);
     return prop;
@@ -175,17 +223,16 @@ export class TrainingObstacles {
     return out.applyQuaternion(this.q.slerpQuaternions(prop.previousQuaternion,prop.quaternion,alpha).invert());
   }
 
-  nearest(prop,p){
-    let best=Infinity;this.nearestPart=-1;
+  nearest(prop,p,limit=Infinity){
+    let best=limit;this.nearestPart=-1;
     for(let i=0;i<prop.shape.pieces.length;i++){
       if(prop.missing[i])continue;
-      const piece=prop.shape.pieces[i],c=piece.center;
-      const r=bounds.get(piece).radius+Math.abs(prop.bends[i])+Math.max(0,best);
-      if((p.x-c[0])**2+(p.y-c[1])**2+(p.z-c[2])**2>r*r)continue;
+      const piece=prop.shape.pieces[i];
+      if(boxGap(p,bounds.get(piece),Math.abs(prop.bends[i]))>Math.max(0,best))continue;
       const distance=partDistance(p,piece,prop.bends[i],this.near);
       if(distance<best){best=distance;this.contact.copy(this.near);this.nearestPart=i;}
     }
-    return best;
+    return this.nearestPart<0?Infinity:best;
   }
 
   sweep(prop,start,end,radius,a0,a1){
@@ -245,20 +292,20 @@ export class TrainingObstacles {
     if(prop.settled)prop.settled=false;
   }
 
-  impact(prop,index,localPoint,velocity,speed,player=false,torso=false){
+  impact(prop,index,localPoint,velocity,speed,player=false,torso=false,coupling=1,damage=true){
     const part=prop.shape.pieces[index],sheet=!!part.polygon;
     const localX=prop.cos*velocity.x-prop.sin*velocity.z,localZ=prop.sin*velocity.x+prop.cos*velocity.z;
     const card=prop.kind==='cardboard',hurdle=prop.kind==='hurdle';
-    const snap=card?22:hurdle?34:41,prior=Math.abs(prop.bends[index]);
-    const breaks=sheet ? speed>14.5 : !part.fixed&&(speed>snap || (prior>.14&&speed>snap*.70));
+    const snap=card?25:hurdle?39:52,prior=Math.abs(prop.bends[index]);
+    const breaks=sheet ? speed>17 : !part.fixed&&(speed>snap || (prior>.17&&speed>snap*.84));
     const oldTip=prop.tipped;
     // When a ball punches straight through, the stand receives only the
     // momentum spent opening the hole. A well-struck shot can leave a
     // ragged opening in a still-standing sheet.
-    const resistance=sheet?10:card?13:21;
+    const resistance=tearResistance(prop.kind,sheet);
     const transfer=breaks&&!player ? 1-Math.sqrt(Math.max(0,1-(resistance/speed)**2)) : 1;
-    const horizontal=Math.hypot(localZ,localX),normalScale=Math.min(1,speed/(horizontal||1))*transfer;
-    const slide=normalScale*(player?.31:card?.054:.035)*(prop.settled?1.25:1);
+    const horizontal=Math.hypot(localZ,localX),normalScale=Math.min(1,speed/(horizontal||1))*transfer*coupling;
+    const slide=normalScale*(player?(card?.31:hurdle?.25:.19):card?.054:.035)*(prop.settled?1.25:1);
     prop.slideX=clamp(prop.slideX+velocity.x*slide,-2.5,2.5);
     prop.slideZ=clamp(prop.slideZ+velocity.z*slide,-2.5,2.5);
     prop.yawSpeed=clamp(prop.yawSpeed+(localPoint.z*localX-localPoint.x*localZ)*normalScale*(player?.62:.17),-2.4,2.4);
@@ -275,6 +322,7 @@ export class TrainingObstacles {
       prop.angularVelocity=clamp(prop.angularVelocity+push,-6,6);
       if(Math.abs(prop.angularVelocity)> (card?1.50:hurdle?1.65:2.05))prop.tipped=true;
     }
+    if(!damage)return !oldTip&&prop.tipped?'tip':'hit';
     if(sheet&&breaks){
       const radius=.116+clamp((speed-16)*.002,0,.085);
       // Remove the complete swath of fibres through the near face. A seam
@@ -287,8 +335,10 @@ export class TrainingObstacles {
       if(breaks){
         this.detach(prop,index,velocity);this.removeUnsupported(prop,velocity);return card?'tear':'break';
       }
-      if(!card&&speed>(hurdle?13:18)&&Math.abs(localZ)>6){
-        prop.bends[index]=clamp(prop.bends[index]+Math.sign(localZ)*(.055+(speed-13)*.005),-.29,.29);
+      const bendSpeed=hurdle?15:22;
+      this.localStrike.copy(velocity).applyQuaternion(this.q.copy(prop.quaternion).invert());
+      if(!card&&speed>bendSpeed&&Math.abs(this.localStrike.z)>6){
+        prop.bends[index]=clamp(prop.bends[index]+Math.sign(this.localStrike.z)*(.052+(speed-bendSpeed)*.0045),-.29,.29);
         prop.revision++;refreshSupport(prop);return 'bend';
       }
     }
@@ -319,7 +369,7 @@ export class TrainingObstacles {
         // Work spent tearing material is finite: the same opening costs a
         // much smaller fraction of a high-energy shot. Keep its origin,
         // boot, spin and pace perks while it carries straight through.
-        const resistance=piece.polygon?10:prop.kind==='cardboard'?13:21;
+        const resistance=tearResistance(prop.kind,!!piece.polygon);
         v.addScaledVector(n,incoming-Math.sqrt(Math.max(0,incoming*incoming-resistance*resistance)));
       }else{
         const depth=this.sample.copy(this.arm);
@@ -367,6 +417,136 @@ export class TrainingObstacles {
     this.moveScraps(end,radius,velocity,true);
   }
 
+  // Work in the moving obstacle's coordinates. Project its nearest sheet,
+  // bevel or tube point onto the actual boot, then refine at that boot point.
+  // Testing several slices also covers a toe or heel overhanging a hole.
+  bootAt(prop,fragment,surface,sections){
+    const i=fragment?.part,piece=fragment?prop.shape.pieces[i]:null;
+    for(const seed of sections.probes){
+      this.probe.copy(seed).applyQuaternion(this.bootQ).add(this.bootOrigin);
+      if(boxGap(this.probe,piece?bounds.get(piece):prop.shape.box,piece?Math.abs(prop.bends[i]):.29)>sections.reach)continue;
+      let previous=Infinity;
+      for(let j=0;j<4;j++){
+        const distance=piece?partDistance(this.probe,piece,prop.bends[i],this.contact):this.nearest(prop,this.probe,sections.reach);
+        if(distance>sections.reach)break;
+        this.bootLocal.copy(this.contact).sub(this.bootOrigin).applyQuaternion(this.bootInverse);
+        const gap=surface.query(this.bootLocal,this.bootPoint,this.bootNormal,sections.reach+.01);
+        if(gap<=BOOT_SKIN||(j>0&&distance<=BOOT_SKIN)){
+          this.localNormal.subVectors(this.probe,this.contact);
+          if(this.localNormal.lengthSq()>1e-12){
+            this.localNormal.normalize();if(distance<0)this.localNormal.negate();
+          }else this.localNormal.copy(this.bootNormal).applyQuaternion(this.bootQ).negate();
+          this.normal.copy(this.localNormal).applyQuaternion(this.hitQ);
+          this.hitPart=piece?i:this.nearestPart;
+          this.bootWorldPoint.copy(this.contact).applyQuaternion(this.hitQ).add(this.partOrigin);
+          return true;
+        }
+        if(gap>=previous-.0001)break;
+        previous=gap;this.probe.copy(this.bootPoint).applyQuaternion(this.bootQ).add(this.bootOrigin);
+      }
+    }
+    return false;
+  }
+
+  sweepBoot(prop,fragment,foot,surface,fromQ,toQ,sections){
+    const previous=foot.previousAnklePosition,current=foot.anklePosition;
+    const target=fragment||prop,extent=fragment?bounds.get(prop.shape.pieces[fragment.part]).radius+Math.abs(prop.bends[fragment.part]):prop.shape.extent;
+    const cx=fragment?fragment.position.x:prop.x,cz=fragment?fragment.position.z:prop.z;
+    const margin=sections.radius+extent+.08;
+    if(cx+margin<Math.min(previous.x,current.x)||cx-margin>Math.max(previous.x,current.x)||
+      cz+margin<Math.min(previous.z,current.z)||cz-margin>Math.max(previous.z,current.z))return false;
+    const approach=previous.distanceTo(current)+fromQ.angleTo(toQ)*sections.radius;
+    const targetTravel=fragment?fragment.position.distanceTo(fragment.previousPosition):
+      Math.hypot(prop.x-prop.previousX,prop.lift-prop.previousLift,prop.z-prop.previousZ);
+    const travel=approach+targetTravel+target.previousQuaternion.angleTo(target.quaternion)*extent;
+    const steps=Math.max(1,Math.ceil(travel/.016));
+    for(let n=0;n<=steps;n++){
+      const t=n/steps;
+      this.hitQ.slerpQuaternions(target.previousQuaternion,target.quaternion,t);
+      this.partInverse.copy(this.hitQ).invert();
+      if(fragment){
+        this.partOrigin.lerpVectors(fragment.previousPosition,fragment.position,t);
+        this.partOrigin.sub(this.arm.fromArray(prop.shape.pieces[fragment.part].center).applyQuaternion(this.hitQ));
+      }else this.partOrigin.set(prop.previousX+(prop.x-prop.previousX)*t,prop.previousLift+(prop.lift-prop.previousLift)*t,
+        prop.previousZ+(prop.z-prop.previousZ)*t);
+      this.bootAnkle.lerpVectors(previous,current,t);
+      this.bootOrigin.subVectors(this.bootAnkle,this.partOrigin).applyQuaternion(this.partInverse);
+      // The whole remaining sweep is outside this piece's local bounding box.
+      const box=fragment?bounds.get(prop.shape.pieces[fragment.part]):prop.shape.box;
+      const clearance=boxGap(this.bootOrigin,box,fragment?Math.abs(prop.bends[fragment.part]):.29)-sections.radius;
+      if(clearance>travel*(1-t))return false;
+      if(clearance>0){n+=Math.max(0,Math.floor(clearance*steps/travel)-1);continue;}
+      this.worldBootQ.slerpQuaternions(fromQ,toQ,t);
+      this.bootQ.multiplyQuaternions(this.partInverse,this.worldBootQ);
+      this.bootInverse.copy(this.bootQ).invert();
+      if(this.bootAt(prop,fragment,surface,sections))return true;
+    }
+    return false;
+  }
+
+  pushTracked(foot,dt,shin=false){
+    const shape=shin?foot.shinContactShape:foot.contactShape;if(!shape)return;
+    const fromQ=shin?foot.previousShinOrientation:foot.previousOrientation,toQ=shin?foot.shinOrientation:foot.orientation;
+    const sections=probesFor(shape);
+    this.bootDrive.copy(foot.driveVelocity||foot.ankleVelocity||foot.velocity);
+    if(foot.driveVelocity&&foot.ankleVelocity){
+      const actual=foot.ankleVelocity.y;
+      this.bootDrive.y=clamp(this.bootDrive.y,Math.min(0,actual),Math.max(0,actual));
+    }
+    this.bootAngular.copy((shin?foot.shinAngularVelocity:foot.angularVelocity)||this.arm.set(0,0,0));
+    if(!shin&&foot.controlAngularVelocity)this.bootAngular.sub(foot.controlAngularVelocity).clampLength(0,8).add(foot.controlAngularVelocity);
+    if(this.bootDrive.length()+this.bootAngular.length()*sections.radius<.24)return;
+    for(const prop of this.props){
+      if(!this.sweepBoot(prop,null,foot,shape,fromQ,toQ,sections))continue;
+      let touch=prop.footContact.get(foot.id);
+      if(!touch){touch={seen:-Infinity,peak:0,applied:-Infinity,sounded:-Infinity,part:-1,normal:new V()};prop.footContact.set(foot.id,touch);}
+      if(this.time-touch.seen>.035){touch.peak=0;touch.part=-1;}
+      touch.seen=this.time;
+      // The tracked toe can penetrate a narrow rail while the weighted base
+      // is catching up. Keep pushing its entry side until the shoe clears it.
+      const sameFace=this.hitPart===touch.part||(prop.shape.pieces[this.hitPart].polygon&&prop.shape.pieces[touch.part]?.polygon);
+      if(sameFace&&touch.normal.dot(this.localNormal)<.30)this.normal.copy(touch.normal).applyQuaternion(this.hitQ);
+      this.bootVelocity.crossVectors(this.bootAngular,this.arm.subVectors(this.bootWorldPoint,this.bootAnkle)).add(this.bootDrive);
+      this.surface.copy(this.contact).applyQuaternion(prop.quaternion).sub(this.arm.copy(this.contact).applyQuaternion(prop.previousQuaternion));
+      this.surface.x+=prop.x-prop.previousX;this.surface.y+=prop.lift-prop.previousLift;this.surface.z+=prop.z-prop.previousZ;
+      this.bootVelocity.addScaledVector(this.surface,-1/dt);
+      const incoming=-this.bootVelocity.dot(this.normal);
+      const scrape=!shin&&prop.settled&&this.normal.y>.65;
+      const speed=scrape?Math.max(incoming,Math.hypot(this.bootVelocity.x,this.bootVelocity.z)*.48):incoming;
+      if(speed<.25){if(incoming<-.2&&touch.applied!==this.time)touch.peak=0;continue;}
+      // Tangential motion mainly skims the surface. Sole contact can drag a
+      // fallen panel; a square toe kick transfers its normal momentum fully.
+      const grip=scrape?.55:.24;
+      this.bootVelocity.multiplyScalar(grip).addScaledVector(this.normal,-Math.max(0,incoming)*(1-grip));
+      const force=speed*(shin?1:1.22);
+      // Rolling a boot against a rail applies continuous pressure. A fresh
+      // swing from that planted position transfers only the extra impulse.
+      const strike=!touch.peak||force>touch.peak*1.55+1.3;
+      if(!strike&&touch.applied===this.time)continue;
+      const coupling=strike?1-touch.peak/force:1-Math.exp(-dt*38);
+      const action=this.impact(prop,this.hitPart,this.contact,this.bootVelocity,force,true,false,coupling,strike);
+      if(strike)touch.peak=force;
+      if(!sameFace){touch.part=this.hitPart;touch.normal.copy(this.localNormal);}
+      touch.applied=this.time;prop.lastPlayer=this.time;
+      if(this.onPlayerImpact&&strike&&force>.75&&(this.time-touch.sounded>.085||action==='tear'||action==='break'||action==='bend')){
+        touch.sounded=this.time;
+        const event=this.event(prop,action,force,this.bootWorldPoint);event.footId=foot.id;this.onPlayerImpact(event);
+      }
+    }
+    for(const f of this.fragments){
+      if(this.time-f.lastHit<.17||!this.sweepBoot(f.prop,f,foot,shape,fromQ,toQ,sections))continue;
+      this.bootVelocity.crossVectors(this.bootAngular,this.arm.subVectors(this.bootWorldPoint,this.bootAnkle)).add(this.bootDrive);
+      const speed=-this.relative.subVectors(this.bootVelocity,f.velocity).dot(this.normal);
+      if(speed>.55)this.kickScrap(f,this.bootVelocity,speed);
+    }
+  }
+
+  kickScrap(f,velocity,speed){
+    f.sleeping=false;f.lastHit=this.time;
+    f.velocity.addScaledVector(this.normal,-Math.min(8,speed*.73));f.velocity.y+=Math.min(.85,speed*.09);
+    f.spin.x+=clamp(velocity.z*.7,-8,8);f.spin.z-=clamp(velocity.x*.7,-8,8);
+  }
+
   moveScraps(end,radius,velocity,player){
     let deflected=false;
     for(const f of this.fragments){
@@ -381,9 +561,7 @@ export class TrainingObstacles {
       if(d<0)this.normal.negate();
       const speed=-this.relative.subVectors(velocity,f.velocity).dot(this.normal);
       if(speed<.55)continue;
-      f.sleeping=false;f.lastHit=this.time;
-      f.velocity.addScaledVector(this.normal,-Math.min(8,speed*.73));f.velocity.y+=Math.min(.85,speed*.09);
-      f.spin.x+=clamp(velocity.z*.7,-8,8);f.spin.z-=clamp(velocity.x*.7,-8,8);
+      this.kickScrap(f,velocity,speed);
       if(!player){
         const impulse=speed*(piece.polygon?.035:.22);
         const along=velocity.dot(this.normal)/Math.max(.001,velocity.length());
@@ -466,6 +644,16 @@ export class TrainingObstacles {
       }
     }
     for(const f of this.fragments)this.advanceFragment(f,dt);
+    let trackedShins=false;
+    for(const f of feet||[]){
+      if(!f?.enabled||!f.previous||!f.position||f.previous.distanceToSquared(f.position)>=.5**2)continue;
+      if(f.contactShape&&f.anklePosition&&f.previousAnklePosition&&f.previousOrientation&&f.orientation){
+        this.pushTracked(f,dt);
+        if(f.shinContactShape&&f.shinOrientation&&f.previousShinOrientation){this.pushTracked(f,dt,true);trackedShins=true;}
+      }else if(f.velocity?.lengthSq()>.5**2){
+        this.pushPlayer(f.previous,f.position,f.radius||.075,f.velocity,1.22,f.id??null);
+      }
+    }
     if(head&&Number.isFinite(head.lengthSq())){
       if(body?body.valid:this.headPrimed&&this.head.distanceToSquared(head)<.35**2){
         const headAt=body?body.position:head;
@@ -473,17 +661,14 @@ export class TrainingObstacles {
         this.drive.y=0;
         // The chest supplies the turning moment when the torso contacts a
         // full-height screen. The lower probe still meets low hurdles.
-        if(this.drive.lengthSq()>.48**2)for(const height of [1.12,.73,.33]){
+        if(this.drive.lengthSq()>.48**2)for(const height of BODY_HEIGHTS){
+          if(trackedShins&&height===.33)continue;
           this.worldTo.set(headAt.x,Math.min(height,headAt.y),headAt.z);
           this.worldFrom.copy(this.worldTo).addScaledVector(this.drive,-dt);
           this.pushPlayer(this.worldFrom,this.worldTo,.19,this.drive,1.65);
         }
       }
       this.head.copy(head);this.headPrimed=true;
-    }else this.resetPlayerContact();
-    for(const f of feet||[])if(f?.enabled&&f.previous&&f.position&&f.velocity&&
-        f.velocity.lengthSq()>.5**2&&f.previous.distanceToSquared(f.position)<.5**2){
-      this.pushPlayer(f.previous,f.position,(f.radius||.075)+.045,f.velocity,1.22,f.id??null);
-    }
+    }else this.headPrimed=false;
   }
 }

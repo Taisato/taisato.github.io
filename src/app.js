@@ -173,6 +173,7 @@ class FootballApp {
     this.menuPages.onProgressAction=action=>this.applyProgressAction(action);
     this.menuPages.onPreviewTrack=id=>this.toggleTrackPreview(id);
     this.menuPages.onToggleAutoplay=()=>this.toggleTrackAutoplay();
+    this.menuPages.onCalibrate=()=>this.enterVR({calibrate:true});
     this.menuPages.onSpawnObstacle=kind=>this.selectPracticeObstacle(kind);
     this.menuPages.onClearObstacles=()=>this.clearObstacleSelection();
     this.syncTrackLibrary();
@@ -427,6 +428,7 @@ class FootballApp {
     if(!this.active||this.menu||!this.hudSnapshot)this.hud.hide();
     this.abilitySwitcher.setEnabled(this.mode==='freeroam');
     this.menuPages.setObstacleAccess(this.mode==='freeroam');
+    this.menuPages.setCalibrationAccess(this.vrAvailable&&!this.pending&&!this.session&&!this.creditsRoll.active);
     this.ui.stadiumRow.hidden=this.ui.stadium.disabled=this.mode!=='freeroam';
     this.ui.windControls.hidden=this.ui.wind.disabled=this.ui.windStrength.disabled=this.mode!=='freeroam';
     this.syncWindSound();
@@ -483,8 +485,9 @@ class FootballApp {
       if(this.disposed)return;this.vrAvailable=supported;this.ui.enter.disabled=!supported;this.ui.status.textContent=supported?'':'VR unavailable.';this.syncPage();
     }catch{this.ui.status.textContent='VR unavailable.';}
   }
-  async enterVR() {
+  async enterVR({calibrate=false}={}) {
     if(this.pending||this.session||!navigator.xr||this.creditsRoll.active)return;this.pending=true;this.ui.enter.disabled=true;this.ui.pitchVR.disabled=true;this.ui.desktop.disabled=true;this.ui.settings.disabled=true;this.ui.status.textContent='Starting VR…';
+    this.menuPages.setCalibrationAccess(false);
     try{
       const sessionRequest=navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor'],optionalFeatures:['layers']});
       // Both requests occur inside the entry gesture, before either is awaited.
@@ -520,12 +523,16 @@ class FootballApp {
       }
       this.controls.setDesktop(false);this.active=true;this.paused=false;this.lastTime=0;
       if(continuing)this.setMenu(false);else this.start();
+      if(calibrate)this.beginCalibration();
       this.onXRVisibility();this.ui.status.textContent='';
     }catch(error){
       console.warn('VR session could not start',error);
       if(this.session)try{await this.session.end();}catch{this.onSessionEnd();}
       this.ui.status.textContent='Could not start VR.';
-    }finally{this.pending=false;this.ui.enter.disabled=!this.vrAvailable;this.ui.pitchVR.disabled=false;this.ui.desktop.disabled=false;this.ui.settings.disabled=false;}
+    }finally{
+      this.pending=false;this.ui.enter.disabled=!this.vrAvailable;this.ui.pitchVR.disabled=false;this.ui.desktop.disabled=false;this.ui.settings.disabled=false;
+      if(!this.disposed)this.syncPage();
+    }
   }
   enterDesktop(){
     if(this.session||this.pending||this.active)return;
@@ -791,7 +798,11 @@ class FootballApp {
       }
     }else if(event.type==='obstacle'){
       this.audio.obstacleImpact(event.material,event.action,speed??0,position);
-      if(event.footId)this.controls.pulse(event.footId,footballClamp((speed??0)/24,.10,.55));
+      if(event.footId){
+        const metal=event.material==='metal',impact=footballClamp((speed??0)/24,0,1);
+        const strength=metal?.09+.48*impact:.05+.28*impact;
+        this.controls.pulse(event.footId,strength,metal?30+15*impact:16+9*impact);
+      }
     }else if(event.type==='frame')this.audio.frame(speed??2,position);
     else if(event.type==='save'){
       this.audio.save(speed??4,position,event.surface);
@@ -1044,6 +1055,7 @@ class FootballApp {
     if(this.disposed)return;this.disposed=true;this.pendingStartWhistle=false;this.renderer.setAnimationLoop(null);
     this.menuPages.onToggleAutoplay=this.menuPages.onPreviewTrack=null;
     this.menuPages.onSpawnObstacle=this.menuPages.onClearObstacles=null;
+    this.menuPages.onCalibrate=null;
     this.trainingVisuals.dispose();
     this.abort.abort();if(this.session)this.session.end().catch(()=>{});
     this.abilitySwitcher.dispose();this.rewardPicker.dispose();this.shotTrail.dispose();this.creditsRoll.dispose();this.soundtrack.dispose();
