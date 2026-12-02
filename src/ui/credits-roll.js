@@ -1,4 +1,5 @@
 import { FT } from '../../vendor/three.js';
+import { createInterfaceMaterial } from '../render/optics.js';
 import { UI, panel, brand, tracked, label, creditLine } from './theme.js';
 
 const WIDTH=960, HEIGHT=660, LEFT=52, TOP=116, ROLL_WIDTH=856, ROLL_HEIGHT=424;
@@ -95,7 +96,7 @@ class FootballCreditsRoll{
     label(vr,'Trigger to continue',480,608,23,UI.muted,'center',500);
     const base=texture(this.vrPlate);
     this.mesh=new FT.Mesh(new FT.PlaneGeometry(WIDTH*METRES_PER_PIXEL,HEIGHT*METRES_PER_PIXEL),
-      new FT.MeshBasicMaterial({map:base,transparent:true,depthTest:false,depthWrite:false,toneMapped:false}));
+      createInterfaceMaterial({map:base,toneMapped:false}));
     this.mesh.frustumCulled=false;this.mesh.renderOrder=180;this.mesh.visible=false;
     this.scene.add(this.mesh);
 
@@ -109,7 +110,7 @@ class FootballCreditsRoll{
     const alpha=new FT.CanvasTexture(mask);
     alpha.minFilter=FT.LinearFilter;alpha.generateMipmaps=false;
     const text=new FT.Mesh(new FT.PlaneGeometry(ROLL_WIDTH*METRES_PER_PIXEL,ROLL_HEIGHT*METRES_PER_PIXEL),
-      new FT.MeshBasicMaterial({map:this.map,alphaMap:alpha,transparent:true,depthWrite:false,depthTest:false,toneMapped:false}));
+      createInterfaceMaterial({map:this.map,alphaMap:alpha,toneMapped:false}));
     text.position.y=(HEIGHT/2-TOP-ROLL_HEIGHT/2)*METRES_PER_PIXEL;
     text.renderOrder=this.mesh.renderOrder+1;text.frustumCulled=false;this.mesh.add(text);
     this.band=canvas(ROLL_WIDTH,ROLL_HEIGHT);

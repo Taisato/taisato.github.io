@@ -1,6 +1,6 @@
 import { FT } from '../../vendor/three.js';
 import { footballClamp } from '../config.js';
-import { createOpticalMaterial } from '../render/optics.js';
+import { createInterfaceMaterial, createOpticalMaterial } from '../render/optics.js';
 import { UI, label, panel, shape, tracked } from './theme.js';
 
 const WIDTH = 1080, HEIGHT = 430, PLANE_WIDTH = 1.76, PLANE_HEIGHT = PLANE_WIDTH * HEIGHT / WIDTH;
@@ -84,7 +84,7 @@ class FootballRewardPicker {
     this.texture.colorSpace = FT.SRGBColorSpace; this.texture.generateMipmaps = false; this.texture.minFilter = FT.LinearFilter;
     this.root = new FT.Mesh(new FT.PlaneGeometry(PLANE_WIDTH, PLANE_HEIGHT), createOpticalMaterial(this.texture, {strength: .35}));
     this.root.name = '3 Touch abilities'; this.root.visible = false; this.root.frustumCulled = false; this.root.renderOrder = 90;
-    this.reticle = new FT.Mesh(new FT.SphereGeometry(.008, 10, 6), new FT.MeshBasicMaterial({color: UI.mint, transparent: true, depthTest: false, depthWrite: false, toneMapped: false}));
+    this.reticle = new FT.Mesh(new FT.SphereGeometry(.008, 10, 6), createInterfaceMaterial({color: UI.mint, toneMapped: false}));
     this.reticle.visible = false; this.reticle.renderOrder = 211;
     scene.add(this.root, this.reticle);
     this.localRay = new FT.Vector3(); this.localDirection = new FT.Vector3();

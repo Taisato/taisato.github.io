@@ -7,6 +7,7 @@ const UP=new V(0,1,0), LOCAL_FACE=new V(0,0,1);
 const MAX_SCRAPS=36, bounds=new WeakMap(), shapes=new Map();
 const weights=new WeakMap(), weightNormal=new V();
 const BOOT_SKIN=.0015, BODY_HEIGHTS=[1.12,.73,.33];
+const STRIKE_SOUND_INTERVAL=.085;
 const contactProbes=new WeakMap();
 
 // Each sphere encloses one longitudinal slice. It only rejects empty space;
@@ -345,9 +346,11 @@ export class TrainingObstacles {
     return !oldTip&&prop.tipped?'tip':'hit';
   }
 
-  event(prop,action,speed,position){
+  event(prop,action,speed,position,lastSound=-Infinity){
+    // A single swing or shot can clip two welded rails a few substeps apart.
+    // Keep each physical impact, but roll the metal sound once for that strike.
     return {type:'obstacle',action,material:prop.kind==='cardboard'?'cardboard':'metal',kind:prop.kind,
-      speed,position:position.clone(),time:this.time};
+      speed,position:position.clone(),time:this.time,playSound:prop.kind==='cardboard'||this.time-lastSound>STRIKE_SOUND_INTERVAL};
   }
 
   collideBall(physics,start,a0,a1,h){
@@ -392,7 +395,7 @@ export class TrainingObstacles {
         }
       }
       if(incoming>1 && (action!=='hit'||this.time-prop.lastSound>.12)){
-        physics.events.push(this.event(prop,action,incoming,p));prop.lastSound=this.time;
+        physics.events.push(this.event(prop,action,incoming,p,prop.lastSound));prop.lastSound=this.time;
       }
     }
     if(v.lengthSq()>1.4**2 && this.moveScraps(p,ball.radius,v,false)){
@@ -528,9 +531,10 @@ export class TrainingObstacles {
       if(strike)touch.peak=force;
       if(!sameFace){touch.part=this.hitPart;touch.normal.copy(this.localNormal);}
       touch.applied=this.time;prop.lastPlayer=this.time;
-      if(this.onPlayerImpact&&strike&&force>.75&&(this.time-touch.sounded>.085||action==='tear'||action==='break'||action==='bend')){
+      if(this.onPlayerImpact&&strike&&force>.75&&(this.time-touch.sounded>STRIKE_SOUND_INTERVAL||action==='tear'||action==='break'||action==='bend')){
+        const event=this.event(prop,action,force,this.bootWorldPoint,touch.sounded);
         touch.sounded=this.time;
-        const event=this.event(prop,action,force,this.bootWorldPoint);event.footId=foot.id;this.onPlayerImpact(event);
+        event.footId=foot.id;this.onPlayerImpact(event);
       }
     }
     for(const f of this.fragments){

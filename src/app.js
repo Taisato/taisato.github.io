@@ -501,6 +501,7 @@ class FootballApp {
       this.optics.xrEyeFloor=plan.eyeFloor;
       const xr=this.renderer.xr;
       let scale=plan.scale;
+      this.optics.beginXREntry();
       for(;;){
         xr.setFramebufferScaleFactor(scale);
         try { await xr.setSession(session);break; }
@@ -547,6 +548,7 @@ class FootballApp {
   };
   onReferenceReset=()=>{this.rewardPicker.suspend();this.controls.invalidate();this.physics.clearContacts();this.nets.clearContacts();this.motion.reset();this.accumulator=0;this.lastTime=0;};
   onSessionEnd=()=>{
+    this.optics.endXREntry();
     this.optics.xrEyeFloor=null;
     this.reference?.removeEventListener('reset',this.onReferenceReset);
     this.session?.removeEventListener('end',this.onSessionEnd);this.session?.removeEventListener('visibilitychange',this.onXRVisibility);
@@ -797,7 +799,7 @@ class FootballApp {
         this.shotTrail.start(position);
       }
     }else if(event.type==='obstacle'){
-      this.audio.obstacleImpact(event.material,event.action,speed??0,position);
+      if(event.playSound!==false)this.audio.obstacleImpact(event.material,event.action,speed??0,position);
       if(event.footId){
         const metal=event.material==='metal',impact=footballClamp((speed??0)/24,0,1);
         const strength=metal?.09+.48*impact:.05+.28*impact;
@@ -873,6 +875,9 @@ class FootballApp {
     if(this.active&&!this.paused){
       this.controls.calibrationPaused=this.menu;
       const tracked=this.controls.sample(frame,this.reference,this.session,inputDt),cal=this.controls.calibration;
+      const immersive=this.renderer.xr.isPresenting&&!this.controls.desktop;
+      if(immersive&&frame&&tracked)this.optics.updateXREntry(Math.min(.1,Math.max(0,rawDt)));
+      const entryObscured=immersive&&this.optics.xrEntryObscured;
       if(this.creditsRoll.active){
         this.controls.clearEdges();
         this.soundtrack.update(Math.min(1,Math.max(0,rawDt)),null,false);
@@ -904,7 +909,7 @@ class FootballApp {
       }
       if(this.controls.edges.menu)this.setMenu(!this.menu);
       if(this.controls.edges.calibrate)this.beginCalibration();
-      if(this.controls.edges.ball&&this.controls.isCalibrated&&(this.controls.desktop||!this.controls.calibration.awaitRelease)){
+      if(!entryObscured&&this.controls.edges.ball&&this.controls.isCalibrated&&(this.controls.desktop||!this.controls.calibration.awaitRelease)){
         if(this.mode==='challenge'&&this.challenge.phase==='gameover')this.restart();
         else if(this.mode==='freeroam'&&!this.menu)this.spawnBall();
       }
@@ -915,7 +920,8 @@ class FootballApp {
       if(pointedMenu){this.controls.refreshHead();this.controls.prepareFeet(inputDt,true);this.interface.point(this.controls);}
       const simulationDt=this.advanceTime(dt);timeUpdated=true;
       const calibrating=!this.controls.isCalibrated||(!this.controls.desktop&&!!this.controls.calibration.awaitRelease);
-      const worldBlocked=!this.active||this.paused||!tracked||calibrating||this.pendingInitialPlacement;
+      const worldReady=this.active&&!this.paused&&tracked&&!calibrating&&!this.pendingInitialPlacement;
+      const worldBlocked=!worldReady||entryObscured;
       if(this.rewardAwaitRelease&&tracked&&!this.controls.hands.some(input=>input.trigger))this.rewardAwaitRelease=false;
       const blocked=worldBlocked||this.menu||pointedMenu||this.rewardActive||this.rewardAwaitRelease||this.optics.skyReveal>.16;
       audioActive=!worldBlocked;
@@ -1028,7 +1034,7 @@ class FootballApp {
         }
       }
       if(this.rewardActive)this.rewardPicker.update(dt,this.controls,rewardInteractive);
-      this.hud.update(this.hudSnapshot,!worldBlocked&&!this.menu&&!this.rewardActive&&!this.creditsRoll.active,this.controls.desktop,
+      this.hud.update(this.hudSnapshot,worldReady&&!this.menu&&!this.rewardActive&&!this.creditsRoll.active,this.controls.desktop,
         this.renderer.xr.isPresenting?this.renderer.xr.getCamera():this.camera,dt,this.onScoreTick,this.onTreeUnlock);
     }else{
       if(this.soundtrack.track)this.soundtrack.update(dt,null,false);

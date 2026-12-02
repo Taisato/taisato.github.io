@@ -1,6 +1,7 @@
 import { FT } from "../../vendor/three.js";
 import { FB, footballClamp } from "../config.js";
 import { calibrationProfile, readCalibration, saveCalibration } from "./calibration-storage.js";
+import { createInterfaceMaterial } from "../render/optics.js";
 
 class FootballControls {
   constructor(scene,rig,camera,field) {
@@ -50,7 +51,7 @@ class FootballControls {
       const collider=this.colliderFor(visual);
       const reachOf=mesh=>{const bound=mesh?.geometry?.boundingSphere;return bound?bound.center.length()+bound.radius:0;};
       const visualReach=Math.max(reachOf(visual.boot),reachOf(visual.shin),collider.offset.length()+collider.radius+collider.halfLength);
-      const ray=new FT.Mesh(new FT.CylinderGeometry(.002,.002,1,5),new FT.MeshBasicMaterial({color:0xccf191,transparent:true,opacity:.9,depthTest:false,depthWrite:false,toneMapped:false}));
+      const ray=new FT.Mesh(new FT.CylinderGeometry(.002,.002,1,5),createInterfaceMaterial({color:0xccf191,opacity:.9,toneMapped:false}));
       ray.renderOrder=200;ray.frustumCulled=false;ray.visible=false;scene.add(ray);
       return {name,index,visual,visualReach,ray,source:null,tracked:false,ready:false,previousTracked:false,
         inputPresent:false,contactTracked:false,rayTracked:false,poseMode:'none',poseAge:Infinity,hasPose:false,hasRayGrip:false,
