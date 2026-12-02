@@ -401,7 +401,7 @@ class FootballAudio {
       return this.play(torn?'cardboard_tear':'cardboard_thump',level,position,rate)||
         !!this.voice(torn?this.fallbackNet:this.fallbackKick,level*.48,position,rate);
     }
-    if(material==='metal'&&Math.random()<METAL_PIPE_CHANCE&&this.play('metal_pipe_falling',level*.82,position,rate))return true;
+    if(material==='metal'&&Math.random()<METAL_PIPE_CHANCE&&this.play('metal_pipe_falling',level*1.1,position,rate))return true;
     const dented=action==='bend'||action==='break';
     const sample=dented||speed>13?'goal_frame_hard_01':'goal_frame_soft_01';
     return this.play(sample,level*.82,position,rate*(dented?.77:1.13))||

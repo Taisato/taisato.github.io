@@ -5,6 +5,7 @@ import { ShotTechniques } from './shot-techniques.js';
 import { continuesTouchWindow } from '../game/abilities.js';
 
 const SHOT_FOLLOW_THROUGH_SECONDS = .22;
+const PLAYER_SHOT_POWER = .75;
 const MAX_CURL_PACE_BONUS = .08;
 const MAX_HIGH_SHOT_PACE_BONUS = .12;
 const MAX_RUNUP_PACE_BONUS = .10;
@@ -575,18 +576,17 @@ class FootballPhysics {
     const naturalLift = 3.25;
     // Driven shots keep their horizontal pace and spin. Allow a little more
     // height for a genuinely rising boot or when striking an airborne ball.
-    if (velocity.y <= naturalLift || Math.hypot(velocity.x, velocity.z) * openingScale < this.config.footStrikeBlendStart) return false;
+    if (velocity.y <= naturalLift || Math.hypot(velocity.x, velocity.z) * openingScale < this.config.footStrikeBlendStart) return;
     const swing = foot.ankleVelocity;
     const upward = swing.y / Math.max(1, Math.hypot(swing.x, swing.z));
     const chip = this.smoothContactBlend((upward - .22) / .56);
     const volley = this.smoothContactBlend((clearance - .045) / .30);
     const knee = naturalLift + .75 * chip + 1.25 * volley;
     const excess = velocity.y - knee;
-    if (excess <= 0) return false;
+    if (excess <= 0) return;
     const range = 2.45 + 2.9 * chip + 2.2 * volley;
     const reduced = excess * range / (range + excess);
     velocity.y = knee + reduced;
-    return excess - reduced > .15;
   }
 
   releaseFootStrike(f, penetration) {
@@ -765,7 +765,6 @@ class FootballPhysics {
           (this.techniques.active ? this.techniques.paceBonus(event) : 0);
         const downward = this._surface.y - (movement?.y ?? 0) < -.65;
         if(strength>1)b.velocity.multiplyScalar(shotStrengthScale(strength,launchSpeed,impulse,drive,approach));
-        let limitedRun=false;
         if(compareRun){
           // Compare the same contact with just the perk's extra travel removed.
           // The normal run-up, controller swing, incoming ball and other perks all count.
@@ -779,20 +778,21 @@ class FootballPhysics {
           const ceiling=Math.hypot(regular.velocity.x,regular.velocity.z)*usualScale*(1+MAX_RUNUP_PACE_BONUS);
           const pace=Math.hypot(b.velocity.x,b.velocity.z);
           if(pace>ceiling){
-            b.velocity.x*=ceiling/pace;b.velocity.z*=ceiling/pace;limitedRun=true;
+            b.velocity.x*=ceiling/pace;b.velocity.z*=ceiling/pace;
           }
         }
         if (volley && downward && this.volleyDriven) b.velocity.y = Math.min(b.velocity.y, .42);
-        const reducedLift = this.moderateShotLift(f, clearance, openingScale);
+        this.moderateShotLift(f, clearance, openingScale);
         b.velocity.x *= paceScale;
         b.velocity.z *= paceScale;
-        const speedAllowance = strength * paceScale;
-        if (speedAllowance > 1 && b.velocity.lengthSq() > cfg.maxSpeed ** 2) this._shotSpeedLimit = cfg.maxSpeed * speedAllowance;
-        if (speedAllowance > 1 || reducedLift || limitedRun) {
-          this._launchedFoot = state;
-          this._followThroughUntil = this.time + SHOT_FOLLOW_THROUGH_SECONDS;
-          this._launchDirection.copy(b.velocity).normalize();
-        }
+        // Scale the resolved launch once, including a strike already at its perk-adjusted ceiling.
+        const ceiling = cfg.maxSpeed * strength * paceScale;
+        b.velocity.clampLength(0, ceiling).multiplyScalar(PLAYER_SHOT_POWER);
+        this._shotSpeedLimit = b.velocity.lengthSq() > cfg.maxSpeed ** 2 ? ceiling * PLAYER_SHOT_POWER : 0;
+        // A fast boot can overtake the slower ball. The rest of this swing is still one kick.
+        this._launchedFoot = state;
+        this._followThroughUntil = this.time + SHOT_FOLLOW_THROUGH_SECONDS;
+        this._launchDirection.copy(b.velocity).normalize();
         b.shotSurface.launch(b, downward);
       }
     }

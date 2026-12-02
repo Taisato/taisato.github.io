@@ -8,7 +8,7 @@ const milestones=THREE_TOUCH_ABILITIES.filter(ability=>ability.unlockAt).sort((a
 class FootballProgression {
   constructor(storage) {
     try {this.storage=storage===undefined?globalThis.localStorage:storage;} catch {this.storage=null;}
-    this.highScore=0;this.epoch=0;this.allUnlocked=false;
+    this.highScore=0;this.epoch=0;this.allUnlocked=false;this.startupComplete=false;
     this.seen=new Set();
     this.merge(this.read());
   }
@@ -21,22 +21,24 @@ class FootballProgression {
     const epoch=validScore(record.epoch)?record.epoch:0;
     if(epoch<this.epoch)return false;
     const reset=epoch>this.epoch;
-    if(reset){this.epoch=epoch;this.highScore=0;this.allUnlocked=false;this.seen.clear();}
-    const before=this.highScore,count=this.seen.size,all=this.allUnlocked;
+    if(reset){this.epoch=epoch;this.highScore=0;this.allUnlocked=false;this.startupComplete=false;this.seen.clear();}
+    const before=this.highScore,count=this.seen.size,all=this.allUnlocked,boot=this.startupComplete;
     this.highScore=Math.max(before,record.highScore);
     this.allUnlocked ||= record.allUnlocked===true;
+    this.startupComplete ||= record.startupComplete===true;
     if(Array.isArray(record.seen)){
       for(const ability of milestones){
         if((record.allUnlocked===true||ability.unlockAt<=record.highScore)&&record.seen.includes(ability.id))this.seen.add(ability.id);
       }
     }
-    return reset||all!==this.allUnlocked||before!==this.highScore||count!==this.seen.size;
+    return reset||boot!==this.startupComplete||all!==this.allUnlocked||before!==this.highScore||count!==this.seen.size;
   }
   persist() {
     try {
       const record={highScore:this.highScore,seen:[...this.seen].sort()};
       if(this.epoch)record.epoch=this.epoch;
       if(this.allUnlocked)record.allUnlocked=true;
+      if(this.startupComplete)record.startupComplete=true;
       this.storage?.setItem(PROGRESSION_KEY,JSON.stringify(record));
     } catch {}
   }
@@ -46,6 +48,7 @@ class FootballProgression {
     const record=this.read(),changed=this.merge(record);
     if(validScore(record?.highScore)&&(this.epoch>(record.epoch||0)||this.highScore>record.highScore||
       (this.allUnlocked&&record.allUnlocked!==true)||
+      (this.startupComplete&&record.startupComplete!==true)||
       [...this.seen].some(id=>!Array.isArray(record.seen)||!record.seen.includes(id))))this.persist();
     return changed;
   }
@@ -69,10 +72,16 @@ class FootballProgression {
     this.allUnlocked=true;
     this.persist();
   }
+  finishStartup(epoch) {
+    this.refresh();
+    if(this.epoch!==epoch||this.startupComplete)return;
+    this.startupComplete=true;
+    this.persist();
+  }
   reset() {
     this.refresh();
     this.epoch++;
-    this.highScore=0;this.allUnlocked=false;this.seen.clear();
+    this.highScore=0;this.allUnlocked=false;this.startupComplete=false;this.seen.clear();
     this.persist();
   }
   markSeen(ids) {

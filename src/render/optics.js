@@ -1,4 +1,5 @@
 import { FT } from '../../vendor/three.js';
+import { StartupConsole, smoothstep } from './startup-console.js';
 
 // One scene render and one optical pass, including in stereo.
 // The scene can render below native resolution. The final pass always draws to
@@ -6,7 +7,7 @@ import { FT } from '../../vendor/three.js';
 const OPTICS = Object.freeze({
   fadeSeconds: .60,
   skyRevealSeconds: .36,
-  xrEntrySeconds: 2.85,
+  xrEntrySeconds: 3.15,
   playSplitPixels: 1.7,
   menuSplitPixels: 4.1,
   motionSplitPixels: 8.0,
@@ -17,11 +18,6 @@ const OPTICS = Object.freeze({
   uiSplitPixels: 1.4,
   maxMotionSources: 8
 });
-
-function smoothstep(start, end, value) {
-  const t = Math.max(0, Math.min(1, (value - start) / (end - start)));
-  return t * t * (3 - 2 * t);
-}
 
 const OPTICS_VERTEX = `
 void main() {
@@ -258,7 +254,10 @@ class FootballOptics {
     this.camera = camera;
     this.menuAmount = 0;
     this.skyReveal = 0;
+    this.xrEntryDuration = OPTICS.xrEntrySeconds;
+    this.xrEntryRevealAt = 0;
     this.xrEntryElapsed = OPTICS.xrEntrySeconds;
+    this.startupConsole = null;
     this.xrEntry = new FT.Vector2(1, 0);
     this.time = 0;
     this.disposed = false;
@@ -333,7 +332,7 @@ class FootballOptics {
     if(Number.isFinite(vrResolution) && vrResolution > 0 && vrResolution <= 1) this.vrResolution = vrResolution;
     if(typeof chromatic === 'boolean') this.chromaticEnabled = chromatic;
     if(typeof noise === 'boolean') this.noiseEnabled = noise;
-    if(this.xrEntryElapsed < OPTICS.xrEntrySeconds) this.updateXREntry(0);
+    if(this.xrEntryActive) this.setXREntryTime(this.xrEntryElapsed);
     this._effects(this.menuAmount * this.menuAmount * (3 - 2 * this.menuAmount));
     if(!this.chromaticEnabled) this.uniforms.uMotionCount.value = 0;
     return this;
@@ -351,31 +350,44 @@ class FootballOptics {
     this.uniforms.uSkyCover.value = show ? .82 : 0;
   }
 
-  beginXREntry() {
+  beginXREntry({firstRun = false, duration = OPTICS.xrEntrySeconds, revealAt = duration * .5} = {}) {
+    this.xrEntryDuration = Number.isFinite(duration) && duration > 0 ? duration : OPTICS.xrEntrySeconds;
+    this.xrEntryRevealAt = firstRun && Number.isFinite(revealAt) ?
+      Math.max(0, Math.min(this.xrEntryDuration * .85, revealAt)) : 0;
     this.xrEntryElapsed = 0;
-    this.xrEntry.set(0, this.chromaticEnabled ? 1 : 0);
+    this.setXREntryTime(0);
   }
 
-  get xrEntryActive() { return this.xrEntryElapsed < OPTICS.xrEntrySeconds; }
-  get xrEntryObscured() { return this.xrEntryElapsed < .60; }
+  get xrEntryActive() { return this.xrEntryElapsed < this.xrEntryDuration; }
+  get xrEntryObscured() { return this.xrEntry.x < .44; }
 
   updateXREntry(dt) {
-    if(this.xrEntryElapsed >= OPTICS.xrEntrySeconds) return;
-    if(Number.isFinite(dt) && dt > 0) this.xrEntryElapsed += dt;
-    if(this.xrEntryElapsed >= OPTICS.xrEntrySeconds) {
+    if(this.xrEntryActive && Number.isFinite(dt) && dt > 0) this.setXREntryTime(this.xrEntryElapsed + dt);
+  }
+
+  setXREntryTime(seconds) {
+    if(!this.xrEntryActive || !Number.isFinite(seconds)) return;
+    if(seconds >= this.xrEntryDuration) {
       this.endXREntry();
       return;
     }
-    // Let the colours register while the lights rise, then ease the plates into alignment.
-    const time = this.xrEntryElapsed;
-    const brightness = smoothstep(.18, 1.65, time);
-    const split = this.chromaticEnabled ? 1 - smoothstep(.40, OPTICS.xrEntrySeconds, time) : 0;
-    this.xrEntry.set(brightness, split);
+    this.xrEntryElapsed = Math.max(0, seconds);
+    const reveal = Math.max(0, (this.xrEntryElapsed - this.xrEntryRevealAt) /
+      (this.xrEntryDuration - this.xrEntryRevealAt));
+    // All three plates pick up together at low opacity. The second accent drives
+    // their approach; the final tail eases the last fringe into registration.
+    const opacity = .085 * smoothstep(0, .10, reveal) + .62 * smoothstep(.045, .65, reveal) +
+      .295 * smoothstep(.38, 1, reveal);
+    const travel = 1 - .24 * smoothstep(.065, .39, reveal) - .70 * smoothstep(.25, .78, reveal) -
+      .06 * smoothstep(.66, 1, reveal);
+    this.xrEntry.set(opacity, this.chromaticEnabled ? Math.max(0, travel) : 0);
   }
 
   endXREntry() {
-    this.xrEntryElapsed = OPTICS.xrEntrySeconds;
+    this.xrEntryElapsed = this.xrEntryDuration;
     this.xrEntry.set(1, 0);
+    this.startupConsole?.dispose();
+    this.startupConsole = null;
   }
 
   setMotionSources(sources) { this.motionSources = sources || []; }
@@ -570,6 +582,15 @@ class FootballOptics {
       renderer.autoClear = true;
       this._renderScene(scene, camera, eyes);
       renderer.setRenderTarget(destination, face, level);
+      if(this.xrEntryElapsed < this.xrEntryRevealAt && eyes?.length) {
+        if(!this.startupConsole) {
+          this.startupConsole = new StartupConsole();
+          this.outputScene.add(this.startupConsole.mesh);
+        }
+        this.startupConsole.mesh.visible = true;
+        this.startupConsole.setTime(this.xrEntryElapsed / this.xrEntryRevealAt);
+        this.startupConsole.place(eyes);
+      } else if(this.startupConsole) this.startupConsole.mesh.visible = false;
       renderer.render(this.outputScene, camera);
       // Only a composite into drawable compositor views counts toward VR entry.
       if(this.xrEntryActive) return !!eyes?.length && eyes.every(eye => eye.viewport.z > 0 && eye.viewport.w > 0);
@@ -585,6 +606,7 @@ class FootballOptics {
   dispose() {
     if(this.disposed) return;
     this.disposed = true;
+    this.endXREntry();
     this.target?.dispose();
     this.target?.depthTexture?.dispose();
     this.target = null;
