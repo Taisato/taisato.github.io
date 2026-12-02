@@ -52,8 +52,12 @@ Every destination below is inside **`assets/audio/`**.
 | `cardboard tap.mp3` | `cardboard_thump.wav` | Boot or ball hitting the cardboard player |
 | `cardboard tear.mp3` | `cardboard_tear.wav` | A hit tearing the cardboard |
 | `metal pipe falling.mp3` | `metal_pipe_falling.wav` | Rare alternate hit on metal training obstacles |
+| `startup long.mp3` | `startup-long.mp3` | First VR entry and first entry after a progress reset |
+| `Startup quick.mp3` | `startup-quick.mp3` | Subsequent VR entries |
 
 ## Playback behavior
+
+The stereo startup cue begins on the first visible, tracked headset frame. The long recording hands off from the OS console to the pitch at 6.10 seconds. The quick and long recordings fade out over their final 0.65 and 0.95 seconds respectively.
 
 - Small, medium, strong and hard contacts use different recordings. The two strong-shot clips alternate. Sound selection uses the actual normal contact speed, independently of the ball's physics.
 - Direct boot kicks to the keeper use the same recordings and volume curve as ball kicks. Gentler impacts raise the pitch and faster impacts lower it, with up to three semitones up or four down.

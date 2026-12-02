@@ -6,7 +6,7 @@ For GitHub Pages, extract the ZIP directly into the repository's existing publis
 
 Open the page in a WebXR-capable headset browser and select **Open VR**. The browser title loads on its own. Once the browser grants your VR request, the game loads the pitch and starts a **3 Touch** run. **Y** opens the in-headset menu, where you can switch to **Freeroam** or change settings. The game remembers your floor and playing-position calibration. Press **X** on the left controller to recalibrate.
 
-The first headset frame is black. Over 2.85 seconds of rendered headset frames, the red, green and blue images converge. With chromatic aberration off, the view uses a plain fade. Leaving VR returns you to the title.
+The first VR entry starts with the **Third Touch OS** console. Halfway through the long startup sound, the three color channels fade into view and converge on the pitch. Later entries use the 3.15-second quick sound and reveal. **Reset progress** brings the console back on your next VR entry. With chromatic aberration off, the pitch fades in without color separation. Leaving VR returns you to the title.
 
 ## Menu and slow motion
 
@@ -156,7 +156,7 @@ Damage lasts for the **whole 3 TOUCH run**. Scoring, losing one life and advanci
 
 ## Boot contact and flight
 
-The base ball speed ceiling is 38 m/s. Firm drives shed excess upward speed progressively at launch and keep their horizontal pace and spin. Low lifts use the usual contact response. Rising swings and airborne contacts allow extra height.
+Player shots launch at 75% of their resolved speed, giving an unboosted shot a maximum launch speed of 28.5 m/s. The general ball physics ceiling remains 38 m/s. Firm drives shed excess upward speed progressively at launch. Low lifts use the usual contact response. Rising swings and airborne contacts allow extra height.
 
 After a strike leaves the boot, sidespin can increase its flight pace by up to 8%. Firm shots headed high gain up to another 12% pace as their projected peak rises. This shortens travel time while preserving the flight path.
 
