@@ -2,6 +2,7 @@ import { FT } from '../../vendor/three.js';
 import { TRAINING_SHAPES } from '../world/training-shapes.js';
 
 const WHITE=[1,1,1], PLAIN=[.014,.988];
+const STOCK_HEIGHT=1.89, STOCK_WIDTH=STOCK_HEIGHT*576/1024;
 const palette=new Map();
 function pigment(hex) {
   if(!palette.has(hex)){const c=new FT.Color(hex);palette.set(hex,[c.r,c.g,c.b]);}
@@ -39,8 +40,10 @@ function cutSheet(g,piece,edges,neighbors,index) {
   const p=piece.polygon,z=piece.z+piece.thickness/2;
   const front=[],back=[];
   for(const [x,y] of p){
-    front.push(g.vertex(x,y,z,0,0,1,WHITE,[(x+.365)/1.46,y/1.89]));
-    back.push(g.vertex(x,y,-z,0,0,-1,WHITE,[.5+(x+.365)/1.46,y/1.89]));
+    // Sample one continuous sheet across every tear cell. Turn the stock
+    // over on the reverse face so both surfaces keep the photo's grain scale.
+    front.push(g.vertex(x,y,z,0,0,1,WHITE,[.47+x/STOCK_WIDTH,y/STOCK_HEIGHT]));
+    back.push(g.vertex(x,y,-z,0,0,-1,WHITE,[.54-x/STOCK_WIDTH,1-y/STOCK_HEIGHT]));
   }
   const face=triangles(p);
   for(let i=0;i<face.length;i+=3){
@@ -60,7 +63,7 @@ function cutSheet(g,piece,edges,neighbors,index) {
     }
     if(other!==undefined){
       // Only a new tear exposes the fibres along its front lip. An intact
-      // silhouette has no visible pre-cut seams across the printed player.
+      // sheet shows continuous grain across the cutout.
       const w=.0038+.0016*Math.sin(a[0]*190+a[1]*123);
       const rim=pigment(0xdac095),v=(pt,width)=>g.vertex(pt[0]-nx*width,pt[1]-ny*width,z+.00020,0,0,1,rim);
       g.quad(v(a,0),v(b,0),v(b,w),v(a,w));
@@ -187,7 +190,7 @@ export class TrainingPropVisuals {
     this.paint=new FT.MeshStandardMaterial({color:0xffffff,roughness:.51,metalness:.20,vertexColors:true});
     this.shadowMaterial=new FT.MeshBasicMaterial({map:field.ballShadowMaterial?.map||null,color:0x26301f,transparent:true,
       opacity:.56,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
-    this.disc=new FT.PlaneGeometry(1,1);this.ready=this.loadPrint();
+    this.disc=new FT.PlaneGeometry(1,1);this.ready=this.loadCardStock();
     this.scheduleWarmup();
   }
   scheduleWarmup(){
@@ -204,15 +207,16 @@ export class TrainingPropVisuals {
     if(window.requestIdleCallback)this.warmup=window.requestIdleCallback(warm,{timeout:3000});
     else this.warmup=window.setTimeout(warm,100);
   }
-  async loadPrint(){
+  async loadCardStock(){
     if(typeof Image==='undefined')return;
     const img=new Image(),url=new URL('../../assets/training/card-stock.webp',import.meta.url);
     url.search=new URL(import.meta.url).search;
     img.src=url.href;
     try {await img.decode();} catch {return;}
     if(this.dead)return;
-    this.print=new FT.CanvasTexture(img);this.print.colorSpace=FT.SRGBColorSpace;this.print.anisotropy=4;
-    this.card.color.set(0xffffff);this.card.map=this.print;this.card.needsUpdate=true;
+    this.stockTexture=new FT.CanvasTexture(img);this.stockTexture.colorSpace=FT.SRGBColorSpace;
+    this.stockTexture.anisotropy=4;
+    this.card.color.set(0xffffff);this.card.map=this.stockTexture;this.card.needsUpdate=true;
   }
   bind(prop){
     const t=this.templates[prop.kind]??=makeTemplate(prop.kind),g=new FT.BufferGeometry();
@@ -327,6 +331,6 @@ export class TrainingPropVisuals {
       if(window.cancelIdleCallback)window.cancelIdleCallback(this.warmup);
       else window.clearTimeout(this.warmup);
     }
-    this.print?.dispose();this.card.dispose();this.paint.dispose();this.shadowMaterial.dispose();this.disc.dispose();
+    this.stockTexture?.dispose();this.card.dispose();this.paint.dispose();this.shadowMaterial.dispose();this.disc.dispose();
   }
 }

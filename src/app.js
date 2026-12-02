@@ -1,5 +1,5 @@
 import { FT } from "../vendor/three.js";
-import { FB, footballClamp, BASE_GAME_GOALS, SKY_OPTIONS } from "./config.js";
+import { FB, footballClamp, BASE_GAME_GOALS, SKY_OPTIONS, CHALLENGE_SKIES } from "./config.js";
 import { FootballField } from "./world/field.js";
 import { FootballSky } from "./world/sky.js";
 import { FootballPhysics, challengeWindStrength } from "./physics/ball.js";
@@ -315,13 +315,14 @@ class FootballApp {
     this.audio.setWind('heavy',volume);
   }
   applyModeSky(reveal=false) {
-    const completed=this.active?this.challenge.acceptedRewardCount:0;
-    const index=this.mode==='freeroam'?SKY_OPTIONS.findIndex(sky=>sky.id===this.settings.stadium):completed%SKY_OPTIONS.length;
-    const changed=this.sky.currentIndex!==index;
+    const milestone=this.active?this.challenge.completedMilestones:0;
+    const id=this.mode==='freeroam'?this.settings.stadium:CHALLENGE_SKIES[milestone%CHALLENGE_SKIES.length];
+    const index=SKY_OPTIONS.findIndex(sky=>sky.id===id);
+    if(reveal&&this.sky.currentIndex===index)return;
     this.sky.set(index);
     this.field.setSkyLighting(this.sky.lighting,this.sky.horizonLight);
     this.netVisual.setSkyLighting(this.field.pitchLighting.flood.value);
-    if(reveal&&changed)this.optics.revealSky();
+    if(reveal)this.optics.revealSky();
   }
   cycleStadium(direction) {
     if(this.mode!=='freeroam')return;
@@ -624,11 +625,11 @@ class FootballApp {
     this.rewardAwaitRelease=!this.controls.desktop&&this.controls.hands.some(input=>input.trigger);
     this.rewardPicker.hide();this.controls.keys.clear();
     if(this.controls.desktop)this.controls.kickAge=10;
-    this.applyModeSky(true);
     this.applyChallengeEffects();
     this.advanceChance();
   }
   advanceChance() {
+    this.applyModeSky(true);
     this.placeChance(this.challenge.next());
   }
   resetChanceKeeper() {

@@ -23,4 +23,8 @@ const SKY_OPTIONS = Object.freeze([
   {id:'rose',name:'Rose'},
   {id:'lime',name:'Lime'}
 ].map(Object.freeze));
-export { FB, footballClamp, KEEPER_FREEROAM_LEVEL, FINALE_START_GOALS, BASE_GAME_GOALS, SKY_OPTIONS };
+const CHALLENGE_SKIES = Object.freeze([
+  'violet-hour', 'indigo', 'quiet-orbit', 'turquoise', 'jade',
+  'lime', 'gold', 'solar-edge', 'rose', 'crimson'
+]);
+export { FB, footballClamp, KEEPER_FREEROAM_LEVEL, FINALE_START_GOALS, BASE_GAME_GOALS, SKY_OPTIONS, CHALLENGE_SKIES };

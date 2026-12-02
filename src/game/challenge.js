@@ -4,7 +4,7 @@ import { THREE_TOUCH_BASE_EFFECTS, addAbilityEffects, buildAbilityEffects, conti
 import { abilityReelPool, draftAbilityChoices, emptyAbilitySlots } from './ability-draft.js';
 
 const EMPTY_REWARDS=Object.freeze([]);
-const GOALS_PER_REWARD=5;
+const GOALS_PER_REWARD=10;
 const RECOVERY_SECONDS=2;
 const FIRST_TIME_PARRY_SECONDS=1;
 const DISTANCE_BANK_METERS=23;
@@ -31,6 +31,10 @@ class FootballChallenge {
   get maxLives() {return this.effects.maxLives;}
   get maxTouches() {return this.effects.maxTouches+this._chanceBonusTouches;}
   get acceptedRewardCount() {return this._acceptedRewards;}
+  get completedMilestones() {
+    // Reveal each new sky after its pick. A fully mastered build has no picker.
+    return this.rewardSlots.every(slot=>slot?.phase===3) ? Math.floor(this.score/GOALS_PER_REWARD) : this._acceptedRewards;
+  }
   setHighScore(score) {this.highScore=Number.isSafeInteger(score)&&score>=0?score:0;}
   get rewardPool() {return abilityReelPool(this.rewardSlots,this.highScore,this.effects);}
   get canReroll() {return this.phase==='reward'&&this.rerollsLeft>0&&this.rewardSlots.includes(null);}
@@ -52,7 +56,7 @@ class FootballChallenge {
 
   get rewardDue() {
     return this.drafts&&this.active&&this.phase==='result'&&this.outcome==='goal'&&
-      this.score>=(this._acceptedRewards+1)*GOALS_PER_REWARD&&this.rewardSlots.some(slot=>slot?.phase!==3);
+      this.score>=(this.completedMilestones+1)*GOALS_PER_REWARD;
   }
 
   beginReward() {

@@ -11,6 +11,7 @@ const rows = [
 ];
 const insidePost = FB.goalWidth/2 - FB.ballRadius - FB.postRadius;
 const stanceRadius = kind => kind==='hurdle' ? .55 : .425;
+const radians = Math.PI/180;
 
 // Project the entire footprint onto the goal, including room for the ball.
 // Treat even the open steel bars as solid when reserving a shooting lane.
@@ -49,7 +50,10 @@ class FootballTrainingGround {
     if(score===this.score||!ball)return false;
     this.score=score;
     const hadProps=this.layout.length>0;
-    this.layout=score>=10?this.build(score,ball):[];
+    // Sample only when entering a playable score. A clear pitch is a roll
+    // worth remembering too, including when a miss changes the starting spot.
+    const chance=score<10?0:.22+.68*(1-Math.exp(-(score-10)/60));
+    this.layout=chance>0&&this.random()<chance?this.build(score,ball):[];
     return hadProps||this.layout.length>0;
   }
 
@@ -75,18 +79,24 @@ class FootballTrainingGround {
       let kind=score<17||random()>(score>=48?.57:.40)?'cardboard':'metal';
       if((i===2&&score>=48&&random()<.58)||(i===1&&score>=32&&random()<.28))kind='hurdle';
       const startX=originX+across*cs+behind*sn;
-      const prop={kind,x:startX,z:safeDepth-FB.halfLength,
-        yaw:heading+(random()-.5)*.18,seed:Math.floor(random()*0x7fffffff)};
+      const facing=random(),jitter=random()*2-1;
+      const prop={kind,x:startX,z:safeDepth-FB.halfLength,yaw:0,seed:Math.floor(random()*0x7fffffff)};
       // If the row would close the entire mouth from another retry angle,
       // move its last defender to the wing where it guards a dribbling route.
       for(const wing of [0,2.4,-2.4,3.8,-3.8,5.2,-5.2]){
         prop.x=startX+wing*sign;
         if(props.some(other=>Math.hypot(prop.x-other.x,prop.z-other.z)<
           stanceRadius(prop.kind)+stanceRadius(other.kind)+.03))continue;
+        // Most equipment is set out square to the end line. Occasionally
+        // turn a piece toward the shooter or leave it a few degrees askew.
+        const toShooter=Math.atan2(ball.x-prop.x,ball.z-prop.z);
+        const angle=facing<.65?jitter*1.5*radians:
+          toShooter+(facing<.86?0:jitter*12*radians);
+        prop.yaw=Math.max(-28*radians,Math.min(28*radians,angle));
         props.push(prop);
         let open=widestLane(props,ball.x,depth)>=1.25;
         for(let d=minSpawn;open&&d<=28;d+=2){
-          for(let x=-13;open&&x<=13;x+=.75)open=widestLane(props,x,d)>=1.00;
+          for(let x=-18;open&&x<=18;x+=.75)open=widestLane(props,x,d)>=1.00;
         }
         if(open)break;
         props.pop();
