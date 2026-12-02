@@ -1,4 +1,13 @@
 import {SOUNDTRACK_TRACKS} from '../music/soundtrack.js';
+import {PRACTICE_OBSTACLE_LIMIT} from '../game/training-ground.js';
+
+const PRACTICE_OBSTACLES=Object.freeze([
+  {kind:'cardboard',name:'Cardboard player'},
+  {kind:'metal',name:'Yellow steel mannequin'},
+  {kind:'hurdle',name:'Low hurdle'}
+]);
+function obstacleCountLabel(count){return count+' / '+PRACTICE_OBSTACLE_LIMIT;}
+function obstacleStatus(message,full){return message||(full?'Clear obstacles to make room.':'');}
 
 // Launcher pages are available before the graphics and sound finish loading.
 const PROGRESS_ACTIONS=Object.freeze({
@@ -20,11 +29,30 @@ class FootballMenuPages {
       settings:document.querySelector('#settings-page'),
       credits:document.querySelector('#credits-page'),
       abilities:document.querySelector('#abilities-page'),
+      obstacles:document.querySelector('#obstacles-page'),
       soundtrack:document.querySelector('#soundtrack-page')
     };
     this.settingsButton=document.querySelector('#settings');
     this.creditsButton=document.querySelector('#credits');
     this.abilitiesButton=document.querySelector('#abilities');
+    this.obstaclesButton=document.querySelector('#obstacles');
+    this.obstaclesTitle=document.querySelector('#obstacles-title');
+    this.obstacleCount=document.querySelector('#obstacle-count');
+    this.obstacleStatus=document.querySelector('#obstacle-status');
+    this.clearObstaclesButton=document.querySelector('#obstacles-clear');
+    const obstacleList=document.querySelector('#obstacle-options');
+    this.obstacleChoices=PRACTICE_OBSTACLES.map(({kind,name})=>{
+      const button=document.createElement('button');
+      button.id='spawn-'+kind;button.type='button';button.className='secondary';
+      button.textContent=name;button.setAttribute('aria-label','Place '+name);
+      button.addEventListener('click',()=>{if(this.page==='obstacles'&&!button.disabled)this.onSpawnObstacle?.(kind);});
+      obstacleList.append(button);return button;
+    });
+    this.clearObstaclesButton.addEventListener('click',()=>{
+      if(this.page==='obstacles'&&!this.clearObstaclesButton.disabled)this.onClearObstacles?.();
+    });
+    this.setObstacleAccess(false);
+    this.setObstacleState(0);
     this.soundtrackButton=document.querySelector('#soundtrack');
     this.soundtrackCount=document.querySelector('#soundtrack-count');
     this.soundtrackHelp=document.querySelector('#soundtrack-help');
@@ -72,6 +100,8 @@ class FootballMenuPages {
     this.settingsButton.addEventListener('click',()=>navigate('settings'));
     this.creditsButton.addEventListener('click',()=>navigate('credits'));
     this.abilitiesButton.addEventListener('click',()=>navigate('abilities'));
+    this.obstaclesButton.addEventListener('click',()=>{if(!this.obstaclesButton.disabled)navigate('obstacles');});
+    document.querySelector('#obstacles-back').addEventListener('click',()=>navigate('settings','gameplay'));
     this.soundtrackButton.addEventListener('click',()=>navigate('soundtrack'));
     document.querySelector('#soundtrack-back').addEventListener('click',()=>navigate('settings','audio'));
     document.querySelector('#settings-back').addEventListener('click',()=>navigate('main'));
@@ -93,6 +123,19 @@ class FootballMenuPages {
 
   setHighScore(score) {
     for(const element of this.highScores)element.textContent=String(score);
+  }
+
+  setObstacleAccess(enabled) {
+    this.obstaclesButton.hidden=this.obstaclesButton.disabled=!enabled;
+    if(!enabled&&this.page==='obstacles')this.setPage('settings',false,'gameplay');
+  }
+
+  setObstacleState(count,message='',full=false) {
+    const label=obstacleCountLabel(count),status=obstacleStatus(message,full);
+    if(this.obstacleCount.textContent!==label)this.obstacleCount.textContent=label;
+    if(this.obstacleStatus.textContent!==status)this.obstacleStatus.textContent=status;
+    this.clearObstaclesButton.disabled=count===0;
+    for(const button of this.obstacleChoices)button.disabled=full;
   }
 
   setNowPlaying(title) {
@@ -148,10 +191,10 @@ class FootballMenuPages {
   }
 
   setPage(page,focus=true,category) {
-    if(!Object.hasOwn(this.sections,page))return;
+    if(!Object.hasOwn(this.sections,page)||(page==='obstacles'&&this.obstaclesButton.disabled))return;
     const previous=this.page,lastCategory=this.category;
     if(page==='settings'){
-      this.category=category??({credits:'other',abilities:'gameplay',soundtrack:'audio',main:'graphics'}[previous]??this.category);
+      this.category=category??({credits:'other',abilities:'gameplay',obstacles:'gameplay',soundtrack:'audio',main:'graphics'}[previous]??this.category);
       for(const tab of this.tabs){
         const active=tab.dataset.settingsCategory===this.category;
         tab.setAttribute('aria-selected',String(active));
@@ -167,19 +210,20 @@ class FootballMenuPages {
     this.settingsButton.setAttribute('aria-expanded',String(page==='settings'));
     this.creditsButton.setAttribute('aria-expanded',String(page==='credits'));
     this.abilitiesButton.setAttribute('aria-expanded',String(page==='abilities'));
+    this.obstaclesButton.setAttribute('aria-expanded',String(page==='obstacles'));
     this.soundtrackButton.setAttribute('aria-expanded',String(page==='soundtrack'));
     if(page==='soundtrack')this.soundtrackHelp.textContent=trackHelp(this.musicVolume.valueAsNumber,this.availableTrackCount,this.autoplay);
     this.launcher.dataset.page=page;
 
     if(focus&&!this.launcher.hidden){
       const activeTab=this.tabs.find(tab=>tab.dataset.settingsCategory===this.category);
-      const settingsFocus={credits:this.creditsButton,abilities:this.abilitiesButton,soundtrack:this.soundtrackButton}[previous]??activeTab;
-      const target={main:this.settingsButton,settings:settingsFocus,credits:this.creditsTitle,abilities:this.abilitiesTitle,soundtrack:this.soundtrackTitle};
+      const settingsFocus={credits:this.creditsButton,abilities:this.abilitiesButton,obstacles:this.obstaclesButton,soundtrack:this.soundtrackButton}[previous]??activeTab;
+      const target={main:this.settingsButton,settings:settingsFocus,credits:this.creditsTitle,abilities:this.abilitiesTitle,obstacles:this.obstaclesTitle,soundtrack:this.soundtrackTitle};
       target[page].focus();
     }
   }
 
-  get backPage() {return this.page==='credits'||this.page==='abilities'||this.page==='soundtrack'?'settings':'main';}
+  get backPage() {return ['credits','abilities','obstacles','soundtrack'].includes(this.page)?'settings':'main';}
 }
 
 function trackCredit(title){return title?'Now playing '+title+' by Devious Fellow':'';}
@@ -189,4 +233,4 @@ function trackHelp(volume,availableCount,autoplay=false){
   return availableCount===SOUNDTRACK_TRACKS.length?'Select a track to listen.':'Hear tracks in Three Touch to unlock them here.';
 }
 
-export { FootballMenuPages, PROGRESS_ACTIONS, trackCredit, trackHelp };
+export { FootballMenuPages, PROGRESS_ACTIONS, PRACTICE_OBSTACLES, obstacleCountLabel, obstacleStatus, trackCredit, trackHelp };

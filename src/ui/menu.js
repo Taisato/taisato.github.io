@@ -4,7 +4,7 @@ import {DEFAULT_SETTINGS,HUD_HEIGHT,WIND_STRENGTH,MUSIC_VOLUME,VR_RESOLUTION_OPT
 import {UI,panel,label,creditLine,tracked,brand,heart,touch,pitch,button,shape} from './theme.js';
 import {createOpticalMaterial} from '../render/optics.js';
 import {abilityPages,BASE_TREES,drawAbilitySwitcher,drawUnlockMark,UNLOCK_GOLD} from './ability-switcher.js';
-import {PROGRESS_ACTIONS,trackCredit,trackHelp} from './menu-pages.js';
+import {PROGRESS_ACTIONS,PRACTICE_OBSTACLES,obstacleCountLabel,obstacleStatus,trackCredit,trackHelp} from './menu-pages.js';
 import {SOUNDTRACK_TRACKS} from '../music/soundtrack.js';
 
 function eyeDimensions(width,height,rightWidth,rightHeight){
@@ -19,6 +19,7 @@ class FootballInterface {
   this.callbacks=callbacks;this.credits=credits;this.hover=null;this.visible=false;this.snapshot={mode:'freeroam',phase:'ready',score:0};this.stateKey='';
   this.page='main';this.category='graphics';this.settings=DEFAULT_SETTINGS;this.settingsKey='';this.nowPlaying='';
   this.availableTracks=new Set();this.previewTrack='';this.autoplay=false;
+  this.obstacleCount=0;this.obstacleMessage='';this.obstaclesFull=false;
   this.renderSize={};this.renderSizeLabel='';this.outputSizeLabel='';
   this.abilityLevels={};this.abilityPage=0;this.abilityPages=abilityPages(BASE_TREES);
   this.highScore=0;this.unseen=new Set();this.highlights=new Set();
@@ -32,7 +33,12 @@ class FootballInterface {
   this.reticleCore=new FT.Mesh(new FT.SphereGeometry(.006,16,10),new FT.MeshBasicMaterial({color:UI.white,transparent:true,depthTest:false,depthWrite:false,toneMapped:false}));this.reticleCore.renderOrder=211;this.reticleCore.frustumCulled=false;this.reticleCore.visible=false;this.reticleCore.name='Menu pointer centre';this.reticle.add(this.reticleCore);
   this.buttons=[];this.localRay=new FT.Vector3();this.localDirection=new FT.Vector3();this.hitPoint=new FT.Vector3();this.inverseQ=new FT.Quaternion();this.drawMenu();
  }
- setState(snapshot){this.snapshot={...snapshot};const key=[snapshot.mode,snapshot.phase,snapshot.score].join('|');if(key===this.stateKey)return;this.stateKey=key;if(this.visible)this.drawMenu();}
+ setState(snapshot){
+  this.snapshot={...snapshot};const key=[snapshot.mode,snapshot.phase,snapshot.score].join('|');
+  if(key===this.stateKey)return;this.stateKey=key;
+  if(this.page==='obstacles'&&snapshot.mode!=='freeroam'){this.setPage('settings','gameplay');return;}
+  if(this.visible)this.drawMenu();
+ }
  setSettings(settings={}){
   const next={turnSpeed:Number.isFinite(settings.turnSpeed)?Math.max(.25,Math.min(4,settings.turnSpeed)):this.settings.turnSpeed,
    hudHeight:Number.isFinite(settings.hudHeight)?normalizeHUDHeight(settings.hudHeight):this.settings.hudHeight,
@@ -57,6 +63,11 @@ class FootballInterface {
   this.availableTracks=availableTracks;this.previewTrack=previewTrack;this.autoplay=autoplay;
   if(this.visible&&this.page==='soundtrack')this.drawMenu();
  }
+ setObstacleState(count,message='',full=false){
+  if(this.obstacleCount===count&&this.obstacleMessage===message&&this.obstaclesFull===full)return;
+  this.obstacleCount=count;this.obstacleMessage=message;this.obstaclesFull=full;
+  if(this.visible&&this.page==='obstacles')this.drawMenu();
+ }
  setRenderSize(width,height,rightWidth=width,rightHeight=height,leftViewport,rightViewport){
   const outW=leftViewport?.z??width,outH=leftViewport?.w??height;
   const outRW=rightViewport?.z??rightWidth,outRH=rightViewport?.w??rightHeight;
@@ -74,7 +85,8 @@ class FootballInterface {
   if(this.visible&&this.page==='settings'&&this.category==='graphics')this.drawMenu();
  }
  setPage(page,category=this.category){
-  const next=['settings','credits','abilities','soundtrack'].includes(page)?page:'main';
+  if(page==='obstacles'&&this.snapshot.mode!=='freeroam')return;
+  const next=['settings','credits','abilities','obstacles','soundtrack'].includes(page)?page:'main';
   if(next===this.page&&category===this.category)return;
   this.pendingProgress=null;this.progressStatus='';
   this.page=next;this.category=category;this.hover=null;this.reticle.visible=false;this.reticleCore.visible=false;
@@ -127,7 +139,8 @@ class FootballInterface {
     {id:'hud-height-down',label:'Lower',x:492,y:276,w:112,h,disabled:s.hudHeight<=HUD_HEIGHT.min},
     {id:'hud-height-up',label:'Higher',x:800,y:276,w:112,h,disabled:s.hudHeight>=HUD_HEIGHT.max},
     {id:'toggle-shot-trace',label:s.shotTrace?'On':'Off',x:720,y:351,w:192,h,on:s.shotTrace});
-   if(freeroam)this.buttons.push({id:'abilities',label:'Abilities',x:48,y:431,w:864,h});
+   if(freeroam)this.buttons.push({id:'abilities',label:'Abilities',x:48,y:431,w:424,h},
+    {id:'obstacles',label:'Obstacles',x:488,y:431,w:424,h});
   }else if(this.category==='audio'){
    label(c,'Music volume',48,234,28);label(c,s.musicVolume+'%',702,234,30,UI.white,'center',700);
    this.buttons.push({id:'music-down',label:'−',x:492,y:205,w:112,h,disabled:s.musicVolume<=MUSIC_VOLUME.min},
@@ -163,6 +176,23 @@ class FootballInterface {
    shape(c,b.x,b.y,b.w,b.h,12);c.strokeStyle=UNLOCK_GOLD;c.lineWidth=2.5;c.stroke();
    drawUnlockMark(c,b.x+b.w-32,b.y+b.h/2);
   }
+  label(c,'Trigger  Select',48,615,20,UI.muted);label(c,'Y  Menu',912,615,20,UI.muted,'right');this.texture.needsUpdate=true;
+ }
+ drawObstacles(){
+  const c=this.ctx;
+  panel(c,960,660);brand(c,48,58);tracked(c,'OBSTACLES',724,58,18,UI.mint,2);
+  c.fillStyle=UI.line;c.fillRect(48,106,864,1);
+  label(c,'Choose an obstacle to place in front of you.',48,148,23,UI.muted);
+  label(c,obstacleCountLabel(this.obstacleCount),912,148,23,UI.mint,'right');
+  this.buttons=PRACTICE_OBSTACLES.map(({kind,name},i)=>({
+   id:'spawn-'+kind,obstacle:kind,label:name,x:48,y:186+i*82,w:864,h:68,disabled:this.obstaclesFull
+  }));
+  this.buttons.push({id:'clear-obstacles',label:'Clear obstacles',x:48,y:527,w:424,h:62,disabled:this.obstacleCount===0},
+   {id:'obstacles-back',label:'Back',x:488,y:527,w:424,h:62});
+  for(const b of this.buttons){c.save();if(b.disabled)c.globalAlpha=.35;
+   button(c,b,{primary:b.id==='obstacles-back',hover:!b.disabled&&this.hover===b.id});c.restore();}
+  const status=obstacleStatus(this.obstacleMessage,this.obstaclesFull);
+  if(status)label(c,status,48,470,24,UI.mint);
   label(c,'Trigger  Select',48,615,20,UI.muted);label(c,'Y  Menu',912,615,20,UI.muted,'right');this.texture.needsUpdate=true;
  }
  drawSoundtrack(){
@@ -218,6 +248,7 @@ class FootballInterface {
   if(this.page==='settings'){this.drawSettings();return;}
   if(this.page==='credits'){this.drawCredits();return;}
   if(this.page==='soundtrack'){this.drawSoundtrack();return;}
+  if(this.page==='obstacles'){this.drawObstacles();return;}
   if(this.page==='abilities'){
    this.buttons=drawAbilitySwitcher(this.ctx,this.abilityPages,this.abilityPage,this.abilityLevels,this.hover,this.highlights);
    this.texture.needsUpdate=true;
@@ -273,6 +304,7 @@ class FootballInterface {
   if(target?.scale){this.callbacks['vr-resolution']?.(target.scale);return;}
   if(target?.abilityId){this.callbacks['ability-level']?.(target.abilityId,target.level);return;}
   if(target.trackId){this.callbacks['preview-track']?.(target.trackId);return;}
+  if(target.obstacle){this.callbacks['spawn-obstacle']?.(target.obstacle);return;}
   if(id==='ability-page-prev'||id==='ability-page-next'){
    this.abilityPage=Math.max(0,Math.min(this.abilityPages.length-1,this.abilityPage+(id==='ability-page-next'?1:-1)));
    this.drawMenu();return;

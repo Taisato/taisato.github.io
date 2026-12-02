@@ -66,7 +66,9 @@ In **Settings → Audio → Soundtrack**, select a song you've heard to play it.
 
 Reaching 100 goals completes the base game. After the first victory credits, you can continue the same run. **Settings → Other → Reset progress** clears your listening history and resets the soundtrack's opening and ending.
 
-**Freeroam** starts you on the lit attacking half, facing the goalkeeper. Behind you, the turf and its markings gradually fade into the sky's horizon colour by the halfway line. Right-controller **A** spawns a new ball; keyboard **B** does the same.
+**Freeroam** starts you on the lit attacking half, facing the goalkeeper. Behind you, the turf and its markings gradually fade into the sky's horizon colour by the halfway line. When the ball disappears there, it returns to playable turf. With Ability demo active, crossing that boundary counts as an out. To spawn a new ball yourself, press right-controller **A** or keyboard **B**.
+
+Open **Settings → Gameplay → Obstacles** beside **Abilities** to place a **Cardboard player**, **Yellow steel mannequin**, or **Low hurdle** on open turf in front of you. You can place up to six, including obstacles selected before entering the pitch. Damage stays when you respawn the ball. Choose **Clear obstacles** to remove the setup.
 
 As you carry the ball toward goal, the keeper steps out to narrow the angle and covers the near post on angled approaches. If you back off or push a touch beyond your reach, he can step across the six-yard box to collect the loose ball with both gloves. He can also collect an unattended ball that rolls across him or settles near his line. At close range he can plant and spread his arms and legs as your foot swings toward the ball. Once he commits, you have a moment to take the ball around him. More capable keepers close faster and can hold faster shots. In Freeroam he brings a catch to his chest, then sends it back toward you.
 
@@ -84,7 +86,7 @@ From 10 through 20 goals, each new score has a 50% chance of putting training ob
 
 - Score to regain one life, up to your current life limit, and move to a new chance.
 - The goal counter sits in the middle of the HUD bar and rolls through every point in a goal award. Each number clicks into place, with a rising pitch on multi-point goals. The Freeroam Ability demo uses the same counter.
-- Lose one life when the ball goes out, the keeper secures it, or the final shot fails.
+- Lose one life when the ball goes out, the keeper secures it, or the final shot fails. A ball that disappears into the unlit half near halfway is out, on the ground or in the air.
 - The final allowed touch gets time to complete its shot. The next distinct touch loses the chance.
 - By default, contacts less than 0.5 seconds apart count as one continuous sequence across both feet. Every contact still affects the ball normally.
 - A catch ends the chance. A parry stays in play, so you can follow it up if you have touches left.

@@ -149,16 +149,18 @@ export class TrainingObstacles {
   clear(){this.props.length=0;this.fragments.length=0;this.resetPlayerContact();}
   setLayout(defs){
     this.clear();
-    for(const d of defs){
-      const shape=shapeFor(d.kind),yaw=d.yaw||0;
-      const prop={...d,yaw,previousYaw:yaw,previousX:d.x,previousZ:d.z,shape,sin:Math.sin(yaw),cos:Math.cos(yaw),
-        slideX:0,slideZ:0,yawSpeed:0,hingeX:1,hingeZ:0,angle:0,previousAngle:0,lift:0,previousLift:0,
-        angularVelocity:0,tipped:false,settled:false,bends:new Float32Array(shape.pieces.length),
-        missing:new Uint8Array(shape.pieces.length),revision:0,rest:shape.rest.slice(),support:shape.support,contactHull:shape.contactHull,
-        lastPlayer:-Infinity,lastSound:-Infinity,lastDeflection:-Infinity};
-      prop.quaternion=new Q().setFromAxisAngle(UP,yaw);prop.previousQuaternion=prop.quaternion.clone();
-      this.props.push(prop);
-    }
+    for(const def of defs)this.add(def);
+  }
+  add(def){
+    const shape=shapeFor(def.kind),yaw=def.yaw||0;
+    const prop={...def,yaw,previousYaw:yaw,previousX:def.x,previousZ:def.z,shape,sin:Math.sin(yaw),cos:Math.cos(yaw),
+      slideX:0,slideZ:0,yawSpeed:0,hingeX:1,hingeZ:0,angle:0,previousAngle:0,lift:0,previousLift:0,
+      angularVelocity:0,tipped:false,settled:false,bends:new Float32Array(shape.pieces.length),
+      missing:new Uint8Array(shape.pieces.length),revision:0,rest:shape.rest.slice(),support:shape.support,contactHull:shape.contactHull,
+      lastPlayer:-Infinity,lastSound:-Infinity,lastDeflection:-Infinity};
+    prop.quaternion=new Q().setFromAxisAngle(UP,yaw);prop.previousQuaternion=prop.quaternion.clone();
+    this.props.push(prop);
+    return prop;
   }
 
   contactClearance(p){

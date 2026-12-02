@@ -12,6 +12,31 @@ const rows = [
 const insidePost = FB.goalWidth/2 - FB.ballRadius - FB.postRadius;
 const stanceRadius = kind => kind==='hurdle' ? .55 : .425;
 const radians = Math.PI/180;
+const PRACTICE_OBSTACLE_LIMIT=6;
+
+// Search a few nearby shooting lanes, starting on the player's actual heading.
+// The front face of all three models points along local +Z.
+function practiceObstaclePlacement(kind,head,forward,ball,keeper,props) {
+  const length=Math.hypot(forward.x,forward.z);
+  if(!(length>.001)||!Number.isFinite(head.x+head.z+length))return null;
+  const fx=forward.x/length,fz=forward.z/length,r=stanceRadius(kind);
+  for(const distance of [3.8,5.25,2.4,6.7]){
+    for(const across of [0,1.22,-1.22,2.44,-2.44]){
+      const x=head.x+fx*distance-fz*across,z=head.z+fz*distance+fx*across;
+      if(Math.abs(x)+r>FB.halfWidth||z-r<-FB.halfLength||z+r>-FB.halfwayFadeMetres*.5)continue;
+      // Leave space for the keeper to come off his line and dive across goal.
+      if(Math.abs(x)<FB.goalWidth*.5+1+r&&z<-FB.halfLength+FB.goalAreaDepth+r)continue;
+      if(Math.hypot(x-ball.x,z-ball.z)<r+FB.ballRadius+.28||Math.hypot(x-keeper.x,z-keeper.z)<r+1.25)continue;
+      if(props.some(p=>{
+        const height=p.kind==='hurdle'?.44:1.9;
+        const footprint=stanceRadius(p.kind)+height*Math.abs(Math.sin(p.angle));
+        return Math.hypot(x-p.x,z-p.z)<r+footprint+.08;
+      }))continue;
+      return {kind,x,z,yaw:Math.atan2(head.x-x,head.z-z),seed:Math.floor(Math.random()*0x7fffffff)};
+    }
+  }
+  return null;
+}
 
 // Project the entire footprint onto the goal, including room for the ball.
 // Treat even the open steel bars as solid when reserving a shooting lane.
@@ -107,4 +132,4 @@ class FootballTrainingGround {
   }
 }
 
-export { FootballTrainingGround };
+export { FootballTrainingGround, PRACTICE_OBSTACLE_LIMIT, practiceObstaclePlacement };

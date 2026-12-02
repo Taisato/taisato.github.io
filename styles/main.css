@@ -15,7 +15,18 @@
 
 .setting-description{display:block;margin-top:3px;color:var(--muted);font-size:13px;line-height:1.35;font-weight:400}
 .settings-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:28px}
-#launcher[data-mode=challenge] #abilities{display:none}
+.practice-tools,.obstacle-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#launcher[data-mode=challenge] .practice-tools{display:none}
+#launcher[data-page=obstacles]{align-items:safe center}
+#launcher[data-page=obstacles] .brand{min-height:0;margin-bottom:20px}
+.obstacle-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.obstacle-heading h2{margin-bottom:0}
+#obstacle-count{color:var(--mint);font-size:14px;font-variant-numeric:tabular-nums}
+.obstacle-help{margin:8px 0 18px;font-size:14px;color:var(--muted);line-height:1.45}
+#obstacle-options{display:grid;gap:8px}
+#obstacle-options button{text-align:left}
+#obstacle-status{min-height:1.45em;margin:10px 0;font-size:14px;color:var(--mint);line-height:1.45}
+.practice-tools .secondary,.obstacle-controls .secondary{min-width:0;padding-inline:12px}
 #launcher[data-mode=freeroam] .pause-title{display:none}
 .settings-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:0 0 14px}
 .settings-tabs button{min-width:0;min-height:44px;padding:8px 2px;border:1px solid var(--line);border-radius:8px 2px 8px 2px;color:var(--muted);background:var(--panel);font-size:14px;font-weight:700}

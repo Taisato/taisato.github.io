@@ -4,8 +4,6 @@ import { FB } from '../config.js';
 const PITCH_PAINT = Object.freeze({lineWidth:.115, minimumPixels:.45, centreRadius:9.15,
   penaltyDepth:FB.penaltyDepth, goalAreaDepth:FB.goalAreaDepth, penaltySpot:11, cornerRadius:1});
 
-const HALFWAY_FADE_METRES = 12;
-
 // The first seven metres past the touchlines and the attacking goal stay fully lit.
 function perimeterFloodlight(x, z) {
   const outside = Math.max(Math.abs(x) - FB.halfWidth, Math.abs(z) - FB.halfLength);
@@ -15,13 +13,15 @@ function perimeterFloodlight(x, z) {
 function pitchFloodlight(x, z) {
   if (z >= 0) return 0;
   const perimeter = perimeterFloodlight(x, z);
-  if (z <= -HALFWAY_FADE_METRES) return perimeter;
-  const t = -z / HALFWAY_FADE_METRES;
+  if (z <= -FB.halfwayFadeMetres) return perimeter;
+  const t = -z / FB.halfwayFadeMetres;
   return perimeter * t * t * (3 - 2 * t);
 }
 
+// The ball disappears at the same world-space plane that ends a chance.
+const lastVisibleLight = pitchFloodlight(0, FB.voidEdgeZ);
 function runoffOpacity(light) {
-  const t = Math.max(0, Math.min(1, (light - .025) / (.4 - .025)));
+  const t = Math.max(0, Math.min(1, (light - lastVisibleLight) / (.4 - lastVisibleLight)));
   return t * t * (3 - 2 * t);
 }
 
@@ -157,7 +157,7 @@ function applyPitchPaint(material) {
       litGrass = mix(litGrass, uPitchHorizon, smoothstep(18.0, 62.0, distanceOutside));
       vec3 painted = mix(litGrass, uPitchPaint * uPitchFlood, pitchPaintCoverage(vPitchPoint));
       // Apply after the paint so the centre circle and touchlines fade with the grass.
-      float halfLight = 1.0 - smoothstep(-${HALFWAY_FADE_METRES.toFixed(1)}, 0.0, vPitchPoint.y);
+      float halfLight = 1.0 - smoothstep(-${FB.halfwayFadeMetres.toFixed(1)}, 0.0, vPitchPoint.y);
       diffuseColor.rgb = mix(uPitchHorizon, painted, halfLight);
     `);
   };

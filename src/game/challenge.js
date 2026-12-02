@@ -233,10 +233,11 @@ class FootballChallenge {
       kind=Math.abs(x)<=FB.goalWidth*.5-r+.000001&&y>=r-.005&&y<=FB.goalHeight-r+.000001?'goal':'out';
       goalX=x;goalY=y;
     }
-    const far=this._crossing(previous.z,current.z,FB.halfLength+r);
+    // At halfway the whole ball fades using its centre, at any height.
+    const voidEdge=previous.z>=FB.voidEdgeZ?0:this._crossing(previous.z,current.z,FB.voidEdgeZ);
     const right=this._crossing(previous.x,current.x,FB.halfWidth+r);
     const left=this._crossing(-previous.x,-current.x,FB.halfWidth+r);
-    const outside=Math.min(far,right,left);
+    const outside=Math.min(voidEdge,right,left);
     if(outside<first){first=outside;kind='out';}
     if(kind)this._motion={kind,eventCount:events?events.length:Infinity,offWoodwork,goalX,goalY};
   }
@@ -389,7 +390,7 @@ class FootballChallenge {
     }
     // Also handle a boundary state after a pause/relocalization without assuming
     // that a ball placed behind the goal entered through the mouth.
-    if(Math.abs(p.x)>FB.halfWidth+r||Math.abs(p.z)>FB.halfLength+r)return this._resolve('out');
+    if(Math.abs(p.x)>FB.halfWidth+r||p.z< -FB.halfLength-r||p.z>=FB.voidEdgeZ)return this._resolve('out');
     if(this.phase==='ready')return null;
     const speed=Math.hypot(v.x,v.y,v.z),grounded=p.y<=r+.045;
     this.settledAge=this.touches===0&&grounded&&speed<.16?this.settledAge+dt:0;
