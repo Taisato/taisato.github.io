@@ -46,6 +46,7 @@ class FootballSoundtrack {
     this.onTrack=onTrack;this.onLibrary=onLibrary;this.random=random;this.createAudio=createAudio;
     this.heardTracks=new Set();this.libraryUnlocked=false;this.previewTrack='';this.previewMedia=null;
     this.previewSerial=0;this.previewPending=false;this.previewAudible=false;
+    this.autoplay=false;this.shufflePlayed=new Set();this.shuffleFailed=new Set();
     this.epoch=epoch;this.progress=freshProgress();this.refresh(false);
     this.volume=70;this.media=null;this.track='';this.next='';this.nowPlaying='';
     this.audible=false;this.begun=false;this.pending=false;this.blocked=false;this.playSerial=0;
@@ -63,6 +64,10 @@ class FootballSoundtrack {
   setLibraryUnlocked(value){
     if(this.libraryUnlocked===value)return;
     this.libraryUnlocked=value;
+    if(this.previewTrack&&!this.availableTracks.has(this.previewTrack)){
+      if(this.autoplay)this.playNextPreview(this.previewTrack);
+      else this.stopPreview();
+    }
     this.onLibrary();
   }
   get creditsDuration(){return this.track==='deepending'&&Number.isFinite(this.media?.duration)&&this.media.duration>0?this.media.duration:this.endingLength;}
@@ -104,27 +109,35 @@ class FootballSoundtrack {
   }
   startRun(preserve=false){
     if(this.disposed||preserve&&this.active)return;
-    const wasPreviewing=!!this.previewTrack;
-    this.stopPreview(false);
-    if(this.credits||this.track==='vincortious'||this.next==='vincortious')this.stop();
+    const previous=this.track;
+    if(this.credits||this.track==='deepending'||this.track==='vincortious'||this.next==='vincortious')this.stop();
     this.active=true;this.credits=false;this.resetRunState();this.refresh();
     if(!this.progress.entered){this.progress.entered=true;this.save();}
     if(this.needsOpening&&!this.failed.has('ertheris'))this.request('ertheris');
-    if(wasPreviewing)this.tryPlay();
+    this.continueLibrary(previous);
   }
-  leaveRun(){
-    this.stopPreview(false);
+  leaveRun(keepPlaying=false){
     if(this.active)this.save();
-    this.active=false;this.credits=false;this.stop();
+    this.active=false;this.credits=false;
+    if(keepPlaying){
+      // Freeroam inherits the audible media element and its playhead. Future
+      // story cues belong to the run that requested them.
+      this.next='';
+      if(this.track&&!this.begun&&!this.pending)this.stop();
+      this.continueLibrary();
+    }else{
+      this.stopPreview(false);this.stop();
+    }
   }
   finishRun(){
     if(!this.active||this.runWon)return false;
-    this.stopPreview(false);
     this.boss=true;this.runWon=true;this.refresh();
     if(this.progress.completed&&(this.heardTracks.has('deepending')||this.volume===0||this.failed.has('deepending'))){
       if(this.track==='vincortious'||this.next==='vincortious')this.stop();
+      this.continueLibrary('vincortious');
       this.gap=this.nextGap();return false;
     }
+    this.releasePreview();
     this.progress.completed=true;this.save();this.credits=true;
     this.endingEnded=false;this.endingLength=ENDING_DURATION;this.endingStall=0;this.endingPosition=0;
     this.request('deepending');return true;
@@ -132,6 +145,7 @@ class FootballSoundtrack {
   endCredits(){
     if(!this.credits)return;
     this.credits=false;this.stop();this.gap=this.nextGap();
+    this.continueLibrary('deepending');
   }
   nextGap(){return 90+70*this.random();}
   setVolume(percent){
@@ -148,9 +162,29 @@ class FootballSoundtrack {
     else this.gesture();
   }
   gesture(){this.blocked=false;if(this.previewTrack)this.tryPreview();else this.tryPlay();}
-  playPreview(id){
+  setAutoplay(enabled){
+    enabled=!!enabled;
+    if(enabled===this.autoplay||enabled&&(this.disposed||this.credits||!this.availableTracks.size))return;
+    this.autoplay=enabled;this.shufflePlayed.clear();this.shuffleFailed.clear();
+    if(enabled&&!this.previewTrack){this.playNextPreview(this.track);return;}
+    if(enabled)this.shufflePlayed.add(this.previewTrack);
+    this.onLibrary();
+  }
+  continueLibrary(previous){
+    if(this.autoplay&&!this.previewTrack&&!this.track&&!this.credits)this.playNextPreview(previous);
+  }
+  playNextPreview(previous){
+    const available=[...this.availableTracks].filter(id=>!this.shuffleFailed.has(id));
+    if(!available.length){this.stopPreview();return;}
+    let pool=available.filter(id=>!this.shufflePlayed.has(id));
+    if(!pool.length){this.shufflePlayed.clear();pool=available;}
+    if(pool.length>1)pool=pool.filter(id=>id!==previous);
+    const next=pool[Math.floor(this.random()*pool.length)];
+    if(!this.playPreview(next,true))this.stopPreview();
+  }
+  playPreview(id,restart=false){
     if(this.disposed||this.credits||!this.availableTracks.has(id))return false;
-    if(this.previewTrack===id){this.tryPreview();return true;}
+    if(!restart&&this.previewTrack===id){this.tryPreview();return true;}
     if(!this.previewMedia){
       try {this.previewMedia=this.createAudio();} catch {return false;}
       this.previewMedia.preload='none';
@@ -160,8 +194,15 @@ class FootballSoundtrack {
     this.pause();this.pausePreview();
     const media=this.previewMedia;
     this.previewTrack=id;
-    const finished=()=>{if(media.onended===finished)this.stopPreview();};
-    media.onended=media.onerror=finished;
+    if(this.autoplay)this.shufflePlayed.add(id);
+    const ended=()=>advance(false);
+    const advance=failed=>{
+      if(media.onended!==ended)return;
+      if(!this.autoplay){this.stopPreview();return;}
+      if(failed)this.shuffleFailed.add(id);
+      this.playNextPreview(id);
+    };
+    media.onended=ended;media.onerror=()=>advance(true);
     media.volume=trackVolume(id,this.volume);media.src=trackURL(id);
     this.onLibrary();this.tryPreview();return true;
   }
@@ -174,23 +215,32 @@ class FootballSoundtrack {
       if(this.previewSerial!==serial)return;
       this.previewPending=false;this.previewAudible=true;this.announce(TRACKS[id].name);
     };
-    const rejected=()=>{
-      if(this.previewSerial===serial)this.stopPreview();
+    const rejected=error=>{
+      if(this.previewSerial!==serial)return;
+      this.previewPending=false;
+      // Another input gesture can release an autoplay block without losing the selection.
+      if(error?.name!=='NotAllowedError'&&error?.name!=='AbortError')media.onerror?.();
     };
-    try {Promise.resolve(media.play()).then(started,rejected);} catch {rejected();}
+    try {Promise.resolve(media.play()).then(started,rejected);} catch(error){rejected(error);}
   }
   pausePreview(){
     if(!this.previewTrack)return;
     this.previewSerial++;this.previewPending=false;this.previewAudible=false;
     this.previewMedia.pause();this.announce('');
   }
-  stopPreview(resume=true){
+  releasePreview(){
     if(!this.previewTrack)return;
     this.pausePreview();this.previewTrack='';
     const media=this.previewMedia;
     media.onended=media.onerror=null;
     media.removeAttribute('src');media.load();
-    this.onLibrary();if(resume)this.gesture();
+    this.onLibrary();
+  }
+  stopPreview(resume=true){
+    const wasAutoplay=this.autoplay;this.autoplay=false;
+    if(this.previewTrack){
+      this.releasePreview();if(resume)this.gesture();
+    }else if(wasAutoplay)this.onLibrary();
   }
   announce(name){
     if(name!==this.nowPlaying){this.nowPlaying=name;this.onTrack(name);}
@@ -264,16 +314,29 @@ class FootballSoundtrack {
     this.failed.add(this.track);this.ended();
   }
   ended(){
-    const next=this.next;
+    const next=this.next,previous=this.track;
     if(this.credits&&this.track==='deepending'&&!this.failed.has('deepending')){
       this.endingLength=this.creditsDuration;this.endingEnded=true;this.endingStall=0;
     }
     this.stop();
     if(next)this.loadTrack(next);
-    else this.gap=this.nextGap();
+    else{
+      this.gap=this.nextGap();
+      this.continueLibrary(previous);
+    }
   }
   update(dt,rules,allowNext=true){
-    if(this.disposed||this.suspended||this.previewTrack||!this.active||!Number.isFinite(dt)||dt<0)return;
+    if(this.disposed||this.suspended||!Number.isFinite(dt)||dt<0)return;
+    if(this.active&&rules&&(rules.phase==='result'||rules.phase==='gameover')&&rules.round!==this.lastResultRound){
+      this.lastResultRound=rules.round;
+      this.history.push(rules.outcome==='goal');
+      if(this.history.length>5)this.history.shift();
+    }
+    const finale=this.active&&rules&&rules.score>=FINALE_START_GOALS&&rules.score<BASE_GAME_GOALS;
+    if(this.previewTrack){
+      if(!finale||this.boss||this.failed.has('vincortious'))return;
+      this.releasePreview();
+    }
     if(this.track){
       if(this.retry>0&&this.volume>0){
         this.retry=Math.max(0,this.retry-dt);
@@ -295,13 +358,8 @@ class FootballSoundtrack {
       }
       return;
     }
-    if(!rules)return;
-    if((rules.phase==='result'||rules.phase==='gameover')&&rules.round!==this.lastResultRound){
-      this.lastResultRound=rules.round;
-      this.history.push(rules.outcome==='goal');
-      if(this.history.length>5)this.history.shift();
-    }
-    if(rules.score>=FINALE_START_GOALS&&rules.score<BASE_GAME_GOALS){
+    if(!this.active||!rules)return;
+    if(finale){
       if(!this.boss){this.boss=true;this.request('vincortious');}
       return;
     }

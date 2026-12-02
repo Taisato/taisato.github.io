@@ -29,6 +29,9 @@ class FootballMenuPages {
     this.soundtrackCount=document.querySelector('#soundtrack-count');
     this.soundtrackHelp=document.querySelector('#soundtrack-help');
     this.soundtrackTitle=document.querySelector('#soundtrack-title');
+    this.autoplayButton=document.querySelector('#soundtrack-autoplay');
+    this.autoplayState=document.querySelector('#autoplay-state');
+    this.autoplayButton.addEventListener('click',()=>{if(!this.autoplayButton.disabled)this.onToggleAutoplay?.();});
     this.musicVolume=document.querySelector('#music-volume');
     const trackList=document.querySelector('#soundtrack-tracks');
     this.trackButtons=SOUNDTRACK_TRACKS.map(track=>{
@@ -98,8 +101,12 @@ class FootballMenuPages {
     this.nowPlaying.textContent=text;this.nowPlaying.hidden=!text;
   }
 
-  setTrackLibrary(availableTracks,previewTrack) {
+  setTrackLibrary(availableTracks,previewTrack,autoplay=false) {
     this.availableTrackCount=availableTracks.size;
+    this.autoplay=autoplay;
+    this.autoplayButton.disabled=!this.availableTrackCount;
+    this.autoplayButton.setAttribute('aria-pressed',String(autoplay));
+    this.autoplayState.textContent=autoplay?'On':'Off';
     SOUNDTRACK_TRACKS.forEach((track,i)=>{
       const unlocked=availableTracks.has(track.id),selected=unlocked&&track.id===previewTrack;
       const {button,name,action}=this.trackButtons[i];
@@ -114,7 +121,7 @@ class FootballMenuPages {
       }
     });
     this.soundtrackCount.textContent=this.availableTrackCount+' / '+SOUNDTRACK_TRACKS.length+' unlocked';
-    this.soundtrackHelp.textContent=trackHelp(this.musicVolume.valueAsNumber,this.availableTrackCount);
+    this.soundtrackHelp.textContent=trackHelp(this.musicVolume.valueAsNumber,this.availableTrackCount,autoplay);
   }
 
   set onProgressAction(handler) {
@@ -161,7 +168,7 @@ class FootballMenuPages {
     this.creditsButton.setAttribute('aria-expanded',String(page==='credits'));
     this.abilitiesButton.setAttribute('aria-expanded',String(page==='abilities'));
     this.soundtrackButton.setAttribute('aria-expanded',String(page==='soundtrack'));
-    if(page==='soundtrack')this.soundtrackHelp.textContent=trackHelp(this.musicVolume.valueAsNumber,this.availableTrackCount);
+    if(page==='soundtrack')this.soundtrackHelp.textContent=trackHelp(this.musicVolume.valueAsNumber,this.availableTrackCount,this.autoplay);
     this.launcher.dataset.page=page;
 
     if(focus&&!this.launcher.hidden){
@@ -176,8 +183,9 @@ class FootballMenuPages {
 }
 
 function trackCredit(title){return title?'Now playing '+title+' by Devious Fellow':'';}
-function trackHelp(volume,availableCount){
+function trackHelp(volume,availableCount,autoplay=false){
   if(volume===0)return 'Music is muted. Raise the volume in Audio to listen.';
+  if(autoplay)return availableCount===1?'Repeating your unlocked track.':'Shuffling your unlocked tracks.';
   return availableCount===SOUNDTRACK_TRACKS.length?'Select a track to listen.':'Hear tracks in Three Touch to unlock them here.';
 }
 

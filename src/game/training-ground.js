@@ -52,7 +52,8 @@ class FootballTrainingGround {
     const hadProps=this.layout.length>0;
     // Sample only when entering a playable score. A clear pitch is a roll
     // worth remembering too, including when a miss changes the starting spot.
-    const chance=score<10?0:.22+.68*(1-Math.exp(-(score-10)/60));
+    const ramp=Math.max(0,Math.min(1,(score-20)/30));
+    const chance=score<10?0:.50+.40*ramp;
     this.layout=chance>0&&this.random()<chance?this.build(score,ball):[];
     return hadProps||this.layout.length>0;
   }

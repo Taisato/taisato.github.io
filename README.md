@@ -60,7 +60,11 @@ Turn on **Shot Trace** to see the path the ball takes after each strike for up t
 
 ## Modes
 
-Devious Fellow composed and produced the seven-track soundtrack. Open the pause menu to see the current track. **Settings → Audio → Soundtrack** lets you replay songs as you hear them during a run or the credits. You can also use **Unlock all** to play the entire album. Listening in the library preserves the story cues for your run. Leaving the library returns the run's music to where you left it. Reaching 100 goals completes the base game. After the first victory credits, you can continue the same run. **Settings → Other → Reset progress** clears your listening history and resets the soundtrack's opening and ending.
+Devious Fellow composed and produced the seven-track soundtrack. Open the pause menu to see the current track. A song playing in 3 Touch keeps its place when you switch to Freeroam.
+
+In **Settings → Audio → Soundtrack**, select a song you've heard to play it. It keeps playing when you close the menu. **Autoplay** shuffles your unlocked songs, playing each once before reshuffling. With one unlocked song, it repeats that song. Switch Autoplay off to finish the current song, or select **Stop** to return to the run soundtrack immediately. **Unlock all** opens the entire album. The finale and credits retain their own music. Autoplay resumes afterward if it was enabled.
+
+Reaching 100 goals completes the base game. After the first victory credits, you can continue the same run. **Settings → Other → Reset progress** clears your listening history and resets the soundtrack's opening and ending.
 
 **Freeroam** starts you on the lit attacking half, facing the goalkeeper. Behind you, the turf and its markings gradually fade into the sky's horizon colour by the halfway line. Right-controller **A** spawns a new ball; keyboard **B** does the same.
 
@@ -76,7 +80,7 @@ In Freeroam, spawning a ball lets the keeper finish his movement or get back up.
 
 **3 TOUCH** starts each chance with a stationary ball and the player facing the guarded goal. You have three touches and three lives. Opening chances are central, 11–15 metres from the goal line. Scoring gradually introduces longer approaches, tighter angles and a more capable keeper. At 15 goals, starts average about 20.7 metres from the goal line, roughly 4.2 metres outside the penalty area. Starting depth remains bounded at 27 metres.
 
-From 10 goals onward, each new score has a chance to put training obstacles on the pitch. They become more common as the run goes on. Most stand square to the pitch, with some turned toward the shooter. A firm drive can punch through a cardboard player. Steel mannequins and low hurdles can tip, bend, or break at the welds. A retry preserves the field, including an empty pitch, fallen equipment, and openings torn by earlier shots.
+From 10 through 20 goals, each new score has a 50% chance of putting training obstacles on the pitch. The chance then rises steadily to 90% at 50 goals and stays there. Most obstacles stand square to the pitch, with some turned toward the shooter. A firm drive can punch through a cardboard player. Steel mannequins and low hurdles can tip, bend, or break at the welds. A retry preserves the field, including an empty pitch, fallen equipment, and openings torn by earlier shots.
 
 - Score to regain one life, up to your current life limit, and move to a new chance.
 - The goal counter sits in the middle of the HUD bar and rolls through every point in a goal award. Each number clicks into place, with a rising pitch on multi-point goals. The Freeroam Ability demo uses the same counter.
@@ -93,7 +97,7 @@ Use the menu to switch modes, restart or recalibrate. Recalibration preserves th
 
 Your best score in a single 3 Touch run determines which trees can appear. You start with ten. Each new ten-goal personal milestone through 100 permanently adds one tree to the draft and the Freeroam switcher. The record saves when the ball scores, even if you leave before the run ends. Check the 3 Touch mode card or the run-over screen for your best. Progress is local to this browser.
 
-At 10, 20, 30 goals and every ten goals thereafter, time slows to quarter speed for the ability draft while a slot is open. Aim at an available card and hold the trigger until it fills. On desktop, hold the card or its number key (1–3). A multi-point goal earns a draft for each milestone it crosses.
+Your first goal earns an ability pick. Further picks come at 10, 20, 30 goals and every ten goals thereafter while a slot is open. Time slows to quarter speed during the draft. Aim at an available card and hold the trigger until it fills. On desktop, hold the card or its number key (1–3). A multi-point goal earns a draft for each milestone it crosses.
 
 Picking Phase I pins that tree in the same slot. Its next phase stays available until you take it. Phase III completes the tree and closes the slot. When all three trees are complete, the run continues with the finished build. A new run resets the slots and effects.
 
@@ -103,7 +107,7 @@ Each draft with an open slot has a 20% chance to offer one rare upgrade. The sta
 
 Bonus goals add together. For example, a first-touch goal from outside the box counts for three with First-Time Finish I and Double From Distance I. A multi-point finish counts as one scoring chance for streaks. Up to two bonus touches from a goal can carry into the next chance.
 
-Each 3 Touch run opens under Violet. Every ten goals, the sky and pitch lighting advance through Indigo, Blue, Turquoise, Jade, Lime, Gold, Amber, Rose, and Crimson. The sky changes after the ability pick, or when the next chance begins if the build is complete. At 100 goals the sequence starts again.
+Each run mixes the order of its cooler skies. The sky and pitch lighting change every ten goals, after the ability pick or when the next chance begins if the build is complete. The opening pick at one goal leaves the sky as it was. From 50 goals, the colors grow warmer, reaching Crimson at 90. Beyond 100 goals, the skies continue rotating through the warmest colors.
 
 The ten starting trees are listed below.
 

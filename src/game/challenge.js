@@ -1,4 +1,4 @@
-import { FB, footballClamp, KEEPER_FREEROAM_LEVEL } from '../config.js';
+import { FB, footballClamp, KEEPER_FREEROAM_LEVEL, CHALLENGE_SKIES } from '../config.js';
 import { outsidePenaltyArea } from '../physics/shot-surface.js';
 import { THREE_TOUCH_BASE_EFFECTS, addAbilityEffects, buildAbilityEffects, continuesTouchWindow, normalizeAbilityLevels } from './abilities.js';
 import { abilityReelPool, draftAbilityChoices, emptyAbilitySlots } from './ability-draft.js';
@@ -11,9 +11,21 @@ const DISTANCE_BANK_METERS=23;
 const MAX_GOAL_CARRY_TOUCHES=2;
 const AWAY_FROM_GOAL_SECONDS=3;
 
+// Shuffle neighboring hues once per run. Keep Crimson for the base-game finale.
+function rollSkyOrder(random) {
+  const order=[...CHALLENGE_SKIES];
+  for(const [first,last] of [[0,2],[3,4],[5,6],[7,8]]){
+    for(let i=last;i>first;i--){
+      const j=first+Math.floor(random()*(i-first+1));
+      [order[i],order[j]]=[order[j],order[i]];
+    }
+  }
+  return order;
+}
+
 class FootballChallenge {
   constructor({random=Math.random,drafts=true,highScore=0}={}) {
-    this.random=random;this.drafts=drafts;
+    this.random=random;this.drafts=drafts;this.skyOrder=CHALLENGE_SKIES;
     this.setHighScore(highScore);
     this.active=false;this.phase='idle';this.score=0;this.lives=3;this.touches=3;
     this.round=0;this.outcome=null;this.resultAge=0;this.chance=null;this.goalValue=0;
@@ -32,8 +44,14 @@ class FootballChallenge {
   get maxTouches() {return this.effects.maxTouches+this._chanceBonusTouches;}
   get acceptedRewardCount() {return this._acceptedRewards;}
   get completedMilestones() {
-    // Reveal each new sky after its pick. A fully mastered build has no picker.
-    return this.rewardSlots.every(slot=>slot?.phase===3) ? Math.floor(this.score/GOALS_PER_REWARD) : this._acceptedRewards;
+    // The opening pick grants an ability only. Later picks reveal a new sky.
+    return this.rewardSlots.every(slot=>slot?.phase===3)
+      ? Math.floor(this.score/GOALS_PER_REWARD) : Math.max(0,this._acceptedRewards-1);
+  }
+  get skyId() {
+    const stage=this.completedMilestones, n=this.skyOrder.length;
+    // Endless play stays in the three hottest skies from this run's sequence.
+    return this.skyOrder[stage<n?stage:n-3+(stage-n)%3];
   }
   setHighScore(score) {this.highScore=Number.isSafeInteger(score)&&score>=0?score:0;}
   get rewardPool() {return abilityReelPool(this.rewardSlots,this.highScore,this.effects);}
@@ -55,8 +73,9 @@ class FootballChallenge {
   }
 
   get rewardDue() {
+    const next=this._acceptedRewards===0?1:this._acceptedRewards*GOALS_PER_REWARD;
     return this.drafts&&this.active&&this.phase==='result'&&this.outcome==='goal'&&
-      this.score>=(this.completedMilestones+1)*GOALS_PER_REWARD;
+      this.score>=next&&this.rewardSlots.some(slot=>slot?.phase!==3);
   }
 
   beginReward() {
@@ -89,6 +108,7 @@ class FootballChallenge {
 
   start() {
     Object.assign(this.effects,this.drafts?THREE_TOUCH_BASE_EFFECTS:buildAbilityEffects(this._practiceLevels));
+    if(this.drafts)this.skyOrder=rollSkyOrder(()=>this._random());
     this.rewardSlots=emptyAbilitySlots();this.rewardChoices=EMPTY_REWARDS;this._acceptedRewards=0;this.rerollsLeft=0;
     this._chanceBonusTouches=0;this._nextWoodworkTouches=0;
     this._scoringStreak=0;this._goalCarry=null;

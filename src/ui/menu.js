@@ -18,7 +18,7 @@ class FootballInterface {
  constructor(scene,callbacks,credits={attribution:[],thanksTitle:'',thanks:[]}){
   this.callbacks=callbacks;this.credits=credits;this.hover=null;this.visible=false;this.snapshot={mode:'freeroam',phase:'ready',score:0};this.stateKey='';
   this.page='main';this.category='graphics';this.settings=DEFAULT_SETTINGS;this.settingsKey='';this.nowPlaying='';
-  this.availableTracks=new Set();this.previewTrack='';
+  this.availableTracks=new Set();this.previewTrack='';this.autoplay=false;
   this.renderSize={};this.renderSizeLabel='';this.outputSizeLabel='';
   this.abilityLevels={};this.abilityPage=0;this.abilityPages=abilityPages(BASE_TREES);
   this.highScore=0;this.unseen=new Set();this.highlights=new Set();
@@ -53,8 +53,8 @@ class FootballInterface {
   this.nowPlaying=text;
   if(this.visible&&this.page==='main')this.drawMenu();
  }
- setTrackLibrary(availableTracks,previewTrack){
-  this.availableTracks=availableTracks;this.previewTrack=previewTrack;
+ setTrackLibrary(availableTracks,previewTrack,autoplay=false){
+  this.availableTracks=availableTracks;this.previewTrack=previewTrack;this.autoplay=autoplay;
   if(this.visible&&this.page==='soundtrack')this.drawMenu();
  }
  setRenderSize(width,height,rightWidth=width,rightHeight=height,leftViewport,rightViewport){
@@ -169,7 +169,7 @@ class FootballInterface {
   const c=this.ctx;
   panel(c,960,660);brand(c,48,58);tracked(c,'SOUNDTRACK',724,58,18,UI.mint,2);
   c.fillStyle=UI.line;c.fillRect(48,106,864,1);
-  label(c,trackHelp(this.settings.musicVolume,this.availableTracks.size),48,148,23,UI.muted);
+  label(c,trackHelp(this.settings.musicVolume,this.availableTracks.size,this.autoplay),48,148,23,UI.muted);
   label(c,this.availableTracks.size+' / '+SOUNDTRACK_TRACKS.length+' unlocked',912,148,23,UI.muted,'right');
   this.buttons=SOUNDTRACK_TRACKS.map((track,i)=>{
    const unlocked=this.availableTracks.has(track.id),playing=unlocked&&track.id===this.previewTrack;
@@ -182,8 +182,12 @@ class FootballInterface {
    if(unlocked)label(c,playing?'Stop':'Play',x+w-20,y+h/2,22,UI.mint,'right');
    return {id,x,y,w,h,trackId:track.id,disabled:!unlocked};
   });
-  const back={id:'soundtrack-back',label:'Back',x:48,y:527,w:864,h:62};
-  this.buttons.push(back);button(c,back,{primary:true,hover:this.hover===back.id});
+  const autoplay={id:'toggle-autoplay',label:this.autoplay?'Autoplay On':'Autoplay Off',x:48,y:527,w:424,h:62,disabled:!this.availableTracks.size};
+  const back={id:'soundtrack-back',label:'Back',x:488,y:527,w:424,h:62};
+  this.buttons.push(autoplay,back);
+  c.save();if(autoplay.disabled)c.globalAlpha=.4;
+  button(c,autoplay,{selected:this.autoplay,hover:!autoplay.disabled&&this.hover===autoplay.id});c.restore();
+  button(c,back,{primary:true,hover:this.hover===back.id});
   label(c,'Trigger  Select',48,615,20,UI.muted);label(c,'Y  Menu',912,615,20,UI.muted,'right');
   this.texture.needsUpdate=true;
  }

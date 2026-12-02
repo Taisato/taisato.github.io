@@ -97,6 +97,7 @@ class FootballApp {
       credits:()=>this.setMenuPage('credits'),'credits-back':()=>this.setMenuPage('settings'),
       soundtrack:()=>this.setMenuPage('soundtrack'),'soundtrack-back':()=>this.setMenuPage('settings',false,'audio'),
       'preview-track':id=>this.toggleTrackPreview(id),
+      'toggle-autoplay':()=>this.toggleTrackAutoplay(),
       abilities:()=>this.setMenuPage('abilities'),'abilities-back':()=>this.setMenuPage('settings'),
       'ability-level':(id,level)=>this.setPracticeLevels({...this.practiceLevels,[id]:level}),
       'abilities-clear':()=>this.setPracticeLevels({}),
@@ -163,6 +164,7 @@ class FootballApp {
     this.interface.setAbilityLevels(this.practiceLevels);
     this.menuPages.onProgressAction=action=>this.applyProgressAction(action);
     this.menuPages.onPreviewTrack=id=>this.toggleTrackPreview(id);
+    this.menuPages.onToggleAutoplay=()=>this.toggleTrackAutoplay();
     this.syncTrackLibrary();
     this.syncProgression();
     const on=(el,event,fn)=>el?.addEventListener(event,fn,{signal:this.abort.signal});
@@ -241,7 +243,7 @@ class FootballApp {
   resumeSound=()=>{
     if(this.disposed||this.paused||this.contextLost)return;
     if(this.active&&this.audio.context?.state!=='running')this.audio.start();
-    if(!this.active&&!this.soundtrack.previewTrack)return;
+    if(!this.active&&!this.soundtrack.track&&!this.soundtrack.previewTrack)return;
     this.soundtrack.gesture();
   };
   resize(){const w=window.innerWidth||1280,h=window.innerHeight||720;this.renderer.setSize(w,h);this.camera.aspect=w/h;this.camera.updateProjectionMatrix();}
@@ -315,8 +317,8 @@ class FootballApp {
     this.audio.setWind('heavy',volume);
   }
   applyModeSky(reveal=false) {
-    const milestone=this.active?this.challenge.completedMilestones:0;
-    const id=this.mode==='freeroam'?this.settings.stadium:CHALLENGE_SKIES[milestone%CHALLENGE_SKIES.length];
+    const id=this.mode==='freeroam'?this.settings.stadium
+      :this.active?this.challenge.skyId:CHALLENGE_SKIES[0];
     const index=SKY_OPTIONS.findIndex(sky=>sky.id===id);
     if(reveal&&this.sky.currentIndex===index)return;
     this.sky.set(index);
@@ -334,19 +336,24 @@ class FootballApp {
     if(page==='abilities'&&this.mode!=='freeroam')return;
     if(page!=='main'&&this.pending)return;
     if(page!=='main'&&this.active&&!this.menu&&!this.contextLost)this.setMenu(true);
-    if(this.menuPage==='soundtrack'&&page!=='soundtrack')this.soundtrack.stopPreview();
     if(page==='soundtrack')this.soundtrack.refresh();
     this.menuPages.setPage(page,focus,category);
     this.abilitySwitcher.setOpen(page==='abilities'&&!this.session);
     this.interface.setPage(page,this.menuPages.category);
   }
   syncTrackLibrary(){
-    const {availableTracks,previewTrack}=this.soundtrack;
-    this.menuPages.setTrackLibrary(availableTracks,previewTrack);
-    this.interface.setTrackLibrary(availableTracks,previewTrack);
+    const {availableTracks,previewTrack,autoplay}=this.soundtrack;
+    this.menuPages.setTrackLibrary(availableTracks,previewTrack,autoplay);
+    this.interface.setTrackLibrary(availableTracks,previewTrack,autoplay);
+  }
+  get canUseTrackLibrary(){
+    return this.menuPage==='soundtrack'&&!this.creditsRoll.active&&!this.pending&&!this.paused&&!this.contextLost;
+  }
+  toggleTrackAutoplay(){
+    if(this.canUseTrackLibrary)this.soundtrack.setAutoplay(!this.soundtrack.autoplay);
   }
   toggleTrackPreview(id){
-    if(this.menuPage!=='soundtrack'||this.creditsRoll.active||this.pending||this.paused||this.contextLost)return;
+    if(!this.canUseTrackLibrary)return;
     if(this.soundtrack.previewTrack===id)this.soundtrack.stopPreview();
     else this.soundtrack.playPreview(id);
   }
@@ -509,11 +516,12 @@ class FootballApp {
     this.reference?.removeEventListener('reset',this.onReferenceReset);
     this.session?.removeEventListener('end',this.onSessionEnd);this.session?.removeEventListener('visibilitychange',this.onXRVisibility);
     this.session?.removeEventListener('selectstart',this.resumeSound);this.session?.removeEventListener('squeezestart',this.resumeSound);
-    this.session=null;this.reference=null;this.active=false;this.menu=false;this.paused=false;this.pendingInitialPlacement=false;this.pendingStartWhistle=false;
+    this.session=null;this.reference=null;this.active=false;this.menu=false;this.paused=document.hidden;this.pendingInitialPlacement=false;this.pendingStartWhistle=false;
     this.interface.setRenderSize(0,0);
     this.setMenuPage('main',false);
     this.calibrationFromGameover=false;
-    this.pendingChance=null;this.soundtrack.leaveRun();this.challenge.stop();this.practice.stop();this.motion.reset();this.clearChallengePresentation();
+    this.pendingChance=null;this.soundtrack.leaveRun(true);this.soundtrack.setSuspended(this.paused||this.contextLost);
+    this.challenge.stop();this.practice.stop();this.motion.reset();this.clearChallengePresentation();
     this.interface.show(false,this.controls);this.calibrationPanel.hide();this.controls.setDesktop(true);this.controls.invalidate();
     this.physics.clearContacts();this.nets.clearContacts();this.accumulator=0;this.audio.pause(true);
     this.ui.launcher.hidden=false;this.ui.hint.hidden=true;this.ui.status.textContent='';this.syncPage();this.resize();this.lastTime=0;
@@ -524,7 +532,7 @@ class FootballApp {
     document.exitPointerLock?.();this.active=false;this.menu=false;this.pendingInitialPlacement=false;
     this.setMenuPage('main',false);
     this.calibrationFromGameover=false;
-    this.pendingChance=null;this.soundtrack.leaveRun();this.challenge.stop();this.practice.stop();this.motion.reset();this.clearChallengePresentation();
+    this.pendingChance=null;this.soundtrack.leaveRun(true);this.challenge.stop();this.practice.stop();this.motion.reset();this.clearChallengePresentation();
     this.controls.keys.clear();this.controls.invalidate();this.physics.clearContacts();this.nets.clearContacts();this.accumulator=0;
     this.interface.show(false,this.controls);this.calibrationPanel.hide();
     this.ui.launcher.hidden=false;this.ui.hint.hidden=true;this.audio.pause(true);this.syncPage();
@@ -537,7 +545,7 @@ class FootballApp {
     this.calibrationFromGameover=false;
     this.pendingStartWhistle=true;
     this.pendingChance=this.mode==='challenge'?this.challenge.start():null;
-    if(this.mode==='freeroam'){this.challenge.stop();this.soundtrack.leaveRun();}
+    if(this.mode==='freeroam'){this.challenge.stop();this.soundtrack.leaveRun(true);}
     else this.soundtrack.startRun();
     this.applyModeSky();this.optics.revealSky(false);
     this.applyChallengeEffects();
@@ -925,7 +933,8 @@ class FootballApp {
       this.netVisual.render(worldBlocked?1:alpha);
       this.calibrationPanel.update(this.controls,this.active&&!this.menu);
       const rewardInteractive=!worldBlocked&&!this.menu&&!pointedMenu;
-      if(this.mode==='challenge')this.soundtrack.update(Math.min(1,Math.max(0,rawDt)),this.challenge,rewardInteractive&&!this.rewardActive&&!this.victoryPending);
+      this.soundtrack.update(Math.min(1,Math.max(0,rawDt)),this.mode==='challenge'?this.challenge:null,
+        rewardInteractive&&!this.rewardActive&&!this.victoryPending);
       if(this.mode==='challenge'&&this.challenge.phase==='result'&&rewardInteractive&&!this.hud.scoreRolling&&!this.hud.hasNotice){
         if(this.victoryPending)this.startCredits();
         else if(this.challenge.rewardDue){
@@ -939,6 +948,7 @@ class FootballApp {
       this.hud.update(this.hudSnapshot,!worldBlocked&&!this.menu&&!this.rewardActive&&!this.creditsRoll.active,this.controls.desktop,
         this.renderer.xr.isPresenting?this.renderer.xr.getCamera():this.camera,dt,this.onScoreTick,this.onTreeUnlock);
     }else{
+      if(this.soundtrack.track)this.soundtrack.update(dt,null,false);
       for(const hand of this.controls.hands){hand.visual.root.visible=false;hand.ray.visible=false;}
       this.calibrationPanel.hide();
       this.hud.hide();this.rewardPicker.suspend();
@@ -960,6 +970,7 @@ class FootballApp {
   };
   dispose(){
     if(this.disposed)return;this.disposed=true;this.pendingStartWhistle=false;this.renderer.setAnimationLoop(null);
+    this.menuPages.onToggleAutoplay=this.menuPages.onPreviewTrack=null;
     this.trainingVisuals.dispose();
     this.abort.abort();if(this.session)this.session.end().catch(()=>{});
     this.abilitySwitcher.dispose();this.rewardPicker.dispose();this.shotTrail.dispose();this.creditsRoll.dispose();this.soundtrack.dispose();
