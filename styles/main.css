@@ -300,18 +300,6 @@ html.xr-handoff::after{
   background:url("../assets/title/sky-stars.png") center top / 1024px 640px repeat;
   mask-image:radial-gradient(ellipse 68% 71% at 65% -17%,#000 55%,transparent 100%);
 }
-.title-frame{
-  position:absolute;
-  z-index:2;
-  inset:clamp(20px,5vh,58px) var(--margin);
-  pointer-events:none;
-  --guide:#68747148;
-  background:
-    linear-gradient(var(--guide),var(--guide)) left bottom/1px 9px,
-    linear-gradient(var(--guide),var(--guide)) right bottom/1px 9px,
-    linear-gradient(var(--guide),var(--guide)) left bottom/100% 1px;
-  background-repeat:no-repeat;
-}
 .title-ground{
   position:absolute;
   inset:0;
@@ -417,23 +405,30 @@ html.xr-handoff::after{
   z-index:3;
   right:var(--credit-right);
   bottom:var(--credit-bottom);
+  display:flex;
+  flex-direction:column;
+  align-items:flex-end;
   color:#e4efe9;
   font:500 clamp(12px,1vw,15px)/1.4 Arial,Helvetica,sans-serif;
   text-align:right;
   text-shadow:0 1px 2px #071410;
 }
-.title-signature::before{
+.title-signature > span{position:relative}
+.title-signature > span::before{
   content:"";
   position:absolute;
-  inset:calc(0px - var(--clearance));
+  inset:-1px calc(0px - var(--clearance));
   z-index:-1;
   pointer-events:none;
   /* Match the grain and green directly beneath the pitch dots. */
   background-color:#10231f;
   background-image:var(--pitch-ground);
   background-size:var(--ground-size);
-  background-position:right calc(var(--clearance) - var(--credit-right)) bottom calc(var(--clearance) - var(--credit-bottom));
+  background-position:right bottom;
+  background-attachment:fixed;
 }
+.title-signature > span:first-child::before{top:calc(0px - var(--clearance))}
+.title-signature > span:last-child::before{bottom:calc(0px - var(--clearance))}
 .title-signature strong{color:#f4faf6;font-weight:700}
 @media(min-aspect-ratio:23/10){
   .title-copy{width:min(44vw,94vh)}

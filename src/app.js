@@ -489,7 +489,7 @@ class FootballApp {
       if(this.disposed||this.session!==session)return;
       this.reference=this.renderer.xr.getReferenceSpace();this.reference?.addEventListener('reset',this.onReferenceReset);
       this.controls.setDesktop(false);this.active=true;this.paused=false;this.lastTime=0;
-      this.mode='challenge';this.start();this.onXRVisibility();
+      this.mode='challenge';this.start({whistle:false});this.onXRVisibility();
       this.renderer.xr.setAnimationLoop(this.frame);
     }catch(error){
       if(this.session===session)this.onSessionEnd();
@@ -533,13 +533,13 @@ class FootballApp {
     this.pendingStartWhistle=false;
     this.session?.end().catch(()=>{this.ui.status.textContent='Use the headset menu to leave VR.';});
   }
-  start() {
+  start({whistle=true}={}) {
     this.motion.reset();this.clearChallengePresentation(this.mode==='freeroam');
     this.practice.stop();
     // The first tracked pose and calibration must be available before centering a VR player.
     this.pendingInitialPlacement=!this.controls.desktop;this.calibrationCompletePending=false;
     this.calibrationFromGameover=false;
-    this.pendingStartWhistle=true;
+    this.pendingStartWhistle=whistle;
     this.pendingChance=this.mode==='challenge'?this.challenge.start():null;
     if(this.mode==='freeroam'){this.challenge.stop();this.soundtrack.leaveRun(true);}
     else this.soundtrack.startRun();
