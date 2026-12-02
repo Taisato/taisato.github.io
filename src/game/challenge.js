@@ -353,6 +353,10 @@ class FootballChallenge {
         this._keeperSave(event);
       }
       else if(event.type==='frame')this._frameHit(event);
+      else if(event.type==='obstacle-deflection'){
+        this._directOutsideShot=false;
+        this._lastFrameEnd=0;
+      }
       else if(event.type==='bounce')this._firstTimeParryUntil=-Infinity;
     }
     this._motion=null;this._motionObserved=false;

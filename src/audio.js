@@ -389,6 +389,22 @@ class FootballAudio {
     const level=footballClamp(.2+speed*.035,.2,1);
     return this.play(speed<6?'goal_frame_soft_01':'goal_frame_hard_01',level,position,this.variation())||!!this.voice(this.fallbackKick,level*.5,position);
   }
+  obstacleImpact(material,action,value,position){
+    if(!this.available())return false;
+    const speed=this.speed(value);
+    if(speed<.45)return false;
+    const level=footballClamp(.11+.027*speed,.12,.87);
+    const rate=this.variation();
+    if(material==='cardboard'){
+      const torn=action==='tear'||action==='break';
+      return this.play(torn?'cardboard_tear':'cardboard_thump',level,position,rate)||
+        !!this.voice(torn?this.fallbackNet:this.fallbackKick,level*.48,position,rate);
+    }
+    const dented=action==='bend'||action==='break';
+    const sample=dented||speed>13?'goal_frame_hard_01':'goal_frame_soft_01';
+    return this.play(sample,level*.82,position,rate*(dented?.77:1.13))||
+      !!this.voice(this.fallbackKick,level*.5,position,rate);
+  }
   save(value,position,surface){
     if(!this.available())return false;const speed=this.speed(value);if(speed<.1)return false;
     const level=footballClamp(.2+speed*.035,.2,.95)*(surface==='glove' ? .85 : 1);

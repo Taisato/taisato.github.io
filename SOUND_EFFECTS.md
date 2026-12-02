@@ -4,6 +4,8 @@ All 15 supplied recordings are included and connected. The original MP3 bytes ar
 
 The score counter uses a quiet metallic tick from the goal-frame recording. Each tick has a centred attack and a short, damped stereo echo. Successive ticks in a multi-point award rise in pitch.
 
+Cardboard training obstacles use two short, synthesized samples for the hollow thump of the sheet and the crackle of a tear. Steel rails use the goal-frame recordings with a lower pitch for buckling or breaking. Impacts play at the obstacle's position.
+
 Each ability earned at a high-score milestone plays a four-note chime when its banner appears. A narrow speaker tone and gentle saturation give it the muffled sound of a stadium intercom.
 
 ## Installed files

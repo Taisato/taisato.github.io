@@ -285,7 +285,7 @@ class FootballPhysics {
     return count;
   }
 
-  step(dt, feet = [], goalkeeper = null, nets = null, observeMotion = null) {
+  step(dt, feet = [], goalkeeper = null, nets = null, observeMotion = null, obstacles = null) {
     this.events.length = 0;
     if (!(dt > 0) || !Number.isFinite(dt)) return;
     dt = Math.min(dt, .05);
@@ -308,6 +308,7 @@ class FootballPhysics {
       this._previous.copy(b.position);
       this.integrate(h);
       for (let i = 0; i < footCount; i++) this.collideFoot(this.footData[i], alpha, h);
+      if(obstacles?.props.length)obstacles.collideBall(this,this._previous,step/steps,alpha,h);
       for (let i = 0; i < this.frames.length; i++) this.collideFrame(this.frames[i]);
       if (goalkeeper) goalkeeper.collide(this, alpha, h);
       if (possession?.active) break;

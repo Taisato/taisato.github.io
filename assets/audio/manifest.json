@@ -1,6 +1,8 @@
 {
   "format": "first-touch-audio-v1",
   "assets": [
+    {"id":"cardboard_thump","file":"cardboard_thump.wav","gain":0.92,"channels":"mono"},
+    {"id":"cardboard_tear","file":"cardboard_tear.wav","gain":0.96,"channels":"mono"},
     {
       "id": "keeper_hit_01",
       "file": "keeper_hit_01.mp3",

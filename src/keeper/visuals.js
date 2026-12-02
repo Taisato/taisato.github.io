@@ -106,11 +106,11 @@ class FootballGoalkeeperVisual {
     this.v2.copy(bend).addScaledVector(this.v,-bend.dot(this.v));if(this.v2.lengthSq()<.00001)this.v2.set(0,0,-1);this.v2.normalize();return out.copy(root).addScaledVector(this.v,along).addScaledVector(this.v2,height);
   }
   aimBone(bone,from,to){bone.position.copy(from);this.v.subVectors(to,from).normalize();bone.quaternion.setFromUnitVectors(this.down,this.v);return bone;}
-  readyHandQuaternion(wrist,elbow,side,armQuaternion,blend,out){
+  readyHandQuaternion(wrist,elbow,side,armQuaternion,blend,out,grip){
     // The lowered hands continue the forearms, keeping the wrists neutral.
     // Open palms face into play and slightly toward one another.
     this.handDirection.subVectors(wrist,elbow).normalize();
-    this.handPalm.set(-side*.45,0,-1);
+    this.handPalm.set(-side*(.45+1.15*grip),.18*grip,-1+.65*grip);
     this.handPalm.addScaledVector(this.handDirection,-this.handPalm.dot(this.handDirection));
     if(blend>=.999999)return out.copy(armQuaternion);
     // Blend palm directions in the forearm frame. Keeping them in the same
@@ -175,11 +175,11 @@ class FootballGoalkeeperVisual {
     const legLead=this.ankleTargets[1].z-this.ankleTargets[0].z;
     const twist=footballClamp(legLead*.17,-.09,.09)*feetWeight;
     const guardLean=offload*.035+weight*guardedLoad*.070;
-    this.hip.set(sway,hipY,0);this.rotate(this.bodyQ,-.09*(1-activeDive)-effort*.045-.62*scoop,twist,-dir*roll-weight*.021-guardLean);
+    this.hip.set(sway,hipY,.035*scoop);this.rotate(this.bodyQ,-.09*(1-activeDive)-effort*.045-.68*scoop,twist,-dir*roll-weight*.021-guardLean);
     this.upperQ.copy(this.bodyQ).multiply(this.q.setFromAxisAngle(this.up,-1.7*twist));
     this.bone.pelvis.position.copy(this.hip);this.bone.pelvis.quaternion.copy(this.bodyQ);
     this.bone.torso.position.set(0,-.01,0).applyQuaternion(this.bodyQ).add(this.hip);this.bone.torso.quaternion.copy(this.upperQ);
-    this.bone.head.position.set(0,.556,0).applyQuaternion(this.upperQ).add(this.hip);this.bone.head.quaternion.copy(this.upperQ).multiply(this.q.setFromAxisAngle(this.xAxis,.045+effort*.035));
+    this.bone.head.position.set(0,.556,0).applyQuaternion(this.upperQ).add(this.hip);this.bone.head.quaternion.copy(this.upperQ).multiply(this.q.setFromAxisAngle(this.xAxis,.045+effort*.035-.13*scoop));
     for(let i=0;i<2;i++){
       const bones=this.limbs[i],sg=i?1:-1,hand=i?'right':'left',hip=bones.thigh.position,ankle=bones.foot.position,knee=bones.shin.position;
       hip.set(sg*.095,0,0).applyQuaternion(this.bodyQ).add(this.hip);
@@ -231,7 +231,7 @@ class FootballGoalkeeperVisual {
         this.leadTarget.copy(state.gatherTarget).sub(state.position).applyQuaternion(this.inverseYaw).multiplyScalar(1/this.scale);
         this.leadTarget.x+=sg*.124;
         if(carry>0){
-          this.v4.set(sg*.198,.25,-.32).applyQuaternion(this.upperQ).add(this.hip);
+          this.v4.set(sg*.166,.25,-.29).applyQuaternion(this.upperQ).add(this.hip);
           this.leadTarget.lerp(this.v4,carry);
         }
         this.v3.subVectors(this.leadTarget,shoulder).normalize();
@@ -239,7 +239,7 @@ class FootballGoalkeeperVisual {
         wrist.lerp(this.leadTarget,gather*(1-activeDive*(1-carry)));
       }
       this.v3.set(sg*.40,-.60,-.40).lerp(this.v4.set(sg*.22,-.55,1),activeDive);this.solveJoint(shoulder,wrist,.281,.259,this.v3,elbow);this.aimBone(bones.upperArm,shoulder,elbow);this.aimBone(bones.forearm,elbow,wrist);
-      this.readyHandQuaternion(wrist,elbow,sg,bones.forearm.quaternion,activeDive,bones.hand.quaternion);bones.elbow.position.copy(elbow);bones.elbow.quaternion.copy(bones.upperArm.quaternion).slerp(bones.forearm.quaternion,.5);
+      this.readyHandQuaternion(wrist,elbow,sg,bones.forearm.quaternion,activeDive,bones.hand.quaternion,Math.max(scoop,carry)*gather);bones.elbow.position.copy(elbow);bones.elbow.quaternion.copy(bones.upperArm.quaternion).slerp(bones.forearm.quaternion,.5);
       this.hands[i].position.copy(wrist);this.hands[i].quaternion.copy(bones.hand.quaternion);
     }
     // Collision landmarks and actual skin share the very same authored pose.

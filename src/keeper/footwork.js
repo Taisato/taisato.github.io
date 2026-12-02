@@ -22,12 +22,14 @@ class KeeperFootwork {
   homes(state) {
     const {x,z} = state.position, sn = Math.sin(state.yaw), cs = Math.cos(state.yaw);
     for (const f of this.feet) {
-      const width = f.side * .231 * this.scale, stagger = (-.018 + f.side * .018) * this.scale;
+      const width = f.side * .231 * this.scale;
+      const stagger = (-.018 + f.side * .018 - f.side*this.scoopLead*.10*(state.scoop||0)) * this.scale;
       f.home.set(x + cs*width + sn*stagger, 0, z - sn*width + cs*stagger);
     }
   }
 
   reset(state) {
+    this.scoopLead = 0;
     this.homes(state);
     for (const f of this.feet) {
       f.at.copy(f.home); f.previous.copy(f.at);
@@ -81,6 +83,14 @@ class KeeperFootwork {
       this.phase=state.phase;return;
     }
     if (this.phase!=='ready' || this.lastRoot.distanceToSquared(state.position)>1) {this.reset(state);return;}
+    if (state.scoop > .08 && !this.scoopLead) {
+      // Keep the forward foot for this pickup. Changing lead in a deep crouch
+      // would turn a small adjustment step into a shuffle over the ball.
+      const left = this.swing === 0 ? this.land : this.feet[0].at;
+      const right = this.swing === 1 ? this.land : this.feet[1].at;
+      const lead = (left.x-right.x)*Math.sin(state.yaw) + (left.z-right.z)*Math.cos(state.yaw);
+      this.scoopLead = lead >= 0 ? 1 : -1;
+    } else if (state.scoop < .02) this.scoopLead = 0;
     this.homes(state);
     const v=this.velocity.subVectors(state.position,this.lastRoot).multiplyScalar(1/dt);
     this.lastRoot.copy(state.position);

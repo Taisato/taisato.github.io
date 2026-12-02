@@ -5,6 +5,9 @@ import { FootballSky } from "./world/sky.js";
 import { FootballPhysics, challengeWindStrength } from "./physics/ball.js";
 import { FootballGoalNets } from "./physics/nets.js";
 import { FootballGoalNetVisual } from "./render/net.js";
+import { TrainingPropVisuals } from "./render/training-props.js";
+import { TrainingObstacles } from "./physics/training-props.js";
+import { FootballTrainingGround } from "./game/training-ground.js";
 import { FootballOptics, setOpticalEffects, OPTICS } from "./render/optics.js";
 import { FootballMotionSources } from "./render/motion.js";
 import { FootballShotTrail } from "./render/shot-trail.js";
@@ -58,6 +61,9 @@ class FootballApp {
     this.scene.onBeforeRender=(_renderer,_scene,_camera,target)=>this.sky.setOcclusion(target?.samples===0);
     this.shotTrail=new FootballShotTrail(this.scene);
     this.nets=new FootballGoalNets();this.netVisual=new FootballGoalNetVisual(this.field,this.nets);
+    this.trainingGround=new FootballTrainingGround();
+    this.trainingProps=new TrainingObstacles(event=>this.handleEvent(event));
+    this.trainingVisuals=new TrainingPropVisuals(this.field);
     this.goalkeeper=new FootballGoalkeeper(this.field,-1);
     this.keeperBlood=new KeeperBlood(this.field,this.goalkeeper);
     this.controls=new FootballControls(this.scene,this.rig,this.camera,this.field);
@@ -559,6 +565,7 @@ class FootballApp {
       footballClamp(1-(Math.max(p.y,this.ballBefore.y)-ball.radius)*40,0,1);
     if(!lead||pace<.001)return alpha;
     let clearance=this.goalkeeper.contactClearance(ball)-ball.radius-this.goalkeeper.maxTravel;
+    if(this.trainingProps.props.length)clearance=Math.min(clearance,this.trainingProps.contactClearance(p)-ball.radius);
     for(const net of this.nets.goals)clearance=Math.min(clearance,
       this.nets.contactClearance(net,p.x,p.y,p.z)-ball.radius-net.maxSpeed*FB.fixedStep);
     // Ease back onto the solved contact timeline over several ticks. This
@@ -570,6 +577,7 @@ class FootballApp {
     return alpha+lead*free*free*(3-2*free);
   }
   clearChallengePresentation() {
+    this.trainingGround.clear();this.trainingProps.clear();this.trainingVisuals.render(this.trainingProps,1);
     this.victoryPending=false;this.xrHandoff=null;this.creditsRoll.stop();
     this.keeperBlood.clear();
     if(!this.active&&(this.goalkeeper.injuries.active||this.goalkeeper.wounds.active))this.goalkeeper.reset();
@@ -628,6 +636,11 @@ class FootballApp {
   }
   placeChance(chance) {
     if(!chance)return;
+    if(this.trainingGround.enterLevel(this.challenge.score,chance.ball)){
+      this.trainingProps.setLayout(this.trainingGround.layout);
+      this.trainingVisuals.render(this.trainingProps,1);
+    }
+    this.trainingProps.resetPlayerContact();
     this.motion.reset();
     this.shotTrail.clear();
     this.spawnPoint.set(chance.player.x,0,chance.player.z);this.controls.place(this.spawnPoint,chance.yaw);
@@ -691,12 +704,16 @@ class FootballApp {
     const speed=Number.isFinite(event.speed)?Math.max(0,event.speed):null;
     const position=event.position||this.physics.ball.position;
     if(event.type==='touch'){
+      this.goalkeeper.possession.returningBall=false;
       if(event.shot)this.goalkeeper.noticeStrike(position);
       this.audio.kick(speed??this.physics.ball.velocity.length(),position);this.controls.pulse(event.footId,.18+Math.min(.5,(event.speed||0)/24));
       if(this.settings.shotTrace&&event.shot&&
         (this.mode==='freeroam'||this.challenge.phase==='ready'||this.challenge.phase==='live')){
         this.shotTrail.start(position);
       }
+    }else if(event.type==='obstacle'){
+      this.audio.obstacleImpact(event.material,event.action,speed??0,position);
+      if(event.footId)this.controls.pulse(event.footId,footballClamp((speed??0)/24,.10,.55));
     }else if(event.type==='frame')this.audio.frame(speed??2,position);
     else if(event.type==='save'){
       this.audio.save(speed??4,position,event.surface);
@@ -819,7 +836,7 @@ class FootballApp {
         const strength=this.mode==='challenge'?challengeWindStrength(this.challenge.score):this.settings.windStrength/100;
         this.physics.setWind(strength,gust);
       }
-      const roundResult=this.mode==='challenge'&&(this.challenge.phase==='result'||this.challenge.phase==='gameover');
+      let roundResult=this.mode==='challenge'&&(this.challenge.phase==='result'||this.challenge.phase==='gameover');
       const rules=this.activeRules;
       let simulatedSteps=0;
       this.controls.speedMultiplier=rules?.movementSpeedMultiplier??1;
@@ -839,24 +856,30 @@ class FootballApp {
           const inputRate=elapsed>0&&Math.abs(elapsed-FB.fixedStep)>1e-9?FB.fixedStep/elapsed:1;
           previousSampleTime=sampleTime;
           const feet=this.simulationFeet(sampleAlpha,inputRate);
-          this.goalkeeper.update(FB.fixedStep,this.physics.ball,roundResult ? null : this.controls.headWorld,
-            blocked||roundResult?null:feet);
+          const canPlayBall=!blocked&&!roundResult;
           const possession=this.goalkeeper.possession;
-          if(this.mode==='freeroam'&&possession.active&&this.goalkeeper.time-possession.heldSince>=1.35){
+          if(this.mode==='freeroam'&&possession.active)possession.prepareReturn(this.controls.headWorld);
+          this.goalkeeper.update(FB.fixedStep,this.physics.ball,roundResult ? null : this.controls.headWorld,
+            canPlayBall?feet:null,canPlayBall);
+          if(this.mode==='freeroam'&&possession.returnDue){
             possession.releaseForReturn(this.physics.ball,this.controls.headWorld);
           }
-          if(!blocked&&!roundResult){
+          if(canPlayBall){
             const impact=this.goalkeeper.collidePlayer(feet,sampleAlpha,inputRate);
             if(impact)this.handleEvent(impact);
           }
+          const props=this.trainingProps.props.length?this.trainingProps:null;
+          if(props)props.step(FB.fixedStep,canPlayBall?this.controls.headWorld:null,canPlayBall?feet:null,
+            canPlayBall?this.goalkeeper.playerContact.body:null);
           this.physics.step(FB.fixedStep,feet,this.goalkeeper,this.nets,
-            rules&&!roundResult&&!this.rewardActive?this.observeChallengeMotion:null);
+            rules&&!roundResult&&!this.rewardActive?this.observeChallengeMotion:null,props);
           for(const event of this.physics.events)this.handleEvent(event);
           this.shotTrail.record(this.physics.ball.position);
           if(rules){
             this.modeInput.previous=this.ballBefore;
             const result=rules.update(FB.fixedStep,this.modeInput);
             if(result){
+              if(rules===this.challenge)roundResult=true;
               if(rules.phase==='gameover')this.keeperBlood.clear();
               if(result==='goal'){
                 this.hud.awardGoal(rules.snapshot);
@@ -896,6 +919,7 @@ class FootballApp {
       // Height, rotation and the contact shadow all use the same rendered pose.
       this.field.updateBall(this.renderBall);
       this.goalkeeper.render(worldBlocked?1:alpha);
+      if(this.trainingProps.props.length)this.trainingVisuals.render(this.trainingProps,worldBlocked?1:alpha);
       if(simulatedSteps)this.keeperBlood.update(simulatedSteps*FB.fixedStep);
       this.netVisual.render(worldBlocked?1:alpha);
       this.calibrationPanel.update(this.controls,this.active&&!this.menu);
@@ -935,6 +959,7 @@ class FootballApp {
   };
   dispose(){
     if(this.disposed)return;this.disposed=true;this.pendingStartWhistle=false;this.renderer.setAnimationLoop(null);
+    this.trainingVisuals.dispose();
     this.abort.abort();if(this.session)this.session.end().catch(()=>{});
     this.abilitySwitcher.dispose();this.rewardPicker.dispose();this.shotTrail.dispose();this.creditsRoll.dispose();this.soundtrack.dispose();
     this.keeperBlood.dispose();this.sky.dispose();

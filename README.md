@@ -64,7 +64,7 @@ Devious Fellow composed and produced the seven-track soundtrack. Open the pause 
 
 **Freeroam** starts you on the lit attacking half, facing the goalkeeper. Behind you, the turf and its markings gradually fade into the sky's horizon colour by the halfway line. Right-controller **A** spawns a new ball; keyboard **B** does the same.
 
-As you carry the ball toward goal or push a touch ahead, the keeper steps out to narrow the angle. He covers the near post on angled approaches and stays inside the six-yard box. At close range he can plant and spread his arms and legs as your foot swings toward the ball. Once he commits, you have a moment to take the ball around him. More capable keepers close faster and can hold faster shots. A loose ball within reach can be scooped up, while a shot hard enough to bruise him can still rebound. In Freeroam he briefly holds a catch, then sends the ball back toward you.
+As you carry the ball toward goal, the keeper steps out to narrow the angle and covers the near post on angled approaches. If you back off or push a touch beyond your reach, he can step across the six-yard box to collect the loose ball with both gloves. He can also collect an unattended ball that rolls across him or settles near his line. At close range he can plant and spread his arms and legs as your foot swings toward the ball. Once he commits, you have a moment to take the ball around him. More capable keepers close faster and can hold faster shots. In Freeroam he brings a catch to his chest, then sends it back toward you.
 
 A direct kick, a fast body collision or a hard shot to the torso or head can knock him down. The fall follows the direction and point of contact. The keeper gets back to his feet and repositions for the next play.
 
@@ -75,6 +75,8 @@ Faster glancing shots can leave streaks. At 70 m/s or above, a direct ball hit c
 In Freeroam, spawning a ball lets the keeper finish his movement or get back up. He keeps any bruises and smaller wounds. A fresh keeper takes his place if he has lost a body part or has an open torso wound. In 3 Touch, every new chance restores him, including a same-spot retry. Blood stains stay on the pitch between chances and clear when you lose your last life, restart or leave.
 
 **3 TOUCH** starts each chance with a stationary ball and the player facing the guarded goal. You have three touches and three lives. Opening chances are central, 11–15 metres from the goal line. Scoring gradually introduces longer approaches, tighter angles and a more capable keeper. At 15 goals, starts average about 20.7 metres from the goal line, roughly 4.2 metres outside the penalty area. Starting depth remains bounded at 27 metres.
+
+Training obstacles start appearing at 10 goals. A firm drive can punch through a cardboard player. Steel mannequins and low hurdles can tip, bend, or break at the welds. On a missed chance the equipment stays where it fell, and you can shoot through an opening you made earlier. Scoring sets up the next layout.
 
 - Score to regain one life, up to your current life limit, and move to a new chance.
 - The goal counter sits in the middle of the HUD bar and rolls through every point in a goal award. Each number clicks into place, with a rising pitch on multi-point goals. The Freeroam Ability demo uses the same counter.

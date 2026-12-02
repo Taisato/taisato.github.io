@@ -12,6 +12,9 @@ const BALL_IMPACT = {strength: .40};
 // Leave room for the planted foot, reaching glove, and the forward part of a dive.
 const MAX_SET_DEPTH = FB.goalAreaDepth - 1.1;
 const MAX_SET_WIDTH = FB.goalWidth * .5 + FB.goalAreaDepth - 1.35;
+// A two-handed ground pickup has a shorter reach than a spread or a dive.
+const MAX_SCOOP_DEPTH = FB.goalAreaDepth - .46;
+const MAX_SCOOP_WIDTH = FB.goalWidth * .5 + FB.goalAreaDepth - .43;
 
 function smoothstep(start, end, value) {
   const t = footballClamp((value - start) / (end - start), 0, 1);
@@ -111,7 +114,7 @@ class FootballGoalkeeper {
     this._readTuning = {};
     this._committedTuning = {};
     this._closeRange = 0;
-    this._readyTarget = {x:0, z:this.homeZ, yaw:this.homeYaw, control:0};
+    this._readyTarget = {x:0, z:this.homeZ, yaw:this.homeYaw, control:0, loose:false};
     this.threat = {valid: false, x: 0, y: 1, time: 9};
     this.maxTravel = 0;
     this.saves = 0;
@@ -217,6 +220,7 @@ class FootballGoalkeeper {
 
   clearContacts() {
     this.possession.clear();
+    this._readyTarget.loose = false;
     this.state.block = 0; this.state.blockSide = 1;
     this._blockUntil = this._nextBlock = -Infinity;
     this.playerContact.reset();
@@ -390,6 +394,46 @@ class FootballGoalkeeper {
     this._capture();
   }
 
+  _markLooseBall(ball, attacker) {
+    if (!ball || this.incapacitated || this.possession.returningBall || this.state.block > .32) return false;
+    const p = ball.position, v = ball.velocity, end = this.goalEnd, line = end*FB.halfLength;
+    const depth = (line-p.z)*end;
+    if (depth <= -ball.radius || depth > FB.goalAreaDepth+3.5 || Math.abs(p.x) > MAX_SCOOP_WIDTH+3 ||
+        p.y > .48 || v.y > 1.35 || v.lengthSq() > Math.min(5.5,this.possession.catchSpeed(ball))**2) return false;
+    const gap = Math.hypot(p.x-this.position.x,p.z-this.position.z);
+    // Meet a roller where the gloves can get there. Re-read its actual roll
+    // every tick and shorten the lead as the keeper comes into reach.
+    const lead = Math.min(.72,Math.max(0,gap-.42)/this._tuning.rushSpeed)*.86;
+    const aimX = p.x + v.x*lead, aimZ = p.z + v.z*lead;
+    const aimDepth = (line-aimZ)*end;
+    if (aimDepth <= -ball.radius || aimDepth > FB.goalAreaDepth ||
+        Math.abs(aimX) > FB.goalWidth*.5+FB.goalAreaDepth) return false;
+    if (attacker) {
+      const dx = p.x-attacker.x, dz = p.z-attacker.z;
+      const distance = Math.hypot(dx,dz), body = this.playerContact.body;
+      const pursuer = body.valid ? (body.velocity.x*dx+body.velocity.z*dz)/Math.max(.01,distance) : 0;
+      // Respect the next touch of a player in control. A runner who can reach
+      // the ball first gets a little more room than someone backing away.
+      if (distance < (this._readyTarget.loose ? 1.13 : 1.48) ||
+          (pursuer > 1 && (distance-.9)/pursuer+.20 < (gap-.44)/this._tuning.rushSpeed)) return false;
+    }
+    const dx = aimX-this.position.x, dz = aimZ-this.position.z;
+    const distance = Math.hypot(dx,dz);
+    const fx = distance > .03 ? dx/distance : -Math.sin(this.state.yaw);
+    const fz = distance > .03 ? dz/distance : -Math.cos(this.state.yaw);
+    const mark = this._readyTarget;
+    // At the outer corners the two chalk lines meet. Let him plant diagonally
+    // inside them and reach the ball on the paint with both gloves.
+    const corner = smoothstep(MAX_SCOOP_WIDTH-.10,MAX_SCOOP_WIDTH+.24,Math.abs(aimX));
+    const width = MAX_SCOOP_WIDTH-.25*(1-corner);
+    const goalLine = .58-.13*corner-.09*(1-smoothstep(0,.15,aimDepth));
+    mark.x = footballClamp(aimX-.44*fx,-width,width);
+    mark.z = line-end*footballClamp(aimDepth+.44*fz*end,goalLine,MAX_SCOOP_DEPTH-.12*(1-corner));
+    mark.yaw = Math.atan2(-fx,-fz);
+    mark.control = 1;
+    return true;
+  }
+
   _markCarrier(ball, attacker) {
     const end = this.goalEnd, line = end * FB.halfLength;
     const depthNow = (line - this.position.z) * end, homeDepth = (line - this.homeZ) * end;
@@ -409,14 +453,8 @@ class FootballGoalkeeper {
         // A ball pushed clear of the feet buys a little more closing time.
         const touch = smoothstep(.5,2.4,ahead)*smoothstep(.7,3.4,inward);
         const lead = Math.min(1.65,.44*Math.max(0,inward,run))*(1-smoothstep(.15,1.3,-ahead));
-        const carrier = (1-smoothstep(10,12.35,playerRange-lead)) * (1-smoothstep(1.5+touch,3.8+.65*touch,ballToPlayer)) *
+        engage = (1-smoothstep(10,12.35,playerRange-lead)) * (1-smoothstep(1.5+touch,3.8+.65*touch,ballToPlayer)) *
           (1-smoothstep(.55,1.35,p.y)) * (1-smoothstep(5.5,9,speed));
-        // A loose ball can be collected even after its carrier peels away.
-        // Feather the pursuit at the edge of the area to avoid a sudden turn.
-        const loose = (1-smoothstep(MAX_SET_DEPTH+.5,FB.goalAreaDepth+.25,depth)) *
-          (1-smoothstep(MAX_SET_WIDTH+.4,MAX_SET_WIDTH+1,Math.abs(p.x))) *
-          (1-smoothstep(2.5,5,speed)) * (1-smoothstep(.42,.85,p.y));
-        engage = Math.max(carrier,loose);
         // Close along the angle bisector. Keep the ball a glove's reach in front
         // when there is room, or set on that same angle at the six-yard limit.
         const post = FB.goalWidth * .5;
@@ -486,7 +524,7 @@ class FootballGoalkeeper {
     return opening || s.block > .32;
   }
 
-  update(dt, ball, attacker, feet) {
+  update(dt, ball, attacker, feet, allowLooseClaim = true) {
     if (!this.enabled || !(dt > 0) || !Number.isFinite(dt)) return;
     dt = Math.min(dt, .05); this._fixedDt = dt;
     if(this.injuries.active)this.injuries.step(dt);
@@ -498,7 +536,9 @@ class FootballGoalkeeper {
       if(this.wounds.active)this.wounds.step(dt);
       return;
     }
-    this.possession.track(ball, dt);
+    const mark = this._readyTarget;
+    mark.loose = allowLooseClaim && this.state.phase === 'ready' && !this.possession.active && this._markLooseBall(ball, attacker);
+    this.possession.track(ball, dt, attacker);
     this._predictTimer -= dt;
     if (this._predictTimer <= 0) {
       this._predict(this.possession.active ? null : ball);
@@ -508,23 +548,38 @@ class FootballGoalkeeper {
     this._threatAge = this.threat.valid ? this._threatAge + dt : 0;
     const s = this.state;
     const blocking = this._updateBlock(dt,ball,attacker,feet);
-    const tuning = s.phase === 'ready' ? (this.threat.valid ? this._readTuning : this._tuning) : this._committedTuning;
+    const tuning = s.phase === 'ready' ? (this.threat.valid && !mark.loose ? this._readTuning : this._tuning) : this._committedTuning;
     this._wrongFooted = s.phase !== 'ready' && this.threat.valid &&
       (this.threat.x - this._diveStart.x) * s.side < -.35;
     if (this._wrongFooted) this._reverseDelayArmed = true;
     if (s.phase === 'ready' && this.possession.active) {
-      this.velocity.set(0, 0, 0); s.lateralSpeed = s.longitudinalSpeed = 0;
+      if (Number.isFinite(this.possession.returnYaw)) {
+        const turn = this.possession.returnYaw - s.yaw;
+        const shortest = Math.atan2(Math.sin(turn),Math.cos(turn));
+        s.yaw += footballClamp(shortest*(1-Math.exp(-7*dt)),-2.5*dt,2.5*dt);
+      }
+      // The final planted step finishes under the body after the gloves close.
+      // Keep that braking distance inside the same collection bounds.
+      const speed = this.velocity.length();
+      if (this.possession.caughtScoop > .2 && speed > .001) {
+        this.velocity.multiplyScalar(Math.max(0,1-dt*tuning.rushAcceleration/speed));
+        this.position.x = footballClamp(this.position.x+this.velocity.x*dt,-MAX_SCOOP_WIDTH,MAX_SCOOP_WIDTH);
+        const depth = FB.halfLength-this.goalEnd*(this.position.z+this.velocity.z*dt);
+        this.position.z = this.goalEnd*(FB.halfLength-footballClamp(depth,.36,MAX_SCOOP_DEPTH));
+      } else this.velocity.set(0,0,0);
+      s.lateralSpeed = this.velocity.x; s.longitudinalSpeed = this.velocity.z;
     } else if (s.phase === 'ready') {
-      const mark = this._markCarrier(ball, attacker);
+      if (!mark.loose) this._markCarrier(ball, attacker);
       const yawDelta = Math.atan2(Math.sin(mark.yaw - s.yaw), Math.cos(mark.yaw - s.yaw));
-      s.yaw += Math.abs(yawDelta) < .001 ? yawDelta : yawDelta * (1 - Math.exp(-7 * dt));
+      const turn = Math.abs(yawDelta) < .001 ? yawDelta : yawDelta * (1 - Math.exp(-7 * dt));
+      s.yaw += mark.loose ? footballClamp(turn,-4.4*dt,4.4*dt) : turn;
       const solidHits = Math.min(3, this.wounds.solidHits);
       const mobility = 1 - .018 * solidHits;
-      const incoming = this.threat.valid && this._threatAge >= tuning.reaction + .008 * solidHits &&
+      const incoming = !mark.loose && this.threat.valid && this._threatAge >= tuning.reaction + .008 * solidHits &&
         (mark.control < .35 || this.threat.time < .40);
       const target = incoming ? this.threat.x : mark.x;
       const setWidth = 2.68 + Math.max(0,(this.homeZ-this.position.z)*this.goalEnd) * .8;
-      const lateralLimit = setWidth + (MAX_SET_WIDTH-setWidth)*mark.control;
+      const lateralLimit = mark.loose ? MAX_SCOOP_WIDTH : setWidth + (MAX_SET_WIDTH-setWidth)*mark.control;
       const targetX = footballClamp(target, -lateralLimit, lateralLimit);
       const delta = targetX - this.position.x;
       const chipped = this.wounds.chippedLegs;
@@ -538,6 +593,15 @@ class FootballGoalkeeper {
       const depthAcceleration = tuning.rushAcceleration * mobility;
       const depthLimit = depth*this.goalEnd < 0 ? rushSpeed : 1.85*mobility;
       let depthSpeed = Math.sign(depth) * Math.min(depthLimit, Math.sqrt(2 * depthAcceleration * Math.abs(depth)));
+      if (mark.loose) {
+        // Turn into the approach, then shorten the last two steps so that the
+        // gloves take the ball in front of a balanced, nearly stationary body.
+        const remaining = Math.hypot(delta,depth);
+        const arrival = Math.min(3.9,rushSpeed/Math.max(.01,remaining));
+        const turnPace = 1-.70*smoothstep(.45,1.9,Math.abs(yawDelta));
+        desired = delta*arrival*turnPace;
+        depthSpeed = depth*arrival*turnPace;
+      }
       // Brake into the block, then regain balance before running again.
       if (blocking) {desired = 0; depthSpeed = 0;}
       if (mark.control > 0 && !incoming) {
