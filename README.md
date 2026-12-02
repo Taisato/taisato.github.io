@@ -64,7 +64,7 @@ Devious Fellow composed and produced the seven-track soundtrack. Open the pause 
 
 **Freeroam** starts you on the lit attacking half, facing the goalkeeper. Behind you, the turf and its markings gradually fade into the sky's horizon colour by the halfway line. Right-controller **A** spawns a new ball; keyboard **B** does the same.
 
-When you bring the ball within about 11 metres of the centre of goal, the keeper comes out to narrow the angle. He stays inside the six-yard box and retreats as you move away. More capable keepers close faster and can hold faster shots. A loose ball within reach can be scooped up, while a shot hard enough to bruise him can still rebound. In Freeroam he briefly holds a catch, then sends the ball back toward you.
+As you carry the ball toward goal or push a touch ahead, the keeper steps out to narrow the angle. He covers the near post on angled approaches and stays inside the six-yard box. At close range he can plant and spread his arms and legs as your foot swings toward the ball. Once he commits, you have a moment to take the ball around him. More capable keepers close faster and can hold faster shots. A loose ball within reach can be scooped up, while a shot hard enough to bruise him can still rebound. In Freeroam he briefly holds a catch, then sends the ball back toward you.
 
 A direct kick, a fast body collision or a hard shot to the torso or head can knock him down. The fall follows the direction and point of contact. The keeper gets back to his feet and repositions for the next play.
 

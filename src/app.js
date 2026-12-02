@@ -838,12 +838,13 @@ class FootballApp {
           const sampleTime=sampleAlpha*inputDt,elapsed=sampleTime-previousSampleTime;
           const inputRate=elapsed>0&&Math.abs(elapsed-FB.fixedStep)>1e-9?FB.fixedStep/elapsed:1;
           previousSampleTime=sampleTime;
-          this.goalkeeper.update(FB.fixedStep,this.physics.ball,roundResult ? null : this.controls.headWorld);
+          const feet=this.simulationFeet(sampleAlpha,inputRate);
+          this.goalkeeper.update(FB.fixedStep,this.physics.ball,roundResult ? null : this.controls.headWorld,
+            blocked||roundResult?null:feet);
           const possession=this.goalkeeper.possession;
           if(this.mode==='freeroam'&&possession.active&&this.goalkeeper.time-possession.heldSince>=1.35){
             possession.releaseForReturn(this.physics.ball,this.controls.headWorld);
           }
-          const feet=this.simulationFeet(sampleAlpha,inputRate);
           if(!blocked&&!roundResult){
             const impact=this.goalkeeper.collidePlayer(feet,sampleAlpha,inputRate);
             if(impact)this.handleEvent(impact);

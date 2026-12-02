@@ -18,6 +18,30 @@ function smoothstep(start, end, value) {
   return t * t * (3 - 2 * t);
 }
 
+// Read the visible boot approaching the ball. Subtract the player's travel
+// so that carrying the ball at a sprint does not look like a wind-up.
+function approachingBoot(ball, feet, goalZ) {
+  if (!feet) return false;
+  const p = ball.position, v = ball.velocity;
+  for (const foot of feet) {
+    if (!foot?.enabled) continue;
+    const dx = p.x - foot.position.x, dy = p.y - foot.position.y, dz = p.z - foot.position.z;
+    const distanceSq = dx*dx + dy*dy + dz*dz;
+    if (distanceSq > .85*.85 || distanceSq < .06*.06) continue;
+    const swingX = foot.velocity.x - foot.locomotionVelocity.x;
+    const swingY = foot.velocity.y - foot.locomotionVelocity.y;
+    const swingZ = foot.velocity.z - foot.locomotionVelocity.z;
+    if (dx*swingX + dy*swingY + dz*swingZ < 1.45*Math.sqrt(distanceSq) ||
+        -p.x*swingX + (goalZ-p.z)*swingZ < .55*Math.hypot(p.x,goalZ-p.z)) continue;
+    const vx = foot.velocity.x - v.x, vy = foot.velocity.y - v.y, vz = foot.velocity.z - v.z;
+    const speedSq = vx*vx + vy*vy + vz*vz;
+    if (speedSq < 1) continue;
+    const nearTime = (dx*vx + dy*vy + dz*vz) / speedSq;
+    if (nearTime > 0 && nearTime < .18 && distanceSq - nearTime*nearTime*speedSq < .22*.22) return true;
+  }
+  return false;
+}
+
 function setKeeperTuning(profile, skill, finale) {
   profile.reaction = .38 - .305 * skill;
   profile.predictionInterval = .09 - .055 * skill;
@@ -70,7 +94,7 @@ class FootballGoalkeeper {
       phase: 'ready', phaseProgress: 0, side: 1, targetHeight: 1,
       lateralSpeed: 0, longitudinalSpeed: 0, takeoffSpeed: 0, time: 0,
       reachTarget: new V(0, 1, this.homeZ - this.goalEnd * .36),
-      gather: 0, scoop: 0, carry: 0, gatherTarget: new V()
+      gather: 0, scoop: 0, carry: 0, gatherTarget: new V(), block: 0, blockSide: 1
     };
     this.possession = new KeeperPossession(this);
     this.previousState = this._newState();
@@ -157,7 +181,7 @@ class FootballGoalkeeper {
   _newState() {
     return {position: new FT.Vector3(), yaw: 0, phase: 'ready', phaseProgress: 0,
       side: 1, targetHeight: 1, lateralSpeed: 0, longitudinalSpeed: 0, takeoffSpeed: 0, time: 0, reachTarget: new FT.Vector3(),
-      gather: 0, scoop: 0, carry: 0, gatherTarget: new FT.Vector3()};
+      gather: 0, scoop: 0, carry: 0, gatherTarget: new FT.Vector3(), block: 0, blockSide: 1};
   }
 
   _copyState(target, source) {
@@ -168,6 +192,7 @@ class FootballGoalkeeper {
     target.longitudinalSpeed = source.longitudinalSpeed;
     target.gather = source.gather; target.scoop = source.scoop; target.carry = source.carry;
     target.gatherTarget.copy(source.gatherTarget);
+    target.block = source.block; target.blockSide = source.blockSide;
   }
 
   reset() {
@@ -192,6 +217,8 @@ class FootballGoalkeeper {
 
   clearContacts() {
     this.possession.clear();
+    this.state.block = 0; this.state.blockSide = 1;
+    this._blockUntil = this._nextBlock = -Infinity;
     this.playerContact.reset();
     this.injuries.clearContacts();
     this._lastImpact = -10;
@@ -320,6 +347,8 @@ class FootballGoalkeeper {
     if (!this.ragdoll.hit(this.visual.landmarks, velocity, point, capsule, this._fixedDt, options)) return false;
     this.possession.clear();
     this.visual.captureRagdollPose();
+    this.state.block = 0;
+    this._blockUntil = this._nextBlock = -Infinity;
     this._ragdollHandoff = false;
     this._lastRagdollImpact = this.time;
     this.velocity.set(0, 0, 0); this.state.lateralSpeed = this.state.longitudinalSpeed = this.state.takeoffSpeed = 0;
@@ -368,10 +397,19 @@ class FootballGoalkeeper {
     let targetDepth = homeDepth, facing = this.homeYaw;
     if (ball && attacker) {
       const p = ball.position, depth = (line - p.z) * end;
-      if (depth > 0 && depth < 15 && p.y < 1.35) {
+      if (depth > 0 && depth < 16 && p.y < 1.35) {
         const speed = ball.velocity.length(), ballToPlayer = Math.hypot(p.x-attacker.x,p.z-attacker.z);
         const playerRange = Math.hypot(attacker.x,line-attacker.z);
-        const carrier = (1-smoothstep(9.2,11.8,playerRange)) * (1-smoothstep(1.5,3.8,ballToPlayer)) *
+        const gx = -attacker.x/Math.max(.01,playerRange), gz = (line-attacker.z)/Math.max(.01,playerRange);
+        const inward = ball.velocity.x*gx + ball.velocity.z*gz;
+        const body = this.playerContact.body;
+        const run = body.valid ? body.velocity.x*gx + body.velocity.z*gz : 0;
+        const ahead = (p.x-attacker.x)*gx + (p.z-attacker.z)*gz;
+        // Take the first stride while the attacker travels to the next touch.
+        // A ball pushed clear of the feet buys a little more closing time.
+        const touch = smoothstep(.5,2.4,ahead)*smoothstep(.7,3.4,inward);
+        const lead = Math.min(1.65,.44*Math.max(0,inward,run))*(1-smoothstep(.15,1.3,-ahead));
+        const carrier = (1-smoothstep(10,12.35,playerRange-lead)) * (1-smoothstep(1.5+touch,3.8+.65*touch,ballToPlayer)) *
           (1-smoothstep(.55,1.35,p.y)) * (1-smoothstep(5.5,9,speed));
         // A loose ball can be collected even after its carrier peels away.
         // Feather the pursuit at the edge of the area to avoid a sudden turn.
@@ -406,14 +444,49 @@ class FootballGoalkeeper {
     }
     // Set at the depth already earned once the ball is in flight. Retreat
     // when the attack recedes or a lofted ball has gone over the keeper.
-    if (this.threat.valid && engage < .2) targetDepth = this._setDepth;
+    if (this.threat.valid && engage < .015) targetDepth = this._setDepth;
     const mark = this._readyTarget;
     mark.x = groundTargetX; mark.z = line - end * targetDepth;
     mark.yaw = facing; mark.control = engage;
     return mark;
   }
 
-  update(dt, ball, attacker) {
+  _updateBlock(dt, ball, attacker, feet) {
+    const s = this.state;
+    const free = s.phase === 'ready' && !this.possession.gathering && !this.incapacitated;
+    if (!free || !attacker || !ball) this._blockUntil = -Infinity;
+    else if (this.time >= this._nextBlock && s.block === 0) {
+      const p = ball.position, dx = p.x-this.position.x, dz = p.z-this.position.z;
+      const sin = Math.sin(s.yaw), cos = Math.cos(s.yaw);
+      const forward = -dx*sin-dz*cos, lateral = dx*cos-dz*sin;
+      // The final keeper stays on his feet longer: selling out for a block a
+      // stride too early leaves an experienced shooter two open corners.
+      const radius = 3.25 + .85*this._skill - 1.65*this._finale;
+      if (forward > .12 && forward < radius && Math.abs(lateral) < .70 + .52*forward && p.y < 1.50 &&
+          Math.hypot(attacker.x-this.position.x,attacker.z-this.position.z) < radius+.7) {
+        const speedSq = ball.velocity.lengthSq();
+        const swing = speedSq < 7*7 && Math.hypot(attacker.x-p.x,attacker.z-p.z) < 1.65 &&
+          approachingBoot(ball,feet,this.goalEnd*FB.halfLength);
+        // A fast, close central release can also be met with the spread. A
+        // high chip or a shot outside the body still calls for a regular save.
+        const t = this.threat;
+        const release = t.valid && t.time > 0 && t.time < .11+.05*this._skill &&
+          this._threatAge >= .045-.019*this._skill && Math.abs(t.x-this.position.x) < 1.02-.47*this._finale && t.y < 1.28 &&
+          speedSq > this.possession.catchSpeed(ball)**2;
+        if (swing || release) {
+          const side = release ? (t.x-this.position.x)*cos+.36*this.goalEnd*sin : lateral;
+          s.blockSide = Math.abs(side) > .035 ? Math.sign(side) : (lateral < 0 ? -1 : 1);
+          this._blockUntil = this.time+.30;
+          this._nextBlock = this.time+.69;
+        }
+      }
+    }
+    const opening = this.time < this._blockUntil;
+    s.block = footballClamp(s.block + dt*(opening ? 6.5+2*this._skill : -4.8),0,1);
+    return opening || s.block > .32;
+  }
+
+  update(dt, ball, attacker, feet) {
     if (!this.enabled || !(dt > 0) || !Number.isFinite(dt)) return;
     dt = Math.min(dt, .05); this._fixedDt = dt;
     if(this.injuries.active)this.injuries.step(dt);
@@ -434,6 +507,7 @@ class FootballGoalkeeper {
     else this.threat.time = Math.max(0, this.threat.time - dt);
     this._threatAge = this.threat.valid ? this._threatAge + dt : 0;
     const s = this.state;
+    const blocking = this._updateBlock(dt,ball,attacker,feet);
     const tuning = s.phase === 'ready' ? (this.threat.valid ? this._readTuning : this._tuning) : this._committedTuning;
     this._wrongFooted = s.phase !== 'ready' && this.threat.valid &&
       (this.threat.x - this._diveStart.x) * s.side < -.35;
@@ -464,6 +538,8 @@ class FootballGoalkeeper {
       const depthAcceleration = tuning.rushAcceleration * mobility;
       const depthLimit = depth*this.goalEnd < 0 ? rushSpeed : 1.85*mobility;
       let depthSpeed = Math.sign(depth) * Math.min(depthLimit, Math.sqrt(2 * depthAcceleration * Math.abs(depth)));
+      // Brake into the block, then regain balance before running again.
+      if (blocking) {desired = 0; depthSpeed = 0;}
       if (mark.control > 0 && !incoming) {
         const pace = Math.hypot(desired,depthSpeed);
         if (pace > rushSpeed) {desired *= rushSpeed/pace; depthSpeed *= rushSpeed/pace;}
@@ -484,7 +560,7 @@ class FootballGoalkeeper {
       // Set first, then push off. A central ball is blocked by the ready body;
       // lateral and low balls prompt the actual sideways save animation.
       const dx = this.threat.x - this.position.x;
-      if (incoming && !this.possession.gathering && Math.abs(yawDelta) < .34 + .14 * this._finale && this.threat.time < tuning.diveLead && this.threat.time > .055 &&
+      if (incoming && !blocking && !this.possession.gathering && Math.abs(yawDelta) < .34 + .14 * this._finale && this.threat.time < tuning.diveLead && this.threat.time > .055 &&
           (Math.abs(dx) > .48 || this.threat.y < .55 || this.threat.y > 1.82 - .19 * this._finale)) this._beginSave();
     } else {
       this._phaseTime += dt;
@@ -539,6 +615,7 @@ class FootballGoalkeeper {
     s.gather = a.gather + (b.gather - a.gather) * alpha;
     s.scoop = a.scoop + (b.scoop - a.scoop) * alpha;
     s.carry = a.carry + (b.carry - a.carry) * alpha;
+    s.block = a.block + (b.block - a.block) * alpha;
     if (a.phase === b.phase) s.phaseProgress = a.phaseProgress + (b.phaseProgress - a.phaseProgress) * alpha;
     this.visual.updatePose(s,alpha);
     if(this.wounds.active)this.wounds.render(alpha);

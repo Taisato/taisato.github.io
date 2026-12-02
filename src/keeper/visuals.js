@@ -140,8 +140,12 @@ class FootballGoalkeeperVisual {
       reach=1;settle=1;recover=this.smooth(0,1,t);roll=1.48*(1-this.smooth(0,.65,t));hipY=this.mix(.238,.50,this.smooth(0,.50,t));hipY=this.mix(hipY,.884,this.smooth(.45,1,t));
     }
     const activeDive=reach*(1-recover),fw=this.footwork;
+    // Drop behind the planted leg. The opposite boot attacks the low ball
+    // while the arms stay free to cover either side of the upper body.
+    const block=(state.block||0)*(1-activeDive)*(1-(state.gather||0));
+    const blockSide=state.blockSide<0?-1:1;
     const scoop=(state.scoop||0)*(1-activeDive);
-    hipY-=.48*scoop;
+    hipY-=.48*scoop+.44*block;
     const feetWeight=alpha===null?0:phase==='ready'?1:phase==='push'?1-push:0;
     if(alpha===null)alpha=1; // The ragdoll stands into a stationary ready pose.
     const effort=this.mix(fw.previousEffort,fw.effort,alpha)*feetWeight;
@@ -162,6 +166,10 @@ class FootballGoalkeeperVisual {
         // When one leg trails a wide shuffle the hips sink, keeping the
         // planted sole on the grass and leaving a bend in the supporting knee.
         hipY=Math.min(hipY,a.y+Math.sqrt(Math.max(.18,.857**2-(a.x-sway-f.side*.095)**2-a.z**2)));
+      }
+      if(block>0&&f.side===blockSide){
+        a.lerp(this.v3.set(f.side*.83,.083,-.18),block);
+        a.y+=.072*Math.sin(Math.PI*block);
       }
     }
     const legLead=this.ankleTargets[1].z-this.ankleTargets[0].z;
@@ -186,10 +194,13 @@ class FootballGoalkeeperVisual {
       }
       const f=fw.feet[i],bootYaw=f.previousYaw+Math.atan2(Math.sin(f.yaw-f.previousYaw),Math.cos(f.yaw-f.previousYaw))*alpha-yaw;
       const footQ=bones.foot.quaternion;this.rotate(footQ,-.04+feetWeight*this.mix(f.previousPitch,f.pitch,alpha),sg*.08+feetWeight*Math.atan2(Math.sin(bootYaw),Math.cos(bootYaw)),0);if(activeDive>0)footQ.slerp(this.q.copy(this.bodyQ).multiply(this.q2.setFromAxisAngle(this.xAxis,sg===dir?-.27:.24)),activeDive);
+      if(block>0&&sg===blockSide)footQ.slerp(this.q.setFromAxisAngle(this.up,-sg*.54),block);
       const clearance=FootballBoots.groundClearance(footQ,hand)/(FootballBoots.authorScale*this.scale);ankle.y=Math.max(ankle.y,clearance);
       // Clamp after sole support correction; this keeps the ankle continuous
       // with the shin rather than floating a separately rendered boot.
-      this.v3.set(0,.04,-1).applyQuaternion(this.bodyQ);this.solveJoint(hip,ankle,.43,.44,this.v3,knee);this.aimBone(bones.thigh,hip,knee);this.aimBone(bones.shin,knee,ankle);
+      this.v3.set(0,.04,-1).applyQuaternion(this.bodyQ);
+      if(block>0&&sg!==blockSide)this.v3.lerp(this.v4.set(-sg*.72,-.38,-.58),block);
+      this.solveJoint(hip,ankle,.43,.44,this.v3,knee);this.aimBone(bones.thigh,hip,knee);this.aimBone(bones.shin,knee,ankle);
       bones.knee.position.copy(knee);bones.knee.quaternion.copy(bones.thigh.quaternion).slerp(bones.shin.quaternion,.5);
       this.boots[i].position.copy(ankle);this.boots[i].quaternion.copy(footQ);
       const shoulder=bones.upperArm.position,wrist=bones.hand.position,elbow=bones.forearm.position;
@@ -197,6 +208,10 @@ class FootballGoalkeeperVisual {
       wrist.set(sg*(.32-.035*push),hipY+.13-.025*push,-.34+.035*push);
       wrist.z-=sg*footballClamp(legLead*.19,-.088,.088)*feetWeight;
       wrist.x+=weight*.014;wrist.y+=effort*.030+sg*weight*.015;
+      if(block>0){
+        this.v3.set(sg*.47,.18,-.12).applyQuaternion(this.upperQ).add(shoulder);
+        wrist.lerp(this.v3,block);
+      }
       if(activeDive>0){
         // Work from the frozen predicted ball point, but solve a fixed-length
         // arm: unreachable shots remain genuinely unreachable.
