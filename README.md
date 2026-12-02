@@ -70,7 +70,7 @@ In **Settings → Audio → Soundtrack**, select a song you've heard to play it.
 
 Reaching 100 goals completes the base game. After the first victory credits, you can continue the same run. **Settings → Other → Reset progress** clears your listening history and resets the soundtrack's opening and ending.
 
-**Freeroam** starts you on the lit attacking half, facing the goalkeeper. Behind you, the turf and its markings gradually fade into the sky's horizon colour by the halfway line. When the ball disappears there, it returns to playable turf. With Ability demo active, crossing that boundary counts as an out. To spawn a new ball yourself, press **A** on the right controller.
+**Freeroam** starts you on the lit attacking half, facing the goalkeeper. Behind you, the turf and its markings fade into the sky's horizon colour over the final 28 metres before halfway. When the ball disappears there, it returns to playable turf. With Ability demo active, crossing that boundary counts as an out. To spawn a new ball yourself, press **A** on the right controller.
 
 Open **Settings → Gameplay → Obstacles** beside **Abilities** to place a **Cardboard player**, **Yellow steel mannequin**, or **Low hurdle** on open turf in front of you. You can place up to six, including obstacles selected before entering the pitch. Damage stays when you respawn the ball. Choose **Clear obstacles** to remove the setup.
 
@@ -113,7 +113,7 @@ Lilac outlines identify pinned upgrades. Rare upgrades have a gold outline with 
 
 Each draft with an open slot has a 20% chance to offer one rare upgrade. The starting choices are **1 Life Slot**, **Extra Touch** and **Power Strike**. Three more rares unlock at personal bests of 25, 50 and 75. Picking a rare leaves its slot open. A rare that grants a once-per-draft action or a multiplier can be equipped once. Other rares stack.
 
-Bonus goals add together. For example, a first-touch goal from outside the box counts for three with First-Time Finish I and Double From Distance I. A multi-point finish counts as one scoring chance for streaks. Up to two bonus touches from a goal can carry into the next chance.
+Bonus goals add together. For example, a first-touch goal from outside the box counts for three with First-Time Finish I and Double From Distance I. Up to two bonus touches from a goal can carry into the next chance.
 
 Each run mixes the order of its cooler skies. The sky and pitch lighting change every ten goals, after the ability pick or when the next chance begins if the build is complete. The opening pick at one goal leaves the sky as it was. From 50 goals, the colors grow warmer, reaching Crimson at 90. Beyond 100 goals, the skies continue rotating through the warmest colors.
 
@@ -123,11 +123,11 @@ The ten starting trees are listed below.
 | --- | --- | --- | --- |
 | First-Time Finish | Score with a genuine strike on first contact to add one goal. | Your opening strike gains 10% forward pace. | Keep the bonus with an immediate airborne finish after a keeper parry. |
 | Double From Distance | Score from outside the penalty area to add one goal. | Shots struck from outside the penalty area launch with 10% more forward pace. | Score from 23 m or farther to bank a same-spot retry for an outside shot that goes straight out. |
-| Bend It | Add 10% sideways curve to spinning shots. | Increase the curve bonus to 20%. | Low curlers retain their sidespin on the first bounce. |
+| Wanna see a right curve? | Add 10% sideways curve to spinning shots. | Increase the curve bonus to 20%. | Low curlers retain their sidespin on the first bounce. |
 | Grass Cutter | Firm ground shots have up to 40% less rolling resistance. | Increase the rolling resistance reduction to 55%. | Drive a knee-high ball downward to activate the bonus on landing. |
 | Volley Boost | Airborne strikes gain 25% shot strength. | Keep the volley bonus for 0.25 s after a bounce. | Downward volleys retain more forward pace. |
 | Woodwork Credit | The first post or bar hit each chance refunds one touch. | A shot out directly off the frame costs a life but carries one touch to the next chance. | A goal scored off a post or the crossbar adds one goal. |
-| Quick Feet | Move 10% faster. | Move 25% faster for 2 s after a frame hit or keeper parry. | Your first recovery touch is free once per chance. |
+| Room Runner | Move 10% faster. | Move 25% faster for 2 s after a frame hit or keeper parry. | Your first recovery touch is free once per chance. |
 | Touch Window | Add 0.5 s to the gap needed to count a new touch. | Gentle touches open a 1.5 s window for your next touch or shot. | Shots gain 10% power for each earlier touch in the same window. |
 | Keeper Setback | Lower the keeper difficulty by five goal levels. | The keeper takes 0.12 s longer to reverse after committing. | Once per chance, a wrong-footed keeper parries a ball they would have caught. |
 | Last Chance | Once per run, a miss on your last life gives a same-spot retry. | Start a chance or retry on your last life with one extra touch. | Your run can use two retries in total. |
@@ -136,7 +136,9 @@ Touch Window counts separate contacts from either foot. At phase III, two quick 
 
 Kick with either tracked boot and squeeze its trigger past halfway for an instep. An instep volley connects while the ball is airborne.
 
-Quick Feet increases movement speed. Its extra run-up speed can add up to 10% to the forward pace of a shot compared with the same swing and contact at ordinary running speed. A stationary swing gets no extra pace from Quick Feet.
+Room Runner increases movement speed. Its extra run-up speed can add up to 10% to the forward pace of a shot compared with the same swing and contact at ordinary running speed. A stationary swing gets no extra pace from Room Runner.
+
+**Dragshot expert** unlocks at a high score of 70. Carry the ball along the turf with one boot, then accelerate that same boot to launch it. Phase I gives the dragshot 25% more launch speed. Phase II raises that bonus to 50% total. At Phase III a goal from that dragshot earns one additional goal.
 
 ### Freeroam ability switcher
 
@@ -156,7 +158,7 @@ Damage lasts for the **whole 3 TOUCH run**. Scoring, losing one life and advanci
 
 ## Boot contact and flight
 
-Player shots launch at 75% of their resolved speed, giving an unboosted shot a maximum launch speed of 28.5 m/s. The general ball physics ceiling remains 38 m/s. Firm drives shed excess upward speed progressively at launch. Low lifts use the usual contact response. Rising swings and airborne contacts allow extra height.
+Player shots launch at 85% of their resolved speed, giving an unboosted shot a maximum launch speed of 32.3 m/s. The general ball physics ceiling remains 38 m/s. Firm drives shed excess upward speed progressively at launch. Low lifts use the usual contact response. Rising swings and airborne contacts allow extra height.
 
 After a strike leaves the boot, sidespin can increase its flight pace by up to 8%. Firm shots headed high gain up to another 12% pace as their projected peak rises. This shortens travel time while preserving the flight path.
 
