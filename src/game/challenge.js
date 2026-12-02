@@ -111,7 +111,7 @@ class FootballChallenge {
     if(this.drafts)this.skyOrder=rollSkyOrder(()=>this._random());
     this.rewardSlots=emptyAbilitySlots();this.rewardChoices=EMPTY_REWARDS;this._acceptedRewards=0;this.rerollsLeft=0;
     this._chanceBonusTouches=0;this._nextWoodworkTouches=0;
-    this._scoringStreak=0;this._goalCarry=null;
+    this._goalCarry=null;
     this._lastChanceRetries=0;this._distanceProtected=false;
     this._practiceLifeCredit=this.maxLives;
     this.active=true;this.score=0;this.lives=this.maxLives;this.round=0;this.time=0;
@@ -143,7 +143,6 @@ class FootballChallenge {
     this.setPracticeBuild(levels);
     if(!this.active||this.phase==='gameover')return this.start();
     if(this.outcome==='retry'){this._resetAttempt();return this.chance;}
-    if(this.phase==='ready'||this.phase==='live')this._scoringStreak=0;
     return this._newPracticeChance();
   }
 
@@ -193,7 +192,7 @@ class FootballChallenge {
     this._nextWoodworkTouches=0;
     const carry=this._goalCarry,e=this.effects;
     this._chanceGoalTouches=carry?Math.min(MAX_GOAL_CARRY_TOUCHES,
-      (carry.streak?e.streakTouch:0)+(carry.corner?e.cornerTouch:0)+(carry.lastShot?e.lastShotCarry:0)):0;
+      (carry.corner?e.cornerTouch:0)+(carry.lastShot?e.lastShotCarry:0)):0;
     this._goalCarry=null;
     this._resetAttempt();
   }
@@ -246,21 +245,26 @@ class FootballChallenge {
     const time=Number.isFinite(event.time)?event.time:this.time;
     const gap=time-this._lastPhysicalTouchTime;
     const gentle=!event.shot&&(event.control??(Number.isFinite(event.speed)&&event.speed<=2.2));
-    const inWindow=continuesTouchWindow(gap,this.effects,gentle,this._lastTouchGentle);
+    // Releasing a ball still on the same boot updates the shot that can score.
+    // The setup already paid for this contact, however long the drag lasted.
+    const continued=event.continuedContact===true&&this._physicalTouches>0;
+    const inWindow=continued||continuesTouchWindow(gap,this.effects,gentle,this._lastTouchGentle);
     // The required gap is shared by both feet. Every physical contact slides
     // the window forward, including contacts in the same touch sequence.
     this._lastPhysicalTouchTime=time;this._lastTouchGentle=gentle;
     this.lastTouchTime=this.time;this.settledAge=0;
     this.phase='live';
-    this._physicalTouches++;
+    if(!continued){
+      this._physicalTouches++;
+      this._lastTouchSpentFinal=false;
+    }
     // The latest ball contact owns the finish, even during the touch cooldown.
     this._lastTouchLeft=event.footId==='left';
     this._lastShot=event.shot===true?event:null;
-    this._lastTouchSpentFinal=false;
     this._lastTouchInstepVolley=event.shot===true&&event.instep===true&&event.airborne===true;
     const isAirborne=event.airborne??(event.position?.y>FB.ballRadius+.05);
     const parryFinish=this.effects.firstTimeParry&&event.shot&&isAirborne&&this.time<=this._firstTimeParryUntil;
-    this._firstTimeQualified=!!event.shot&&(this._physicalTouches===1||!!parryFinish);
+    this._firstTimeQualified=!!event.shot&&!event.dragshot&&(this._physicalTouches===1||!!parryFinish);
     if(parryFinish)this._firstTimeRescueUsed=true;
     this._firstTimeParryUntil=-Infinity;
 
@@ -279,12 +283,13 @@ class FootballChallenge {
       }else{
         if(this.touches===0)return true;
         this.touches--;
-        this._lastTouchSpentFinal=this.touches===0&&this._lastShot!==null;
+        this._lastTouchSpentFinal=this.touches===0;
       }
     }
     if(gentle&&event.boxEntry&&this.effects.boxRefund&&!this._boxRefundUsed){
       this._boxRefundUsed=true;
       this.touches=Math.min(this.maxTouches,this.touches+1);
+      this._lastTouchSpentFinal=false;
     }
     return false;
   }
@@ -315,8 +320,7 @@ class FootballChallenge {
     const e=this.effects,shot=this._lastShot;
     const high=y>=FB.goalHeight*2/3,outer=Math.abs(x)>=FB.goalWidth/6,corner=high&&outer;
     const lastLife=this.lives===1;
-    this._scoringStreak++;
-    const pair=this._scoringStreak%2===0;
+    const finalStrike=!!shot&&this._lastTouchSpentFinal;
     let points=1+e.bonusGoal;
     if(e.firstTimeFinish&&this._firstTimeQualified)points++;
     if(e.doubleFromDistance&&this._lastTouchOutsideBox)points++;
@@ -326,15 +330,15 @@ class FootballChallenge {
     if(e.boxGoal&&shot?.boxShot)points++;
     if(e.reboundGoal&&shot?.reboundShot)points++;
     if(e.farGoal&&outer&&shot?.farSide===Math.sign(x))points++;
-    if(e.streakGoal&&this._scoringStreak%3===0)points++;
+    if(e.dragshotGoal&&shot?.dragshot)points++;
     if(e.cornerGoal&&corner)points++;
-    if(e.clutchGoal&&lastLife&&this._lastTouchSpentFinal)points++;
+    if(e.clutchGoal&&lastLife&&finalStrike)points++;
     if(e.doubleGoals)points*=2;
     this.goalValue=points;this.score+=points;
     if(this.drafts)this.highScore=Math.max(this.highScore,this.score);
-    const healing=1+(pair?e.streakHeal:0)+(high?e.highHeal:0)+(lastLife?e.clutchHeal:0);
+    const healing=1+(high?e.highHeal:0)+(lastLife?e.clutchHeal:0);
     this.lives=Math.min(this.maxLives,this.lives+healing);
-    this._goalCarry={streak:pair&&!!e.streakTouch,corner:corner&&!!e.cornerTouch,lastShot:this._lastTouchSpentFinal&&!!e.lastShotCarry};
+    this._goalCarry={corner:corner&&!!e.cornerTouch,lastShot:finalStrike&&!!e.lastShotCarry};
     if(e.distanceProtection&&this._shotDistance>=DISTANCE_BANK_METERS)this._distanceProtected=true;
   }
 
@@ -350,7 +354,7 @@ class FootballChallenge {
       if(outcome==='out'&&this._lastFrameEnd)this._nextWoodworkTouches=this.effects.woodworkCarry;
       this.lives=Math.max(0,this.lives-1);
     }
-    if(outcome!=='goal'){this._scoringStreak=0;this._goalCarry=null;}
+    if(outcome!=='goal')this._goalCarry=null;
     this.outcome=outcome;this.resultAge=0;
     this.phase=this.lives>0?'result':'gameover';
     this._motion=null;this._motionObserved=false;

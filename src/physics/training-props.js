@@ -357,6 +357,7 @@ export class TrainingObstacles {
     const ball=physics.ball,p=ball.position,v=ball.velocity;
     for(const prop of this.props){
       if(!this.sweep(prop,start,p,ball.radius,a0,a1))continue;
+      if(physics.heldDrag)physics.releaseHeldDrag();
       const n=this.normal;
       const fullStep=h/Math.max(.00001,a1-a0);
       this.surface.copy(this.contact).applyQuaternion(prop.quaternion);

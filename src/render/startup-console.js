@@ -10,10 +10,10 @@ export function smoothstep(start, end, value) {
 const POST = [
   [.32 / 6.10, 'probe  xr/display',        'STEREO'],
   [.80 / 6.10, 'bind   xr/reference',      'LOCAL FLOOR'],
-  [1.20 / 6.10, 'mount  input/controllers', 'READY'],
-  [2.20 / 6.10, 'load   pitch/physics',     'READY'],
+  [1.20 / 6.10, 'Initialise brainlocker.exe', 'RESIDENT'],
+  [2.20 / 6.10, 'bind   player/session',    'PERMANENT'],
   [3.23 / 6.10, 'route  audio/output',      'READY'],
-  [4.65 / 6.10, 'align  display/plates',    'R G B'],
+  [4.65 / 6.10, 'probe  exit/return',       'NO ROUTE'],
   [5.34 / 6.10, 'exec   third-touch',       'RUN']
 ];
 

@@ -28,7 +28,8 @@ class FootballProgression {
     this.startupComplete ||= record.startupComplete===true;
     if(Array.isArray(record.seen)){
       for(const ability of milestones){
-        if((record.allUnlocked===true||ability.unlockAt<=record.highScore)&&record.seen.includes(ability.id))this.seen.add(ability.id);
+        const seen=record.seen.includes(ability.id)||(ability.previousId&&record.seen.includes(ability.previousId));
+        if((record.allUnlocked===true||ability.unlockAt<=record.highScore)&&seen)this.seen.add(ability.id);
       }
     }
     return reset||boot!==this.startupComplete||all!==this.allUnlocked||before!==this.highScore||count!==this.seen.size;

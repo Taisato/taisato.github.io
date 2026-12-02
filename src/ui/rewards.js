@@ -385,11 +385,11 @@ class FootballRewardPicker {
       }
       if (state.next) {
         c.beginPath(); c.rect(x + 11, y + 62, w - 22, 76); c.clip();
-        label(c, cardTitle(state.entry), cx, y + 100 - 66 * state.progress, 24, UI.white, 'center', 780);
-        label(c, cardTitle(state.next), cx, y + 166 - 66 * state.progress, 24, UI.lilac, 'center', 780);
+        label(c, cardTitle(state.entry), cx, y + 100 - 66 * state.progress, 24, UI.white, 'center', 780, w - 24);
+        label(c, cardTitle(state.next), cx, y + 166 - 66 * state.progress, 24, UI.lilac, 'center', 780, w - 24);
       } else {
         label(c, this.stageLabel(choice), cx, y + 26, 18, choice.rare ? RARE_GOLD : UI.mint, 'center', 700);
-        label(c, cardTitle(choice), cx, y + 65, 24, choice.closed ? UI.muted : UI.white, 'center', 800);
+        label(c, cardTitle(choice), cx, y + 65, 24, choice.closed ? UI.muted : UI.white, 'center', 800, w - 24);
         c.font = '500 21px Arial, "Liberation Sans", sans-serif';
         const lines = linesFor(c, choice.description, w - 30);
         lines.forEach((line, row) => label(c, line, cx, y + 105 + row * 23, 21, UI.muted, 'center', 500));

@@ -219,8 +219,9 @@ class FootballField {
   updateBall(ball) {
     this.ballMesh.position.copy(ball.position);
     this.ballMesh.quaternion.copy(ball.orientation);
-    const light = pitchFloodlight(ball.position.x, ball.position.z);
-    const opacity = runoffOpacity(light);
+    const {x,z} = ball.position, perimeter = perimeterFloodlight(x,z);
+    const light = pitchFloodlight(x,z,perimeter);
+    const opacity = runoffOpacity(perimeter,z);
     // Keep the opaque depth pass for play. In deep shade let the turf or sky
     // show through the ball, including the specular highlights on its panels.
     const material = opacity < 1 ? this.fadingBallMaterial : this.ballMaterial;

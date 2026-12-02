@@ -681,7 +681,7 @@ class FootballApp {
       this.spawnPoint.copy(this.controls.headWorld).addScaledVector(this.controls.forward,.72);
       this.spawnPoint.x=footballClamp(this.spawnPoint.x,-FB.halfWidth+.5,FB.halfWidth-.5);
       // Even if the player walked into the unlit half, return a visible ball.
-      this.spawnPoint.z=footballClamp(this.spawnPoint.z,-FB.halfLength+.7,-FB.halfwayFadeMetres*.5);
+      this.spawnPoint.z=footballClamp(this.spawnPoint.z,-FB.halfLength+.7,-FB.freeroamSpawnInset);
       this.spawnPoint.y=FB.ballRadius+.025;this.practiceSpawn.copy(this.spawnPoint);
     }
     if(this.hasPracticeAbilities||this.practice.active){

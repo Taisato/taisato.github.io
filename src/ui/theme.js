@@ -6,7 +6,12 @@ function panel(c,w,h){
  c.fillStyle='#7489a7';for(const [x,y]of[[.83,.12],[.94,.44],[.71,.08],[.91,.73]])c.fillRect(w*x,h*y,2,2);c.restore();
  c.fillStyle=UI.mint;c.fillRect(32,1,72,4);c.fillStyle=UI.lilac;c.fillRect(108,1,28,4);
 }
-function label(c,value,x,y,size=24,color=UI.white,align='left',weight=600){c.fillStyle=color;c.font=weight+' '+size+'px Arial, "Liberation Sans", sans-serif';c.textAlign=align;c.textBaseline='middle';c.fillText(value,x,y);}
+function label(c,value,x,y,size=24,color=UI.white,align='left',weight=600,maxWidth){
+ c.fillStyle=color;c.font=weight+' '+size+'px Arial, "Liberation Sans", sans-serif';
+ c.textAlign=align;c.textBaseline='middle';
+ if(maxWidth===undefined)c.fillText(value,x,y);
+ else c.fillText(value,x,y,maxWidth);
+}
 function creditLine(c,text,x,y,size,centered=false){
  const dash=text.indexOf(' - ');
  if(dash<0){label(c,text,x,y,size,UI.muted,centered?'center':'left',500);return;}

@@ -11,7 +11,7 @@ const THREE_TOUCH_TREES = Object.freeze([
     ['Shots from outside the penalty area gain 10% forward pace.', {outsideShotPace: .10}],
     ['Score from 23 m or farther to bank a retry for an outside shot that goes straight out.', {distanceProtection: 1}]
   ]],
-  ['bend-it', 'Bend It', [
+  ['bend-it', 'Wanna see a right curve?', [
     ['Add 10% sideways curve to spinning shots.', {curve: .10}],
     ['Increase the curve bonus to 20%.', {curve: .10}],
     ['Low curlers retain their sidespin on the first bounce.', {lowCurveBounce: 1}]
@@ -31,7 +31,7 @@ const THREE_TOUCH_TREES = Object.freeze([
     ['A shot out directly off the frame costs a life but carries one touch to the next chance.', {woodworkCarry: 1}],
     ['Score off a post or the crossbar to add one goal.', {woodworkGoal: 1}]
   ]],
-  ['quick-feet', 'Quick Feet', [
+  ['quick-feet', 'Room Runner', [
     ['Move 10% faster.', {playerSpeed: .10}],
     ['Move 25% faster for 2 s after a frame hit or keeper parry.', {recoverySpeedBonus: .15}],
     ['Your first recovery touch is free once per chance.', {freeRecoveryTouch: 1}]
@@ -81,11 +81,11 @@ const THREE_TOUCH_TREES = Object.freeze([
     ['That cross-goal shot also gains 10% forward pace.', {farPace: .10}],
     ['Put that shot into the far outer third of the goal to add one goal.', {farGoal: 1}]
   ], 60],
-  ['hot-streak', 'Hot Streak', [
-    ['Every second consecutive scoring chance grants one touch on the next chance.', {streakTouch: 1}],
-    ['Every second consecutive scoring chance also restores one extra life.', {streakHeal: 1}],
-    ['Every third consecutive scoring chance adds one goal. A miss resets the streak.', {streakGoal: 1}]
-  ], 70],
+  ['dragshot-expert', 'Dragshot expert', [
+    ['Drag the ball with one boot, then launch it with the same boot for 25% more speed.', {dragshotPace: .25}],
+    ['Your dragshots launch 50% faster in total.', {dragshotPace: .25}],
+    ['Score with a dragshot to add one goal.', {dragshotGoal: 1}]
+  ], 70, 'hot-streak'],
   ['half-volley', 'Half Volley', [
     ['Strike within 0.30 s of a bounce for 12% more shot power. Take the shot before your next control touch.', {halfVolleyStrength: .12}],
     ['The half-volley window extends to 0.50 s.', {halfVolleyWindow: .20}],
@@ -101,10 +101,11 @@ const THREE_TOUCH_TREES = Object.freeze([
     ['Score with the strike that spends your final touch to carry one touch into the next chance.', {lastShotCarry: 1}],
     ['On your last life, score with that final-touch strike to add one goal.', {clutchGoal: 1}]
   ], 100]
-].map(([treeId, name, phases, unlockAt=0]) => Object.freeze({
+].map(([treeId, name, phases, unlockAt=0, previousId]) => Object.freeze({
   id: treeId,
   name,
   unlockAt,
+  previousId,
   phases: Object.freeze(phases.map(([description, effects], index) => Object.freeze({
     id: index === 0 ? treeId : `${treeId}-${index + 1}`,
     treeId,
@@ -141,7 +142,7 @@ const THREE_TOUCH_BASE_EFFECTS = Object.freeze({
   leftFootShotPace: 0, leftFootCurve: 0, leftFootGoalBonus: 0,
   switchPace: 0, switchCurve: 0, switchFree: 0, boxRefund: 0, boxPace: 0, boxGoal: 0,
   reboundPace: 0, reboundWindow: 0, reboundGoal: 0, farCurve: 0, farPace: 0, farGoal: 0,
-  streakTouch: 0, streakHeal: 0, streakGoal: 0, halfVolleyStrength: 0, halfVolleyWindow: 0, halfVolleyFree: 0,
+  dragshotPace: 0, dragshotGoal: 0, halfVolleyStrength: 0, halfVolleyWindow: 0, halfVolleyFree: 0,
   highHeal: 0, cornerTouch: 0, cornerGoal: 0, clutchHeal: 0, lastShotCarry: 0, clutchGoal: 0,
   extraReroll: 0, bonusGoal: 0, doubleGoals: 0
 });
@@ -163,7 +164,7 @@ function availableRares(highScore) {
 function normalizeAbilityLevels(levels,highScore=Infinity) {
   const normalized = {};
   for (const ability of THREE_TOUCH_ABILITIES) {
-    const level = levels?.[ability.id];
+    const level = levels?.[ability.id] ?? (ability.previousId && levels?.[ability.previousId]);
     if (ability.unlockAt<=highScore && Number.isSafeInteger(level) && level > 0) {
       normalized[ability.id] = Math.min(ability.rare ? ability.maxStacks : ability.phases.length,level);
     }

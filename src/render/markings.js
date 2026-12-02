@@ -10,19 +10,19 @@ function perimeterFloodlight(x, z) {
   return outside <= 7 ? 1 : Math.exp(-Math.pow((outside - 7) / 11, 1.55));
 }
 
-function pitchFloodlight(x, z) {
+function pitchFloodlight(x, z, perimeter = perimeterFloodlight(x, z)) {
   if (z >= 0) return 0;
-  const perimeter = perimeterFloodlight(x, z);
   if (z <= -FB.halfwayFadeMetres) return perimeter;
   const t = -z / FB.halfwayFadeMetres;
   return perimeter * t * t * (3 - 2 * t);
 }
 
-// The ball disappears at the same world-space plane that ends a chance.
-const lastVisibleLight = pitchFloodlight(0, FB.voidEdgeZ);
-function runoffOpacity(light) {
-  const t = Math.max(0, Math.min(1, (light - lastVisibleLight) / (.4 - lastVisibleLight)));
-  return t * t * (3 - 2 * t);
+// The ball shades with the turf across the whole gradient. Its silhouette
+// dissolves between the nearest Freeroam spawn and the out-of-play plane.
+function runoffOpacity(perimeter, z) {
+  const side = Math.max(0, Math.min(1, (perimeter - .025) / (.4 - .025)));
+  const rear = Math.max(0, Math.min(1, (FB.voidEdgeZ - z) / (FB.voidEdgeZ + FB.freeroamSpawnInset)));
+  return side * side * (3 - 2 * side) * rear * rear * (3 - 2 * rear);
 }
 
 // Paint is part of the opaque turf draw. Filtering the covered interval keeps

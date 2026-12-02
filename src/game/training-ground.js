@@ -23,7 +23,7 @@ function practiceObstaclePlacement(kind,head,forward,ball,keeper,props) {
   for(const distance of [3.8,5.25,2.4,6.7]){
     for(const across of [0,1.22,-1.22,2.44,-2.44]){
       const x=head.x+fx*distance-fz*across,z=head.z+fz*distance+fx*across;
-      if(Math.abs(x)+r>FB.halfWidth||z-r<-FB.halfLength||z+r>-FB.halfwayFadeMetres*.5)continue;
+      if(Math.abs(x)+r>FB.halfWidth||z-r<-FB.halfLength||z+r>-FB.freeroamSpawnInset)continue;
       // Leave space for the keeper to come off his line and dive across goal.
       if(Math.abs(x)<FB.goalWidth*.5+1+r&&z<-FB.halfLength+FB.goalAreaDepth+r)continue;
       if(Math.hypot(x-ball.x,z-ball.z)<r+FB.ballRadius+.28||Math.hypot(x-keeper.x,z-keeper.z)<r+1.25)continue;

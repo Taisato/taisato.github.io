@@ -2,10 +2,11 @@ import { FT } from "../../vendor/three.js";
 import { FB } from "../config.js";
 import { FootballShotSurface, outsidePenaltyArea } from './shot-surface.js';
 import { ShotTechniques } from './shot-techniques.js';
+import { BootDrag } from './dragshot.js';
 import { continuesTouchWindow } from '../game/abilities.js';
 
 const SHOT_FOLLOW_THROUGH_SECONDS = .22;
-const PLAYER_SHOT_POWER = .75;
+const PLAYER_SHOT_POWER = .85;
 const MAX_CURL_PACE_BONUS = .08;
 const MAX_HIGH_SHOT_PACE_BONUS = .12;
 const MAX_RUNUP_PACE_BONUS = .10;
@@ -83,6 +84,7 @@ class FootballPhysics {
     this._regularRunBall = {velocity:new V(), spin:new V(), radius:this.ball.radius};
     this._regularRunSurface = new V(); this._regularRunMotion = new V();
     this.techniques = new ShotTechniques();
+    this.drag = new BootDrag();
     this.setPlayerAbilities(null);
     this.resetShotHistory();
   }
@@ -100,6 +102,7 @@ class FootballPhysics {
     this.instepShotStrength = bonus(effects?.instepShotStrength);
     this.instepVolleyPace = bonus(effects?.instepVolleyPace);
     this.touchWindowStrength = bonus(effects?.touchWindowStrength);
+    this.dragshotPace = bonus(effects?.dragshotPace);
     this.touchWindowEffects = effects;
     if (!this.touchWindowStrength) this._lastWindowContact = -Infinity;
     this.leftFootShotPace = bonus(effects?.leftFootShotPace);
@@ -113,7 +116,7 @@ class FootballPhysics {
     this.setShotFoot(this.shotFoot, this.switchShot, this.farPostShot);
     this.ball.shotSurface.configure(effects);
     if (this.shotStrength === 1 && this.airShotStrength === 1 && !this.leftFootShotPace &&
-        !this.instepShotStrength && !this.instepVolleyPace && !this.touchWindowStrength &&
+        !this.instepShotStrength && !this.instepVolleyPace && !this.touchWindowStrength && !this.dragshotPace &&
         !this.openingStrikePace && !this.outsideShotPace &&
         !(effects?.switchPace || effects?.boxPace || effects?.reboundPace || effects?.farPace || effects?.halfVolleyStrength)) {
       this._shotSpeedLimit = 0; this._launchedFoot = null;
@@ -130,6 +133,8 @@ class FootballPhysics {
   }
 
   resetShotHistory() {
+    this.drag.reset();
+    this.heldDrag=null;
     this.setShotFoot(null);
     this._curlBoot = null;
     this.ball.curvePace = 1;
@@ -145,11 +150,12 @@ class FootballPhysics {
     this.techniques.reset();
   }
 
-  recordWindowContact(gentle) {
+  recordWindowContact(gentle, continuedContact=false) {
     if (!this.touchWindowStrength) return 0;
     const gap = this.time - this._lastWindowContact;
-    const prior = continuesTouchWindow(gap, this.touchWindowEffects, gentle, this._lastWindowGentle)
+    let prior = continuesTouchWindow(gap, this.touchWindowEffects, gentle, this._lastWindowGentle)
       ? this._windowContactCount : 0;
+    if(continuedContact)prior=Math.max(0,prior-1);
     this._windowContactCount = prior + 1;
     this._lastWindowContact = this.time;
     this._lastWindowGentle = gentle;
@@ -163,6 +169,8 @@ class FootballPhysics {
     // A foot contact is classified after resolving its impulse. A continuing
     // follow-through retains the shot's curve until a fresh touch or deflection.
     if (surface !== 'foot') {
+      this.heldDrag=null;
+      this.drag.reset();
       this.ball.shotOrigin = null;
       this.setShotFoot(null);
       if (this.techniques.active) this.techniques.redirect(surface);
@@ -188,6 +196,8 @@ class FootballPhysics {
   }
 
   clearContacts() {
+    this.drag.reset();
+    this.heldDrag=null;
     if (this._curlBoot) this._curlBoot.contact = false;
     this.footStates.clear(); this._launchedFoot = null;
   }
@@ -283,6 +293,8 @@ class FootballPhysics {
     for (const state of this.footStates.values()) if (!state.present) {
       state.contact = false; state.strikeUntil = state.releaseUntil = 0;
     }
+    if(this.heldDrag&&!this.heldDrag.state.present)this.releaseHeldDrag();
+    if(this.drag.foot!==null&&!this.footStates.get(this.drag.foot)?.present)this.drag.reset();
     return count;
   }
 
@@ -309,6 +321,8 @@ class FootballPhysics {
       this._previous.copy(b.position);
       this.integrate(h);
       for (let i = 0; i < footCount; i++) this.collideFoot(this.footData[i], alpha, h);
+      if(this.heldDrag && (Math.abs(b.position.z)>FB.halfLength-b.radius-FB.postRadius ||
+        goalkeeper?.isNear(b,b.radius)))this.releaseHeldDrag();
       if(obstacles?.props.length)obstacles.collideBall(this,this._previous,step/steps,alpha,h);
       for (let i = 0; i < this.frames.length; i++) this.collideFrame(this.frames[i]);
       if (goalkeeper) goalkeeper.collide(this, alpha, h);
@@ -351,6 +365,7 @@ class FootballPhysics {
         }
         if(separated){
           f.state.contact=false;
+          if(this.heldDrag?.state===f.state)this.releaseHeldDrag();
           if(f.state===this._launchedFoot&&f.ankleVelocity.lengthSq()<.25**2&&f.bootDriveAngularVelocity.lengthSq()<1){
             this._launchedFoot=null;
             f.state.strikeUntil=f.state.releaseUntil=0;
@@ -671,6 +686,28 @@ class FootballPhysics {
     return impulse;
   }
 
+  finishLaunch(state,downward,ceiling,scale) {
+    const b=this.ball;
+    b.velocity.clampLength(0,ceiling).multiplyScalar(scale);
+    this._shotSpeedLimit=b.velocity.lengthSq()>this.config.maxSpeed**2?ceiling*scale:0;
+    this._launchedFoot=state;
+    this._followThroughUntil=this.time+SHOT_FOLLOW_THROUGH_SECONDS;
+    this._launchDirection.copy(b.velocity).normalize();
+    this._curlBoot=state;
+    b.shotSurface.launch(b,downward);
+  }
+
+  releaseHeldDrag() {
+    const held=this.heldDrag,b=this.ball;
+    if(!held)return;
+    this.heldDrag=null;
+    b.velocity.multiplyScalar(held.strengthScale);
+    b.velocity.x*=held.planarScale;
+    b.velocity.z*=held.planarScale;
+    if(held.driven)b.velocity.y=Math.min(b.velocity.y,.42);
+    this.finishLaunch(held.state,held.downward,held.ceiling,held.scale);
+  }
+
   collideFoot(f, alpha, dt) {
     const b = this.ball, foot = f.foot, state = f.state, cfg = this.config;
     if(b.position.distanceToSquared(f.targetAnkle)>f.contactReach*f.contactReach)return;
@@ -699,6 +736,10 @@ class FootballPhysics {
     }
     state.seen = true;
     this.footSurfaceVelocity(f,this._point,this._surface);
+    // Let this leg's shin finish its physical follow-through after an eligible boot launch.
+    // A shin can never charge or start a drag itself.
+    if(this.heldDrag&&this.heldDrag.state!==state)this.releaseHeldDrag();
+    if(this.drag.foot!==null&&(this.drag.foot!==f.id||f.contactPart!=='boot'))this.drag.reset();
     if(this.releaseFootStrike(f,radius-distance))return;
     this._relative.subVectors(b.velocity, this._surface);
     const approach = -this._relative.dot(this._normal);
@@ -709,6 +750,10 @@ class FootballPhysics {
     const airborne = b.position.y > b.radius + .05;
     const controlPunt=this.controlledPunt(f);
     const newTouch=!state.contact&&(approach>.045||(penetration>.008&&f.velocity.lengthSq()>.003));
+    const drive=this._surface.dot(this._normal),movement=foot.locomotionVelocity;
+    const localDrive=drive-(movement?Math.max(0,this._normal.dot(movement)):0);
+    const dragLaunch=this.drag.canLaunch(f.id,this.time,localDrive,approach);
+    const strikeContact=newTouch||dragLaunch;
     let event;
     if (newTouch) {
       this._launchedFoot = null;
@@ -728,9 +773,9 @@ class FootballPhysics {
       else b.position.addScaledVector(this._normal, penetration + .0001);
     }
     const surfaceSpeed=this._surface.length();
-    const strikeInstep=newTouch&&f.contactPart==='boot'?instep:0;
+    const strikeInstep=strikeContact&&f.contactPart==='boot'?instep:0;
     const runBonus=foot.runBonusVelocity;
-    const compareRun=newTouch&&f.contactPart==='boot'&&runBonus?.lengthSq()>1e-10&&foot.locomotionVelocity;
+    const compareRun=strikeContact&&f.contactPart==='boot'&&runBonus?.lengthSq()>1e-10&&movement;
     if(compareRun){
       this._regularRunBall.velocity.copy(b.velocity);this._regularRunBall.spin.copy(b.spin);
     }
@@ -741,19 +786,23 @@ class FootballPhysics {
     // Remember a firm stroke's launch, but leave ordinary steady contacts unchanged.
     // An accelerating follow-through can outrun the ceiling after its first
     // impact; it must not gain a new upward direction at that later overlap.
-    const drive=this._surface.dot(this._normal);
     const continuing=state.strikeUntil>this.time;
-    if (newTouch && !continuing && f.contactPart === 'boot' && impulse > 0 && drive > 2.2 && drive > approach * .65) {
-      const movement = foot.locomotionVelocity;
-      const localDrive = drive - (movement ? Math.max(0, this._normal.dot(movement)) : 0);
+    if (strikeContact && !continuing && f.contactPart === 'boot' && impulse > 0 && drive > 2.2 && drive > approach * .65) {
       const launchSpeed = b.velocity.length();
       if (localDrive > 2.2 && launchSpeed >= cfg.footStrikeBlendStart) {
+        if(!event){
+          this.redirectPlayerShot('foot');
+          event={type:'touch',footId:f.id,time:this.time,speed:Math.max(0,approach),continuedContact:true,
+            instep:instep>.5,instepAmount:instep,surface:f.contactPart,position:b.position.clone(),airborne};
+          this.events.push(event);
+        }
+        if(dragLaunch)event.dragshot=true;
+        this.drag.reset();
         event.shot = true;
-        this._curlBoot = state;
         event.openingStrike = this._openingStrike;
         this._openingStrike = false;
         const volley = airborne || this.time - this._lastBounceTime <= this.volleyBounceGrace + 1e-9;
-        const priorWindowTouches = this.recordWindowContact(false);
+        const priorWindowTouches = this.recordWindowContact(false,event.continuedContact);
         if (this.techniques.active) this.techniques.recordStrike(event, b.velocity);
         const strength = this.shotStrength + (volley ? this.airShotStrength - 1 : 0) +
           (f.id === 'left' ? this.leftFootShotPace : 0) + (event.instep ? this.instepShotStrength : 0) +
@@ -764,7 +813,8 @@ class FootballPhysics {
           (event.instep && airborne ? this.instepVolleyPace : 0) +
           (this.techniques.active ? this.techniques.paceBonus(event) : 0);
         const downward = this._surface.y - (movement?.y ?? 0) < -.65;
-        if(strength>1)b.velocity.multiplyScalar(shotStrengthScale(strength,launchSpeed,impulse,drive,approach));
+        const strengthScale=shotStrengthScale(strength,launchSpeed,impulse,drive,approach);
+        let runScale=1;
         if(compareRun){
           // Compare the same contact with just the perk's extra travel removed.
           // The normal run-up, controller swing, incoming ball and other perks all count.
@@ -776,27 +826,32 @@ class FootballPhysics {
           const impulse=this.footImpact(regular,surface,approach,surface.length(),punt,liftRestore,strikeInstep,grounded,dt);
           const usualScale=shotStrengthScale(strength,regular.velocity.length(),impulse,drive,approach);
           const ceiling=Math.hypot(regular.velocity.x,regular.velocity.z)*usualScale*(1+MAX_RUNUP_PACE_BONUS);
-          const pace=Math.hypot(b.velocity.x,b.velocity.z);
-          if(pace>ceiling){
-            b.velocity.x*=ceiling/pace;b.velocity.z*=ceiling/pace;
-          }
+          const pace=Math.hypot(b.velocity.x*strengthScale,b.velocity.z*strengthScale);
+          if(pace>ceiling)runScale=ceiling/pace;
         }
-        if (volley && downward && this.volleyDriven) b.velocity.y = Math.min(b.velocity.y, .42);
-        this.moderateShotLift(f, clearance, openingScale);
-        b.velocity.x *= paceScale;
-        b.velocity.z *= paceScale;
-        // Scale the resolved launch once, including a strike already at its perk-adjusted ceiling.
-        const ceiling = cfg.maxSpeed * strength * paceScale;
-        b.velocity.clampLength(0, ceiling).multiplyScalar(PLAYER_SHOT_POWER);
-        this._shotSpeedLimit = b.velocity.lengthSq() > cfg.maxSpeed ** 2 ? ceiling * PLAYER_SHOT_POWER : 0;
-        // A fast boot can overtake the slower ball. The rest of this swing is still one kick.
-        this._launchedFoot = state;
-        this._followThroughUntil = this.time + SHOT_FOLLOW_THROUGH_SECONDS;
-        this._launchDirection.copy(b.velocity).normalize();
-        b.shotSurface.launch(b, downward);
+        const driven=volley&&downward&&this.volleyDriven;
+        const ceiling=cfg.maxSpeed*strength*paceScale;
+        const dragScale=dragLaunch?1+this.dragshotPace:1;
+        if(event.continuedContact){
+          // A held ball can still be accelerating with the boot. Tag the shot
+          // now for scoring, but let the solver finish that physical sweep.
+          this.heldDrag={state,downward,driven,strengthScale,planarScale:runScale*paceScale,
+            ceiling:ceiling*PLAYER_SHOT_POWER,scale:dragScale};
+        }else{
+          b.velocity.multiplyScalar(strengthScale);
+          b.velocity.x*=runScale;b.velocity.z*=runScale;
+          if(driven)b.velocity.y=Math.min(b.velocity.y,.42);
+          this.moderateShotLift(f,clearance,openingScale);
+          b.velocity.x*=paceScale;b.velocity.z*=paceScale;
+          this.finishLaunch(state,downward,ceiling,PLAYER_SHOT_POWER*dragScale);
+        }
       }
     }
     const speedSq=b.velocity.lengthSq();
+    if(!this.heldDrag && state.contact && !event?.shot && !continuing && f.contactPart==='boot' && clearance<.24 && speedSq<8**2){
+      this.drag.observe(f.id,this.time,b.position,this._footCenter,
+        Math.hypot(this._surface.x-(movement?.x??0),this._surface.z-(movement?.z??0)));
+    }
     // A follow-through, a bounce or a save can slow the same shot into the
     // dribbling range. Only a distinct player touch starts a new roll.
     if (event && !continuing) {
