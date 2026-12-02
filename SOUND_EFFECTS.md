@@ -46,7 +46,7 @@ Every destination below is inside **`assets/audio/`**.
 | `net 3.mp3` | `goal_net_03.mp3` | Net contact, variant 3 |
 | `Goalkeeper being hit.mp3` | `keeper_hit_01.mp3` | Ball saves and player body collisions with the keeper |
 | `roll.mp3` | `ball_roll_grass_loop.mp3` | Continuous rolling while the ball moves on the ground |
-| `Whistle.mp3` | `whistle_start_01.mp3` | Once when a fresh mode entry or new run becomes ready |
+| `Whistle.mp3` | `whistle_start_01.mp3` | Once when a player-requested restart or mode change becomes ready |
 | `normal wind.mp3` | `wind_normal.mp3` | Default continuous wind ambience |
 | `Heavy wind.mp3` | `wind_heavy.mp3` | Heavy wind in 3 Touch or Freeroam |
 | `cardboard tap.mp3` | `cardboard_thump.wav` | Boot or ball hitting the cardboard player |
@@ -68,7 +68,7 @@ The stereo startup cue begins on the first visible, tracked headset frame. The l
 - Leading low-level padding is removed from decoded impact samples, preserving 4 ms before the detected onset. The MP3 files themselves are unchanged.
 - Rolling uses a crossfaded middle section of `roll.mp3`, avoiding its initial thump. Its level is 24.4 dB below the original mix, making it a faint close-range detail. One loop follows the ball, with volume and rate adjusted smoothly. Airborne motion, stopping, respawning with A in VR (B on the keyboard), calibration and interrupted play stop it.
 - Opening the menu gradually slows ongoing and newly triggered game sounds with the world to 0.25× speed over 0.6 seconds. Existing sources, including the rolling loop, keep their playback position. Recordings last four times as long at quarter speed, with lower pitch. Closing the menu gradually restores the normal rate. Original sound variation and the quiet rolling mix are retained.
-- The whistle plays once per fresh mode entry or new run. In VR it waits for calibration and trigger release. Ball respawn, menu resume, manual recalibration and automatically advancing a chance do not repeat it.
+- The VR boot sequence leads directly into the opening run. The whistle plays when the player restarts or changes mode, once calibration is complete and the trigger is released.
 - Recordings are fetched once during startup. They are decoded before play when offline audio decoding is available; the compatibility path decodes once when audio is unlocked. No fetch or decoding happens in contact handlers or the frame loop.
 - If an individual impact recording fails to load, a quiet synthesized impact fallback keeps the interaction audible. Missing audio never prevents the football simulation from starting.
 
