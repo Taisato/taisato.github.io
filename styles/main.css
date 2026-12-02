@@ -255,3 +255,215 @@
   #settings-back,#credits-back{margin-top:8px}
   #launcher[data-page]:not([data-page=main]) .status{margin-top:6px}
 }
+
+/* Cover the browser page between the Enter VR gesture and the first headset frame. */
+html.xr-handoff::after{
+  content:"";
+  position:fixed;
+  inset:0;
+  z-index:10;
+  background:#000;
+}
+
+/* The public page is the title. The original form supplies the in-headset
+   settings and credits with labels and values during an immersive session. */
+#launcher,#desktop-hud,#desktop-rewards,#ending-credits{display:none!important}
+#vr-title{
+  --paper:#eeefdc;
+  --acid:#d8f58a;
+  --margin:clamp(23px,5.1vw,100px);
+  --pitch-top:0px;
+  --pitch-height:100%;
+  --pitch-ground:
+    url("../assets/title/sky-grain.png"),
+    radial-gradient(ellipse 75% 67% at 64% 36%,rgba(107,159,143,.18),transparent 90%),
+    linear-gradient(165deg,#142c26 0%,#10231f 54%,#081612 100%);
+  --ground-size:192px 192px,100vw 100vh,100vw 100vh;
+  position:fixed;
+  z-index:8;
+  inset:0;
+  overflow:hidden;
+  isolation:isolate;
+  color:var(--paper);
+  background-color:#101c2b;
+  background-image:
+    url("../assets/title/sky-grain.png"),
+    radial-gradient(ellipse 75% 67% at 64% 36%,rgba(124,168,205,.20),transparent 90%),
+    linear-gradient(165deg,#17283c 0%,#111f31 54%,#080f19 100%);
+  background-size:192px 192px,100% 100%,100% 100%;
+}
+#vr-title::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background:url("../assets/title/sky-stars.png") center top / 1024px 640px repeat;
+  mask-image:radial-gradient(ellipse 68% 71% at 65% -17%,#000 55%,transparent 100%);
+}
+.title-frame{
+  position:absolute;
+  z-index:2;
+  inset:clamp(20px,5vh,58px) var(--margin);
+  pointer-events:none;
+  --guide:#68747148;
+  background:
+    linear-gradient(var(--guide),var(--guide)) left bottom/1px 9px,
+    linear-gradient(var(--guide),var(--guide)) right bottom/1px 9px,
+    linear-gradient(var(--guide),var(--guide)) left bottom/100% 1px;
+  background-repeat:no-repeat;
+}
+.title-ground{
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background-color:#10231f;
+  background-image:var(--pitch-ground);
+  background-size:var(--ground-size);
+  background-position:right bottom;
+  /* The first mask follows the far bank. The second continues the turf below the artwork in portrait. */
+  mask-image:url("../assets/title/pitch-edge.svg"),linear-gradient(#000,#000);
+  mask-repeat:no-repeat;
+  mask-position:0 var(--pitch-top),0 100%;
+  mask-size:100% var(--pitch-height),100% calc(100% - var(--pitch-top) - var(--pitch-height) + 1px);
+}
+#title-sculpture{
+  position:absolute;
+  inset:var(--pitch-top) 0 auto;
+  width:100%;
+  height:var(--pitch-height);
+  mix-blend-mode:screen;
+  pointer-events:none;
+  user-select:none;
+}
+.title-copy{
+  position:relative;
+  z-index:1;
+  top:50%;
+  width:47%;
+  max-width:860px;
+  margin-left:max(7.7vw,calc((100vw - 1840px)/2));
+  transform:translateY(-46%);
+}
+#title-name{
+  display:block;
+  margin:0;
+  font:inherit;
+  color:var(--paper);
+  text-shadow:none;
+}
+#title-name .title-the{
+  display:block;
+  margin:0 0 clamp(13px,1.3vw,23px) 2px;
+  color:var(--paper);
+  font:750 clamp(14px,1.1vw,21px)/1 Arial,Helvetica,sans-serif;
+  letter-spacing:.34em;
+  text-transform:uppercase;
+  text-shadow:-1.6px .7px #fc4162,1.7px -.7px #26e9ed;
+}
+.title-wordmark{
+  display:block;
+  width:100%;
+  height:auto;
+  margin-left:-1.5%;
+  overflow:visible;
+}
+.title-action{
+  position:relative;
+  margin:clamp(28px,3vw,53px) 0 0 2px;
+}
+#open-vr{
+  display:inline-flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:clamp(34px,4vw,70px);
+  min-height:53px;
+  padding:0 21px;
+  border:1px solid #dff3af;
+  border-radius:0;
+  background:var(--acid);
+  color:#14190c;
+  font:750 16px/1 Arial,Helvetica,sans-serif;
+  letter-spacing:.005em;
+  box-shadow:-3px 1px 0 #e5425b,3px -1px 0 #31c9d1;
+}
+#open-vr:not(:disabled):hover{background:#e8ffae;box-shadow:-4px 1px 0 #e5425b,4px -1px 0 #31c9d1}
+#open-vr:focus-visible{outline:2px solid #fff;outline-offset:7px}
+#open-vr:disabled{opacity:.83;cursor:default}
+.title-arrow{
+  display:block;
+  position:relative;
+  width:21px;
+  height:12px;
+}
+.title-arrow::before,.title-arrow::after{content:"";position:absolute;right:0}
+.title-arrow::before{width:21px;height:2px;top:5px;background:currentColor}
+.title-arrow::after{top:1px;width:10px;height:10px;border-top:2px solid;border-right:2px solid;transform:rotate(45deg)}
+#vr-status{
+  position:absolute;
+  top:100%;
+  left:0;
+  margin:12px 0 0;
+  max-width:40ch;
+  font:400 13px/1.45 Arial,Helvetica,sans-serif;
+  color:#bcc2be;
+  letter-spacing:0;
+}
+#vr-status:empty{display:none}
+.title-signature{
+  --credit-right:max(var(--margin),env(safe-area-inset-right));
+  --credit-bottom:calc(clamp(20px,5vh,58px) + env(safe-area-inset-bottom) + 9px);
+  --clearance:10px;
+  position:absolute;
+  z-index:3;
+  right:var(--credit-right);
+  bottom:var(--credit-bottom);
+  color:#e4efe9;
+  font:500 clamp(12px,1vw,15px)/1.4 Arial,Helvetica,sans-serif;
+  text-align:right;
+  text-shadow:0 1px 2px #071410;
+}
+.title-signature::before{
+  content:"";
+  position:absolute;
+  inset:calc(0px - var(--clearance));
+  z-index:-1;
+  pointer-events:none;
+  /* Match the grain and green directly beneath the pitch dots. */
+  background-color:#10231f;
+  background-image:var(--pitch-ground);
+  background-size:var(--ground-size);
+  background-position:right calc(var(--clearance) - var(--credit-right)) bottom calc(var(--clearance) - var(--credit-bottom));
+}
+.title-signature strong{color:#f4faf6;font-weight:700}
+@media(min-aspect-ratio:23/10){
+  .title-copy{width:min(44vw,94vh)}
+}
+@media(max-aspect-ratio:1/1){
+  #vr-title{
+    --pitch-top:max(5dvh,calc(39dvh - 25vw));
+    --pitch-height:56.25vw;
+  }
+  #title-sculpture{
+    mask-image:linear-gradient(to bottom,#000 76%,transparent);
+  }
+  .title-copy{
+    position:absolute;
+    top:auto;
+    bottom:max(14vh,calc(5vh + 63px + env(safe-area-inset-bottom)));
+    width:min(83vw,58vh);
+    margin-left:8vw;
+    transform:none;
+  }
+  #title-name .title-the{font-size:13px;margin-bottom:12px}
+  .title-action{margin-top:24px}
+  #vr-title:has(#vr-status:not(:empty)) .title-copy{
+    bottom:max(14vh,calc(5vh + 101px + env(safe-area-inset-bottom)));
+  }
+}
+@media(max-height:460px) and (min-aspect-ratio:1/1){
+  .title-copy{width:min(47vw,78vh);transform:translateY(-49%)}
+  #title-name .title-the{margin-bottom:8px;font-size:12px}
+  .title-action{margin-top:15px}
+  #open-vr{min-height:44px;font-size:14px}
+  #vr-status{font-size:11px;margin-top:8px}
+}

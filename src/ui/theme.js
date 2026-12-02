@@ -18,7 +18,7 @@ function creditLine(c,text,x,y,size,centered=false){
  label(c,role,x+nameWidth,y,size,UI.white,'left',500);
 }
 function tracked(c,value,x,y,size=18,color=UI.muted,spacing=3){c.fillStyle=color;c.font='600 '+size+'px Arial, "Liberation Sans", sans-serif';c.textAlign='left';c.textBaseline='middle';for(const char of value){c.fillText(char,x,y);x+=c.measureText(char).width+spacing;}}
-function brand(c,x,y,scale=1){c.save();c.translate(x,y);c.transform(1,0,-.10,1,0,0);label(c,'FIRST TOUCH',0,0,34*scale,UI.white,'left',900);c.restore();}
+function brand(c,x,y,scale=1){c.save();c.translate(x,y);c.transform(1,0,-.10,1,0,0);label(c,'THE THIRD TOUCH',0,0,34*scale,UI.white,'left',900);c.restore();}
 function heart(c,x,y,size,active=true){
  c.save();c.translate(x,y);c.scale(size/24,size/24);c.beginPath();c.moveTo(0,9);c.bezierCurveTo(-3,5,-12,-1,-12,-7);c.bezierCurveTo(-12,-14,-3,-15,0,-9);c.bezierCurveTo(3,-15,12,-14,12,-7);c.bezierCurveTo(12,-1,3,5,0,9);c.closePath();c.fillStyle=active?UI.lilac:'#1b2740';c.fill();c.strokeStyle=active?UI.lilac:'#59667f';c.lineWidth=1.5;c.stroke();c.restore();
 }

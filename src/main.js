@@ -1,40 +1,88 @@
-import { FootballMenuPages } from './ui/menu-pages.js';
-import { FootballProgression } from './game/progression.js';
-
+// The browser title can run without loading Three, the pitch, or any recordings.
+const title=document.getElementById('vr-title');
+const button=document.getElementById('open-vr');
+const status=document.getElementById('vr-status');
+let supported=false;
+let current=null;
+let resolveReady;
 export let footballApp=null;
-const pages=new FootballMenuPages((page,category)=>{
-  if(footballApp)footballApp.setMenuPage(page,true,category);
-  else pages.setPage(page,true,category);
-});
-const progression=new FootballProgression();
-pages.setHighScore(progression.highScore);
-window.addEventListener('keydown',event=>{
-  if(footballApp||event.code!=='Escape'||pages.page==='main')return;
-  pages.setPage(pages.backPage);
-  event.preventDefault();
-});
+export const ready=new Promise(resolve=>{resolveReady=resolve;});
 
-// Play waits for the assets, while launcher navigation is ready immediately.
-async function bootstrap(){
-  const status=document.querySelector('#status');
-  const desktop=document.querySelector('#desktop');
-  const enter=document.querySelector('#enter-vr');
-  desktop.disabled=true;enter.disabled=true;
-  status.textContent='Loading…';
+async function loadGame(attempt){
+  if(footballApp)return footballApp;
+  const [{FootballApp},{FootballMenuPages},{FootballProgression},{FootballKeeperMeshes},{FootballAudio}]=await Promise.all([
+    import('./app.js'),import('./ui/menu-pages.js'),import('./game/progression.js'),
+    import('./keeper/meshes.js'),import('./audio.js')
+  ]);
+  if(current!==attempt)return null;
+  // SFX can finish decoding during the entrance. The keeper needs its meshes to construct the scene.
+  void FootballAudio.load();
+  await FootballKeeperMeshes.load();
+  if(current!==attempt)return null;
+  const pages=new FootballMenuPages((page,category)=>footballApp.setMenuPage(page,true,category));
+  const progression=new FootballProgression();
+  pages.setHighScore(progression.highScore);
+  footballApp=new FootballApp(pages,progression);
+  resolveReady(footballApp);
+  return footballApp;
+}
+
+function showTitle(message=''){
+  document.documentElement.classList.remove('xr-handoff');
+  title.hidden=false;
+  button.disabled=!supported;
+  status.textContent=message;
+}
+
+function finishAttempt(attempt){
+  if(current!==attempt)return;
+  current=null;
+  showTitle(attempt.message);
+}
+
+async function openVR(){
+  if(current||!supported)return;
+  const attempt={session:null,message:''};
+  current=attempt;
+  document.documentElement.classList.add('xr-handoff');
+  button.disabled=true;
+  status.textContent='Opening VR…';
   try{
-    const [{FootballApp},{FootballKeeperMeshes},{FootballAudio}]=await Promise.all([
-      import('./app.js'),import('./keeper/meshes.js'),import('./audio.js')
-    ]);
-    await Promise.all([FootballKeeperMeshes.load(),FootballAudio.load()]);
-    status.textContent='';
-    footballApp=new FootballApp(pages,progression);
-    desktop.disabled=false;
-    return footballApp;
+    // Keep requestSession in the button gesture, before any import or asset fetch.
+    const session=await navigator.xr.requestSession('immersive-vr',{
+      requiredFeatures:['local-floor'],optionalFeatures:['layers']
+    });
+    attempt.session=session;
+    if(current!==attempt){await session.end();return;}
+    session.addEventListener('end',()=>finishAttempt(attempt),{once:true});
+    const app=await loadGame(attempt);
+    if(current!==attempt)return;
+    await app.enterVR(session);
+    if(current===attempt)title.hidden=true;
   }catch(error){
-    console.error('Football initialization failed',error);
-    status.textContent='Could not load. Reload.';
-    desktop.disabled=true;enter.disabled=true;
-    return null;
+    if(current!==attempt)return;
+    const declined=!attempt.session&&error?.name==='NotAllowedError';
+    attempt.message=declined?'VR request declined. Try again.':'Could not open VR. Try again.';
+    // Restore the button even if a failed layer allocation also rejects end().
+    if(attempt.session)try{await attempt.session.end();}catch{}
+    finishAttempt(attempt);
+    console.warn('VR entry failed',error);
   }
 }
-export const ready=bootstrap();
+
+async function checkSupport(){
+  if(!window.isSecureContext){showTitle('VR requires HTTPS.');return;}
+  try{supported=!!(await navigator.xr?.isSessionSupported('immersive-vr'));}catch{supported=false;}
+  if(!current)showTitle(supported?'':'VR unavailable.');
+}
+
+button.disabled=true;
+button.addEventListener('click',openVR);
+navigator.xr?.addEventListener?.('devicechange',checkSupport);
+window.addEventListener('pagehide',()=>{
+  const session=current?.session;
+  current=null;
+  showTitle();
+  session?.end().catch(()=>{});
+});
+checkSupport();

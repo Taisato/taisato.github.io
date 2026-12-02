@@ -356,6 +356,7 @@ class FootballOptics {
     this.xrEntry.set(0, this.chromaticEnabled ? 1 : 0);
   }
 
+  get xrEntryActive() { return this.xrEntryElapsed < OPTICS.xrEntrySeconds; }
   get xrEntryObscured() { return this.xrEntryElapsed < .60; }
 
   updateXREntry(dt) {
@@ -562,7 +563,7 @@ class FootballOptics {
     try {
       const eyes = destination?.isXRRenderTarget ?
         (renderer.xr.isPresenting ? renderer.xr.getCamera() : camera).cameras : null;
-      if(eyes?.length) this.uniforms.uEntry.value.copy(this.xrEntry);
+      if(destination?.isXRRenderTarget) this.uniforms.uEntry.value.copy(this.xrEntry);
       else this.uniforms.uEntry.value.set(1, 0);
       this._size(destination, eyes);
       renderer.setRenderTarget(this.target);
@@ -570,6 +571,8 @@ class FootballOptics {
       this._renderScene(scene, camera, eyes);
       renderer.setRenderTarget(destination, face, level);
       renderer.render(this.outputScene, camera);
+      // Only a composite into drawable compositor views counts toward VR entry.
+      if(this.xrEntryActive) return !!eyes?.length && eyes.every(eye => eye.viewport.z > 0 && eye.viewport.w > 0);
     } finally {
       renderer.autoClear = autoClear;
       // Restore the destination-defined viewport/scissor. The game does not

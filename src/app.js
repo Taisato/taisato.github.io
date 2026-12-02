@@ -54,8 +54,9 @@ class FootballApp {
     this.renderer=new FT.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
     this.renderer.outputColorSpace=FT.SRGBColorSpace;this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.4));
     this.renderer.xr.enabled=true;this.renderer.xr.setReferenceSpaceType('local-floor');
+    this.renderer.xr.addEventListener('sessionend',this.stopRenderLoop);
     if(this.renderer.xr.setFoveation)this.renderer.xr.setFoveation(0);
-    this.renderer.domElement.id='pitch-view';document.body.prepend(this.renderer.domElement);
+    this.renderer.domElement.id='pitch-view';this.renderer.domElement.hidden=true;document.body.prepend(this.renderer.domElement);
     this.field=new FootballField(this.scene);this.physics=new FootballPhysics();
     this.field.turfMesh.material.color.set(0xc9dacb);
     this.sky=new FootballSky(this.scene);
@@ -75,9 +76,9 @@ class FootballApp {
     this.soundtrack=new FootballSoundtrack({epoch:this.progressEpoch,onLibrary:()=>this.syncTrackLibrary(),onTrack:title=>{
       this.menuPages.setNowPlaying(title);this.interface.setNowPlaying(title);
     }});
-    this.mode=this.soundtrack.firstVisit?'challenge':'freeroam';
+    this.mode='challenge';
     this.challenge=new FootballChallenge({highScore:this.progression.unlockScore});this.pendingChance=null;
-    this.victoryPending=false;this.xrHandoff=null;this.vrAvailable=false;
+    this.victoryPending=false;
     this.practice=new FootballChallenge({drafts:false,highScore:this.progression.unlockScore});
     this.practiceLevels=readPracticeLevels(this.progression.unlockScore,this.progressEpoch);
     this.hasPracticeAbilities=Object.keys(this.practiceLevels).length>0;
@@ -139,7 +140,7 @@ class FootballApp {
     this.optics.setMotionSources(this.motion.sources);this.optics.setHUD(this.hud.mesh);
     this.opticsState={menu:false,active:false};this.timeScale=1;
     this.active=false;this.menu=false;this.pending=false;this.pendingInitialPlacement=false;
-    this.session=null;this.reference=null;this.paused=false;this.contextLost=false;this.disposed=false;
+    this.session=null;this.reference=null;this.xrEntryLastFrame=null;this.paused=false;this.contextLost=false;this.disposed=false;
     this.lastTime=0;this.accumulator=0;this.inputRemainder=0;this.calibrationRevision=0;this.calibrationCompletePending=false;
     this.calibrationFromGameover=false;
     this.rewardAwaitRelease=false;
@@ -147,9 +148,8 @@ class FootballApp {
     this.abort=new AbortController();this.spawnPoint=new FT.Vector3();this.origin=new FT.Vector3(0,0,-18);
     this.ballBefore=new FT.Vector3();this.ballDraw=new FT.Vector3();this.orientationBefore=new FT.Quaternion();
     this.renderBall={position:this.ballDraw,orientation:new FT.Quaternion(),radius:FB.ballRadius};
-    this.ui={launcher:document.querySelector('#launcher'),status:document.querySelector('#status'),enter:document.querySelector('#enter-vr'),
-      desktop:document.querySelector('#desktop'),pitchVR:document.querySelector('#pitch-enter-vr'),resume:document.querySelector('#resume'),exit:document.querySelector('#exit'),
-      hint:document.querySelector('#desktop-hint'),restart:document.querySelector('#restart'),
+    this.ui={launcher:document.querySelector('#launcher'),status:document.querySelector('#status'),
+      resume:document.querySelector('#resume'),exit:document.querySelector('#exit'),restart:document.querySelector('#restart'),
       modes:document.querySelector('#mode-select'),freeroam:document.querySelector('#mode-freeroam'),challenge:document.querySelector('#mode-challenge'),
       pauseLabel:document.querySelector('#pause-label'),pauseScore:document.querySelector('#pause-score'),
       settings:menuPages.settingsButton,
@@ -173,7 +173,7 @@ class FootballApp {
     this.menuPages.onProgressAction=action=>this.applyProgressAction(action);
     this.menuPages.onPreviewTrack=id=>this.toggleTrackPreview(id);
     this.menuPages.onToggleAutoplay=()=>this.toggleTrackAutoplay();
-    this.menuPages.onCalibrate=()=>this.enterVR({calibrate:true});
+    this.menuPages.onCalibrate=()=>this.beginCalibration();
     this.menuPages.onSpawnObstacle=kind=>this.selectPracticeObstacle(kind);
     this.menuPages.onClearObstacles=()=>this.clearObstacleSelection();
     this.syncTrackLibrary();
@@ -184,7 +184,6 @@ class FootballApp {
       if(event.key===PROGRESSION_KEY&&this.progression.refresh())this.syncProgression();
       if(event.key===soundtrackStorageKey(this.progressEpoch))this.soundtrack.refresh();
     });
-    on(this.ui.enter,'click',()=>this.enterVR());on(this.ui.pitchVR,'click',()=>this.enterVR());on(this.ui.desktop,'click',()=>this.enterDesktop());
     on(this.ui.resume,'click',()=>this.setMenu(false));on(this.ui.exit,'click',()=>this.exit());
     on(this.ui.restart,'click',()=>this.restart());
     on(this.ui.freeroam,'click',()=>this.selectMode('freeroam'));on(this.ui.challenge,'click',()=>this.selectMode('challenge'));
@@ -209,47 +208,22 @@ class FootballApp {
     });
     on(window,'resize',()=>this.resize());
     on(window,'pagehide',event=>{if(!event.persisted)this.dispose();});
-    on(document,'visibilitychange',()=>{
-      if(!this.session){this.paused=document.hidden;this.soundtrack.setSuspended(this.paused||this.contextLost);if(this.paused)this.rewardPicker.suspend();this.controls.invalidate();this.physics.clearContacts();this.nets.clearContacts();this.motion.reset();this.accumulator=0;this.lastTime=0;this.audio.pause(this.paused||!this.active);}
-    });
     on(this.renderer.domElement,'webglcontextlost',event=>{
       event.preventDefault();this.contextLost=true;this.soundtrack.setSuspended(true);this.rewardPicker.suspend();this.controls.invalidate();this.motion.reset();this.audio.pause(true);
-      this.ui.status.textContent='Graphics interrupted. Reload.';this.ui.launcher.hidden=false;
+      this.ui.status.textContent='Graphics interrupted. Reload.';
     });
     on(this.renderer.domElement,'webglcontextrestored',()=>{
       this.contextLost=false;this.lastTime=0;this.accumulator=0;this.physics.clearContacts();this.nets.clearContacts();this.motion.reset();
       warmImpactRendering(this.renderer,this.scene,this.goalkeeper,this.keeperBlood,this.netVisual);
-      this.ui.status.textContent='';this.ui.launcher.hidden=this.active&&(!this.menu||!this.controls.desktop);
+      this.ui.status.textContent='';
       this.audio.pause(this.paused||!this.active);
       this.soundtrack.setSuspended(this.paused);
     });
-    on(this.renderer.domElement,'click',()=>{
-      if(this.active&&this.controls.desktop&&!this.menu&&!this.rewardActive&&!this.creditsRoll.active){
-        if(document.pointerLockElement!==this.renderer.domElement)this.renderer.domElement.requestPointerLock?.();
-        else if(this.controls.kickAge>.7)this.controls.kickDesktop('right');
-      }
-    });
-    on(window,'mousemove',event=>{
-      if(this.controls.desktop&&this.active&&!this.menu&&!this.rewardActive&&document.pointerLockElement===this.renderer.domElement){
-        const yaw=-(event.movementX||0)*.0023*this.controls.turnSpeedMultiplier;
-        this.controls.refreshHead();this.controls.temp.copy(this.controls.headWorld);
-        this.rig.rotation.y+=yaw;this.rig.updateWorldMatrix(false,false);
-        this.controls.temp2.copy(this.controls.headLocal).applyMatrix4(this.rig.matrixWorld);
-        this.rig.position.x+=this.controls.temp.x-this.controls.temp2.x;this.rig.position.z+=this.controls.temp.z-this.controls.temp2.z;
-        this.controls.desktopPitch=footballClamp(this.controls.desktopPitch-(event.movementY||0)*.0023,-1.25,.7);
-      }
-    });
-    on(document,'pointerlockchange',()=>{if(this.controls.desktop&&this.active&&!document.pointerLockElement)this.controls.keys.clear();});
-    this.controls.setDesktop(true);this.controls.place(this.origin,0);
+    this.controls.place(this.origin,0);
     this.physics.reset(new FT.Vector3(this.origin.x,FB.ballRadius,this.origin.z-1.3));this.field.updateBall(this.physics.ball);this.syncBallHistory();
     this.applySettings();this.setMenuPage(menuPages.page,false);
     this.resize();warmImpactRendering(this.renderer,this.scene,this.goalkeeper,this.keeperBlood,this.netVisual);
-    this.syncPage();this.detectVR();this.renderer.setAnimationLoop(this.frame);
-    if(this.soundtrack.firstVisit){
-      const page=this.menuPage,category=this.menuPages.category;
-      this.enterDesktop();
-      if(page!=='main')this.setMenuPage(page,false,category);
-    }
+    this.syncPage();
   }
   resumeSound=()=>{
     if(this.disposed||this.paused||this.contextLost)return;
@@ -428,16 +402,13 @@ class FootballApp {
     if(!this.active||this.menu||!this.hudSnapshot)this.hud.hide();
     this.abilitySwitcher.setEnabled(this.mode==='freeroam');
     this.menuPages.setObstacleAccess(this.mode==='freeroam');
-    this.menuPages.setCalibrationAccess(this.vrAvailable&&!this.pending&&!this.session&&!this.creditsRoll.active);
+    this.menuPages.setCalibrationAccess(this.active&&!this.creditsRoll.active);
     this.ui.stadiumRow.hidden=this.ui.stadium.disabled=this.mode!=='freeroam';
     this.ui.windControls.hidden=this.ui.wind.disabled=this.ui.windStrength.disabled=this.mode!=='freeroam';
     this.syncWindSound();
     this.ui.resume.hidden=!this.active||over;this.ui.exit.hidden=!this.active;
-    this.ui.enter.hidden=this.active&&(!this.vrAvailable||!this.controls.desktop||!this.menu);this.ui.desktop.hidden=this.active;
-    this.ui.pitchVR.hidden=!(this.vrAvailable&&this.active&&this.controls.desktop&&!this.menu&&!this.rewardActive&&!this.creditsRoll.active);
     this.ui.restart.hidden=!this.active||this.mode!=='challenge';
     this.ui.restart.textContent=over?'Again':'Restart';
-    this.ui.hint.hidden=!(this.active&&this.controls.desktop&&!this.menu&&!this.rewardActive&&!this.creditsRoll.active);
     this.ui.pauseLabel.textContent=over?'RUN OVER':'';
     this.ui.pauseScore.textContent=this.mode==='challenge'&&this.challenge.active?String(this.snapshot.score)+' GOALS':'';
     this.ui.launcher.dataset.active=String(this.active);this.ui.launcher.dataset.mode=this.mode;
@@ -478,30 +449,21 @@ class FootballApp {
     if(!this.active||this.pending)return;
     this.start();
   }
-  async detectVR() {
-    if(!window.isSecureContext||!navigator.xr){this.ui.enter.disabled=true;this.ui.status.textContent=window.isSecureContext?'VR unavailable.':'VR requires HTTPS.';return;}
-    this.ui.enter.disabled=true;
-    try{const supported=await navigator.xr.isSessionSupported('immersive-vr');
-      if(this.disposed)return;this.vrAvailable=supported;this.ui.enter.disabled=!supported;this.ui.status.textContent=supported?'':'VR unavailable.';this.syncPage();
-    }catch{this.ui.status.textContent='VR unavailable.';}
-  }
-  async enterVR({calibrate=false}={}) {
-    if(this.pending||this.session||!navigator.xr||this.creditsRoll.active)return;this.pending=true;this.ui.enter.disabled=true;this.ui.pitchVR.disabled=true;this.ui.desktop.disabled=true;this.ui.settings.disabled=true;this.ui.status.textContent='Starting VR…';
-    this.menuPages.setCalibrationAccess(false);
+  async enterVR(session) {
+    if(!session||this.disposed||this.pending||this.session)throw new Error('VR session could not be attached.');
+    this.pending=true;
+    this.xrEntryLastFrame=null;
+    this.optics.beginXREntry();
+    this.session=session;
+    session.addEventListener('end',this.onSessionEnd);session.addEventListener('visibilitychange',this.onXRVisibility);
+    session.addEventListener('selectstart',this.resumeSound);session.addEventListener('squeezestart',this.resumeSound);
     try{
-      const sessionRequest=navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor'],optionalFeatures:['layers']});
-      // Both requests occur inside the entry gesture, before either is awaited.
       this.audio.start();this.soundtrack.gesture();
-      const session=await sessionRequest;
-      if(this.disposed){await session.end();return;}
-      this.session=session;session.addEventListener('end',this.onSessionEnd);session.addEventListener('visibilitychange',this.onXRVisibility);
-      session.addEventListener('selectstart',this.resumeSound);session.addEventListener('squeezestart',this.resumeSound);
       const plan=await xrRenderPlan(session,this.renderer.getContext());
       if(this.disposed||this.session!==session)return;
       this.optics.xrEyeFloor=plan.eyeFloor;
       const xr=this.renderer.xr;
       let scale=plan.scale;
-      this.optics.beginXREntry();
       for(;;){
         xr.setFramebufferScaleFactor(scale);
         try { await xr.setSession(session);break; }
@@ -515,64 +477,51 @@ class FootballApp {
       }
       if(this.disposed||this.session!==session)return;
       this.reference=this.renderer.xr.getReferenceSpace();this.reference?.addEventListener('reset',this.onReferenceReset);
-      const continuing=this.active;
-      if(continuing){
-        this.controls.refreshHead();
-        this.xrHandoff={position:this.controls.headWorld.clone(),yaw:Math.atan2(-this.controls.forward.x,-this.controls.forward.z)};
-        this.pendingInitialPlacement=true;
-        this.rewardPicker.suspend();document.exitPointerLock?.();
-      }
       this.controls.setDesktop(false);this.active=true;this.paused=false;this.lastTime=0;
-      if(continuing)this.setMenu(false);else this.start();
-      if(calibrate)this.beginCalibration();
-      this.onXRVisibility();this.ui.status.textContent='';
+      this.mode='challenge';this.start();this.onXRVisibility();
+      this.renderer.xr.setAnimationLoop(this.frame);
     }catch(error){
-      console.warn('VR session could not start',error);
-      if(this.session)try{await this.session.end();}catch{this.onSessionEnd();}
-      this.ui.status.textContent='Could not start VR.';
+      if(this.session===session)this.onSessionEnd();
+      throw error;
     }finally{
-      this.pending=false;this.ui.enter.disabled=!this.vrAvailable;this.ui.pitchVR.disabled=false;this.ui.desktop.disabled=false;this.ui.settings.disabled=false;
+      this.pending=false;
       if(!this.disposed)this.syncPage();
     }
   }
-  enterDesktop(){
-    if(this.session||this.pending||this.active)return;
-    this.audio.start();this.controls.setDesktop(true);this.active=true;this.paused=document.hidden;this.lastTime=0;
-    this.soundtrack.setSuspended(this.paused);this.start();
-  }
   onXRVisibility=()=>{
     this.paused=this.session?.visibilityState!=='visible';this.controls.invalidate();this.physics.clearContacts();this.nets.clearContacts();
+    this.xrEntryLastFrame=null;
+    if(this.paused&&this.optics.xrEntryActive){
+      document.documentElement.classList.add('xr-handoff');
+      this.optics.beginXREntry();
+    }
     if(this.paused)this.rewardPicker.suspend();
     this.motion.reset();
     this.accumulator=0;this.lastTime=0;this.audio.pause(this.paused||!this.active);this.soundtrack.setSuspended(this.paused||this.contextLost);
   };
   onReferenceReset=()=>{this.rewardPicker.suspend();this.controls.invalidate();this.physics.clearContacts();this.nets.clearContacts();this.motion.reset();this.accumulator=0;this.lastTime=0;};
+  // Three restarts its window animation loop when its XR manager emits sessionend.
+  stopRenderLoop=()=>this.renderer.setAnimationLoop(null);
   onSessionEnd=()=>{
-    this.optics.endXREntry();
+    this.renderer.setAnimationLoop(null);
+    this.clearXREntry();
     this.optics.xrEyeFloor=null;
     this.reference?.removeEventListener('reset',this.onReferenceReset);
     this.session?.removeEventListener('end',this.onSessionEnd);this.session?.removeEventListener('visibilitychange',this.onXRVisibility);
     this.session?.removeEventListener('selectstart',this.resumeSound);this.session?.removeEventListener('squeezestart',this.resumeSound);
-    this.session=null;this.reference=null;this.active=false;this.menu=false;this.paused=document.hidden;this.pendingInitialPlacement=false;this.pendingStartWhistle=false;
+    this.session=null;this.reference=null;this.active=false;this.menu=false;this.paused=true;this.pendingInitialPlacement=false;this.pendingStartWhistle=false;
     this.interface.setRenderSize(0,0);
     this.setMenuPage('main',false);
     this.calibrationFromGameover=false;
-    this.pendingChance=null;this.soundtrack.leaveRun(true);this.soundtrack.setSuspended(this.paused||this.contextLost);
+    this.pendingChance=null;this.soundtrack.leaveRun();this.soundtrack.setSuspended(true);
     this.challenge.stop();this.practice.stop();this.motion.reset();this.clearChallengePresentation();
-    this.interface.show(false,this.controls);this.calibrationPanel.hide();this.controls.setDesktop(true);this.controls.invalidate();
+    this.interface.show(false,this.controls);this.calibrationPanel.hide();this.controls.invalidate();
     this.physics.clearContacts();this.nets.clearContacts();this.accumulator=0;this.audio.pause(true);
-    this.ui.launcher.hidden=false;this.ui.hint.hidden=true;this.ui.status.textContent='';this.syncPage();this.resize();this.lastTime=0;
+    this.ui.status.textContent='';this.syncPage();this.lastTime=0;
   };
   exit(){
     this.pendingStartWhistle=false;
-    if(this.session){this.session.end().catch(()=>{this.ui.status.textContent='Use the headset menu to leave VR.';});return;}
-    document.exitPointerLock?.();this.active=false;this.menu=false;this.pendingInitialPlacement=false;
-    this.setMenuPage('main',false);
-    this.calibrationFromGameover=false;
-    this.pendingChance=null;this.soundtrack.leaveRun(true);this.challenge.stop();this.practice.stop();this.motion.reset();this.clearChallengePresentation();
-    this.controls.keys.clear();this.controls.invalidate();this.physics.clearContacts();this.nets.clearContacts();this.accumulator=0;
-    this.interface.show(false,this.controls);this.calibrationPanel.hide();
-    this.ui.launcher.hidden=false;this.ui.hint.hidden=true;this.audio.pause(true);this.syncPage();
+    this.session?.end().catch(()=>{this.ui.status.textContent='Use the headset menu to leave VR.';});
   }
   start() {
     this.motion.reset();this.clearChallengePresentation(this.mode==='freeroam');
@@ -627,7 +576,7 @@ class FootballApp {
     this.lastPracticeSearch=null;
     this.trainingGround.clear();this.trainingProps.clear();this.trainingVisuals.render(this.trainingProps,1);
     this.syncObstacleMenu?.();
-    this.victoryPending=false;this.xrHandoff=null;this.creditsRoll.stop();
+    this.victoryPending=false;this.creditsRoll.stop();
     this.keeperBlood.clear();
     if(!this.active&&(this.goalkeeper.injuries.active||this.goalkeeper.wounds.active))this.goalkeeper.reset();
     this.hud.resetScore();this.hud.hide();this.rewardPicker.hide();this.shotTrail.clear();this.rewardAwaitRelease=false;
@@ -777,7 +726,6 @@ class FootballApp {
     if(show)this.rewardPicker.suspend();
     this.setMenuPage('main',false);
     this.interface.show(show&&!this.controls.desktop,this.controls);
-    this.ui.launcher.hidden=!(show&&this.controls.desktop);
     if(show)document.exitPointerLock?.();this.audio.pause(this.paused||!this.active||this.contextLost);this.syncPage();
   }
   beginCalibration() {
@@ -857,6 +805,26 @@ class FootballApp {
     }
     return feet;
   }
+  clearXREntry() {
+    this.optics.endXREntry();
+    this.xrEntryLastFrame=null;
+    document.documentElement.classList.remove('xr-handoff');
+  }
+  renderView(milliseconds,trackedFrame) {
+    const drewEyes=this.optics.render();
+    if(!this.optics.xrEntryActive)return;
+    const xr=this.renderer.xr;
+    if(!drewEyes||!trackedFrame||this.session?.visibilityState!=='visible'||
+       xr.getFrame()!==trackedFrame||xr.getSession()!==this.session){
+      this.xrEntryLastFrame=null;
+      return;
+    }
+    // Count only consecutive frames drawn to the headset. Browser prompts,
+    // layer allocation, tracking gaps and desktop animation have their own clocks.
+    if(this.xrEntryLastFrame===null)document.documentElement.classList.remove('xr-handoff');
+    else this.optics.updateXREntry(footballClamp((milliseconds-this.xrEntryLastFrame)*.001,0,.05));
+    this.xrEntryLastFrame=milliseconds;
+  }
   frame=(milliseconds,frame)=>{
     if(this.disposed)return;
     if(this.contextLost){this.audio.update(this.physics.ball,this.controls,false,0);return;}
@@ -869,21 +837,20 @@ class FootballApp {
     // The world limits catch-up work on a late frame. The tracked player
     // still travelled for the measured interval. Treat longer gaps as pauses.
     const inputDt=rawDt<=.125?Math.max(0,rawDt):dt;
-    let audioActive=false,timeUpdated=false;
+    let audioActive=false,timeUpdated=false,trackedXRFrame=null;
     if(rawDt>.1){this.rewardPicker.suspend();this.physics.clearContacts();this.nets.clearContacts();this.motion.reset();this.accumulator=0;}
     if(rawDt>.125)this.controls.invalidate();
     if(this.active&&!this.paused){
       this.controls.calibrationPaused=this.menu;
       const tracked=this.controls.sample(frame,this.reference,this.session,inputDt),cal=this.controls.calibration;
-      const immersive=this.renderer.xr.isPresenting&&!this.controls.desktop;
-      if(immersive&&frame&&tracked)this.optics.updateXREntry(Math.min(.1,Math.max(0,rawDt)));
-      const entryObscured=immersive&&this.optics.xrEntryObscured;
+      if(tracked&&!this.controls.desktop)trackedXRFrame=frame;
+      const entryObscured=this.optics.xrEntryObscured;
       if(this.creditsRoll.active){
         this.controls.clearEdges();
         this.soundtrack.update(Math.min(1,Math.max(0,rawDt)),null,false);
         this.creditsRoll.update(Math.max(0,rawDt),this.controls,this.soundtrack.creditsPlayhead,this.soundtrack.creditsDuration);
         this.optics.setHUD(this.creditsRoll.active?this.creditsRoll.mesh:this.hud.mesh);
-        this.optics.render();return;
+        this.renderView(milliseconds,trackedXRFrame);return;
       }
       if(!this.controls.desktop&&cal.revision!==this.calibrationRevision&&this.controls.isCalibrated){
         this.calibrationRevision=cal.revision;this.calibrationCompletePending=true;
@@ -892,10 +859,8 @@ class FootballApp {
       const ready=this.controls.isCalibrated&&(this.controls.desktop||!cal.awaitRelease);
       if(tracked&&ready&&!this.menu){
         const needsBall=this.pendingInitialPlacement||this.calibrationCompletePending;
-        const handoff=this.xrHandoff;
         if(this.pendingInitialPlacement){
-          if(handoff){this.controls.place(handoff.position,handoff.yaw);this.xrHandoff=null;}
-          else if(this.mode==='challenge')this.placeChance(this.pendingChance);
+          if(this.mode==='challenge')this.placeChance(this.pendingChance);
           else this.controls.place(this.origin,0);
           this.pendingInitialPlacement=false;
         }
@@ -904,7 +869,7 @@ class FootballApp {
           this.controls.pulse('left',.35);this.controls.pulse('right',.35);
           if(this.calibrationFromGameover){this.calibrationFromGameover=false;this.setMenu(true);}
         }
-        if(needsBall&&!handoff&&this.mode==='freeroam')this.spawnBall();
+        if(needsBall&&this.mode==='freeroam')this.spawnBall();
         if(this.pendingPracticeObstacles.length)this.flushPracticeObstacles();
       }
       if(this.controls.edges.menu)this.setMenu(!this.menu);
@@ -1050,7 +1015,7 @@ class FootballApp {
     if(audioActive&&this.pendingStartWhistle&&this.audio.whistle())this.pendingStartWhistle=false;
     this.motion.update(dt,this.physics.ball,this.active&&audioActive&&!this.menu&&!this.rewardActive&&!this.paused);
     this.optics.setHUD(this.creditsRoll.active?this.creditsRoll.mesh:this.rewardPicker.root.visible?this.rewardPicker.root:this.hud.mesh);
-    this.optics.render();
+    this.renderView(milliseconds,trackedXRFrame);
     if(this.renderer.xr.isPresenting&&this.menu&&this.menuPages.page==='settings'&&this.menuPages.category==='graphics'){
       const {eyeSize,rightEyeSize}=this.optics;
       const eyes=this.renderer.xr.getCamera().cameras;
@@ -1059,6 +1024,7 @@ class FootballApp {
   };
   dispose(){
     if(this.disposed)return;this.disposed=true;this.pendingStartWhistle=false;this.renderer.setAnimationLoop(null);
+    this.clearXREntry();
     this.menuPages.onToggleAutoplay=this.menuPages.onPreviewTrack=null;
     this.menuPages.onSpawnObstacle=this.menuPages.onClearObstacles=null;
     this.menuPages.onCalibrate=null;

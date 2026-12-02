@@ -1,18 +1,16 @@
-# First Touch — VR football
+# The Third Touch
 
 ## Play
 
 For GitHub Pages, extract the ZIP directly into the repository's existing publishing folder. Overwrite the matching files. Keep **`index.html`**, **`src/`**, **`styles/`**, **`vendor/`** and **`assets/`** together at that level. Open the published HTTPS URL to play, including on a headset.
 
-Your first visit opens directly on the pitch in **3 TOUCH**. If your browser requires an input for sound, press a movement key or tap the pitch to hear the opening. On a headset, **Enter VR** takes the same run into immersive mode. On later visits you can also choose **Freeroam** from the launcher. Complete the floor and playing-position calibration once in VR. The game remembers it for both modes in the same browser. Press **X** on the left controller to recalibrate.
+Open the page in a WebXR-capable headset browser and select **Open VR**. The browser title loads on its own. Once the browser grants your VR request, the game loads the pitch and starts a **3 Touch** run. **Y** opens the in-headset menu, where you can switch to **Freeroam** or change settings. The game remembers your floor and playing-position calibration. Press **X** on the left controller to recalibrate.
 
-For a local desktop preview, run `python3 -m http.server 8000` in the extracted folder and open `http://localhost:8000/`.
-
-Each time you enter VR, the headset view opens from black. Red, green and blue images converge over 2.85 seconds. With chromatic aberration off, the view fades in from black. A live ball holds its position for the first 0.6 seconds of tracked viewing.
+The first headset frame is black. Over 2.85 seconds of rendered headset frames, the red, green and blue images converge. With chromatic aberration off, the view uses a plain fade. Leaving VR returns you to the title.
 
 ## Menu and slow motion
 
-**Y** opens the menu in VR; **Esc** opens it on desktop. Opening the menu eases the world from **1× to 0.25× speed over 0.6 seconds**, using the same transition as the chromatic aberration. Closing it eases back to normal. Reversing the transition midway continues from the current speed.
+Press **Y** to open the menu. Opening the menu eases the world from **1× to 0.25× speed over 0.6 seconds**, using the same transition as the chromatic aberration. Closing it eases back to normal. Reversing the transition midway continues from the current speed.
 
 Opening a menu or an ability pick adds a stronger colour fringe to the pitch behind it. The panel, lettering and pointer keep their usual fringe.
 
@@ -24,9 +22,9 @@ A shot already in flight can score, be saved or go out while the menu is open. T
 
 ## Settings
 
-Choose **Settings** in the launcher or in-game menu. Settings opens on **Graphics**, with tabs for **Gameplay**, **Audio** and **Other**. Longer lists scroll while the tabs and **Back** stay in place. Use a wheel or swipe on screen. In VR, use the left thumbstick or point at a scroll arrow and press the trigger.
+Choose **Settings** in the headset menu. Settings opens on **Graphics**, with tabs for **Gameplay**, **Audio** and **Other**. Longer lists scroll while the tabs and **Back** stay in place. Use the left thumbstick or point at a scroll arrow and press the trigger.
 
-To recalibrate your floor and playing stance, open **Settings → Gameplay → Calibrate**. This option also appears on the launcher when immersive VR is available. The left-controller **X** shortcut still works on the pitch.
+To recalibrate your floor and playing stance, open **Settings → Gameplay → Calibrate**. The left-controller **X** shortcut still works on the pitch.
 
 | Setting | Options | Default |
 | --- | --- | --- |
@@ -44,13 +42,13 @@ To recalibrate your floor and playing stance, open **Settings → Gameplay → C
 
 **Graphics → VR resolution** applies immediately, including during a run. On Quest 3, Full requests an eye buffer large enough to cover the panel in both dimensions while preserving the browser’s eye aspect ratio. A 1680 × 1760 recommendation gives a target of approximately 2108 × 2208 per eye. A larger native size reported by the browser takes priority. If the browser limits its output, the game renders at the higher scene resolution and scales it to the granted buffer. Graphics shows the measured scene dimensions and adds an **XR output** line when those sizes differ. At 70%, the scene uses 70% of the full width and height. The browser saves your preferences when local storage is available.
 
-**Gameplay → Turn speed** affects the right stick, desktop turn keys and horizontal mouse movement. The default is **1×**. Shot Trace is also under Gameplay.
+**Gameplay → Turn speed** affects turning with the right stick. The default is **1×**. Shot Trace is also under Gameplay.
 
 **Gameplay → HUD height** moves the touches, goals and lives panel in both 3 Touch and the Freeroam Ability demo. The default sits one panel lower than before. Choose **+1** for the previous height. Your selection carries over between modes and play sessions.
 
 The two effects are independent. Disabling aberration removes world colour separation, motion-based separation, and the fringe on the HUD, menus and calibration panels. Disabling noise removes animated grain, including behind the menu. Re-enabling either restores its original strength. Menu slow motion works with either effect disabled.
 
-**Back** returns to the main menu while the world remains in slow motion. Desktop **Esc** does the same from Settings. **Resume** returns to play. Preferences survive restarting a run or changing modes.
+**Back** returns to the main menu while the world remains in slow motion. **Resume** returns to play. Preferences survive restarting a run or changing modes.
 
 Open **Settings → Other → Credits** for the game and sound attribution and special thanks.
 
@@ -72,7 +70,7 @@ In **Settings → Audio → Soundtrack**, select a song you've heard to play it.
 
 Reaching 100 goals completes the base game. After the first victory credits, you can continue the same run. **Settings → Other → Reset progress** clears your listening history and resets the soundtrack's opening and ending.
 
-**Freeroam** starts you on the lit attacking half, facing the goalkeeper. Behind you, the turf and its markings gradually fade into the sky's horizon colour by the halfway line. When the ball disappears there, it returns to playable turf. With Ability demo active, crossing that boundary counts as an out. To spawn a new ball yourself, press right-controller **A** or keyboard **B**.
+**Freeroam** starts you on the lit attacking half, facing the goalkeeper. Behind you, the turf and its markings gradually fade into the sky's horizon colour by the halfway line. When the ball disappears there, it returns to playable turf. With Ability demo active, crossing that boundary counts as an out. To spawn a new ball yourself, press **A** on the right controller.
 
 Open **Settings → Gameplay → Obstacles** beside **Abilities** to place a **Cardboard player**, **Yellow steel mannequin**, or **Low hurdle** on open turf in front of you. You can place up to six, including obstacles selected before entering the pitch. Damage stays when you respawn the ball. Choose **Clear obstacles** to remove the setup.
 
@@ -107,7 +105,7 @@ Use the menu to switch modes, restart or recalibrate. Recalibration preserves th
 
 Your best score in a single 3 Touch run determines which trees can appear. You start with ten. Each new ten-goal personal milestone through 100 permanently adds one tree to the draft and the Freeroam switcher. The record saves when the ball scores, even if you leave before the run ends. Check the 3 Touch mode card or the run-over screen for your best. Progress is local to this browser.
 
-Your first goal earns an ability pick. Further picks come at 10, 20, 30 goals and every ten goals thereafter while a slot is open. Time slows to quarter speed during the draft. Aim at an available card and hold the trigger until it fills. On desktop, hold the card or its number key (1–3). A multi-point goal earns a draft for each milestone it crosses.
+Your first goal earns an ability pick. Further picks come at 10, 20, 30 goals and every ten goals thereafter while a slot is open. Time slows to quarter speed during the draft. Aim at an available card and hold the trigger until it fills. A multi-point goal earns a draft for each milestone it crosses.
 
 Picking Phase I pins that tree in the same slot. Its next phase stays available until you take it. Phase III completes the tree and closes the slot. When all three trees are complete, the run continues with the finished build. A new run resets the slots and effects.
 
@@ -136,7 +134,7 @@ The ten starting trees are listed below.
 
 Touch Window counts separate contacts from either foot. At phase III, two quick setup taps give the following shot 20% extra power. Holding a boot against the ball counts as one contact. A gap of 1.5 seconds after gentle control, or 1 second between firm contacts, starts a fresh count.
 
-On desktop, press **Q** to kick with the left foot. **Space** or a click kicks with the right. Hold **E** for an instep. In VR, use the corresponding tracked boot and squeeze its trigger past halfway for an instep. An instep volley connects while the ball is airborne.
+Kick with either tracked boot and squeeze its trigger past halfway for an instep. An instep volley connects while the ball is airborne.
 
 Quick Feet increases movement speed. Its extra run-up speed can add up to 10% to the forward pace of a shot compared with the same swing and contact at ordinary running speed. A stationary swing gets no extra pace from Quick Feet.
 
@@ -146,7 +144,7 @@ Open **Settings → Gameplay → Abilities** in Freeroam. Select I, II or III to
 
 A gold outline and question mark flag newly unlocked abilities. Open Abilities to jump to the first unread entry. Each marker lasts through its first viewing. Practice goals stay separate from your 3 Touch record.
 
-With abilities equipped, the HUD shows practice goals, touches and lives for shots at the guarded goal. Press **B** on desktop or **A** on the right controller for the next ball. Starting-touch bonuses apply when you spawn the next ball. A protected retry returns to the original spot. A new ball after the last life starts fresh practice counters.
+With abilities equipped, the HUD shows practice goals, touches and lives for shots at the guarded goal. Press **A** on the right controller for the next ball. Starting-touch bonuses apply when you spawn the next ball. A protected retry returns to the original spot. A new ball after the last life starts fresh practice counters.
 
 ## Net damage
 
@@ -180,7 +178,7 @@ The optical effect still uses one reusable scene target and one composite pass, 
 
 | Path | Purpose |
 | --- | --- |
-| `index.html`, `styles/main.css` | Launcher and desktop interface |
+| `index.html`, `styles/main.css` | Browser title and interface markup |
 | `src/main.js`, `src/app.js` | Loading, VR session, game flow and menu time scaling |
 | `src/settings.js` | Preference defaults, bounds and persistence |
 | `src/game/challenge.js` | Chances, touches, lives and scoring |
