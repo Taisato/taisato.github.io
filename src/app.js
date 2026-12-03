@@ -531,6 +531,7 @@ class FootballApp {
       await audioReady;
       if(this.disposed||this.session!==session)return;
       this.reference=this.renderer.xr.getReferenceSpace();this.reference?.addEventListener('reset',this.onReferenceReset);
+      this.controls.calibrationHeadsetFloorAvailable=!!this.reference;
       this.controls.setDesktop(false);this.active=true;this.paused=false;this.lastTime=0;
       this.mode='challenge';this.start({whistle:false});this.onXRVisibility();
       this.renderer.xr.setAnimationLoop(this.frame);
@@ -543,7 +544,7 @@ class FootballApp {
     }
   }
   onXRVisibility=()=>{
-    this.paused=this.session?.visibilityState!=='visible';this.controls.invalidate();this.physics.clearContacts();this.nets.clearContacts();
+    this.paused=this.session?.visibilityState!=='visible';this.controls.resetTrackingSpace();this.physics.clearContacts();this.nets.clearContacts();
     if(this.paused&&this.optics.xrEntryActive){
       document.documentElement.classList.add('xr-handoff');
       this.entryAudio?.pause();
@@ -552,7 +553,7 @@ class FootballApp {
     this.motion.reset();
     this.accumulator=0;this.lastTime=0;this.audio.pause(this.paused||!this.active);this.soundtrack.setSuspended(this.paused||this.contextLost||this.optics.xrEntryActive);
   };
-  onReferenceReset=()=>{this.rewardPicker.suspend();this.controls.invalidate();this.physics.clearContacts();this.nets.clearContacts();this.motion.reset();this.accumulator=0;this.lastTime=0;};
+  onReferenceReset=event=>{this.rewardPicker.suspend();this.controls.resetTrackingSpace();this.controls.resetCalibrationReference(event?.transform);this.physics.clearContacts();this.nets.clearContacts();this.motion.reset();this.accumulator=0;this.lastTime=0;};
   // Three restarts its window animation loop when its XR manager emits sessionend.
   stopRenderLoop=()=>this.renderer.setAnimationLoop(null);
   onSessionEnd=()=>{
@@ -563,6 +564,7 @@ class FootballApp {
     this.reference?.removeEventListener('reset',this.onReferenceReset);
     this.session?.removeEventListener('end',this.onSessionEnd);this.session?.removeEventListener('visibilitychange',this.onXRVisibility);
     this.session?.removeEventListener('selectstart',this.resumeSound);this.session?.removeEventListener('squeezestart',this.resumeSound);
+    this.controls.calibrationHeadsetFloorAvailable=false;
     this.session=null;this.reference=null;this.active=false;this.menu=false;this.paused=true;this.pendingInitialPlacement=false;this.pendingStartWhistle=false;
     this.interface.setRenderSize(0,0);
     this.setMenuPage('main',false);

@@ -10,6 +10,9 @@ const FIRST_TIME_PARRY_SECONDS=1;
 const DISTANCE_BANK_METERS=23;
 const MAX_GOAL_CARRY_TOUCHES=2;
 const AWAY_FROM_GOAL_SECONDS=3;
+// A chord between two contact-resolved samples can cut a rounded post by a
+// fraction of a millimetre. Allow 2 mm on actual woodwork deflections.
+const FRAME_SWEEP_SLOP=.002;
 
 // Shuffle neighboring hues once per run. Keep Crimson for the base-game finale.
 function rollSkyOrder(random) {
@@ -219,6 +222,7 @@ class FootballChallenge {
     this._firstTimeQualified=false;this._firstTimeRescueUsed=false;this._firstTimeParryUntil=-Infinity;
     this._recoveryUntil=-Infinity;this._recoveryTouchUsed=false;
     this._lastPhysicalTouchTime=-Infinity;this._lastTouchGentle=false;this._motion=null;this._motionObserved=false;
+    this._throughGoalMouth=false;
   }
 
   _crossing(from,to,plane) {
@@ -231,13 +235,24 @@ class FootballChallenge {
     if(this._motion||!Number.isFinite(previous.x+previous.y+previous.z+current.x+current.y+current.z))return;
     const r=Number.isFinite(radius)?Math.max(0,radius):FB.ballRadius;
     let first=Infinity,kind=null,goalX=0,goalY=0;
+    // Test the aperture at the posts, then wait for the trailing edge to clear.
+    // An angled shot can already be moving around the back of a post or the bar
+    // by the time the whole ball is over. Keep its entry across physics ticks.
+    const lineZ=-FB.halfLength;
+    if(current.z>lineZ)this._throughGoalMouth=false;
+    else if(previous.z>=lineZ&&current.z<previous.z){
+      const t=(lineZ-previous.z)/(current.z-previous.z);
+      const x=previous.x+(current.x-previous.x)*t;
+      const y=previous.y+(current.y-previous.y)*t;
+      const clearance=r-(offWoodwork?FRAME_SWEEP_SLOP:1e-6);
+      this._throughGoalMouth=Math.abs(x)<=FB.goalWidth*.5-clearance&&y>=r-.005&&y<=FB.goalHeight-clearance;
+    }
     const end=this._crossing(-previous.z,-current.z,FB.halfLength+r);
     if(end<first){
-      const x=previous.x+(current.x-previous.x)*end;
-      const y=previous.y+(current.y-previous.y)*end;
       first=end;
-      kind=Math.abs(x)<=FB.goalWidth*.5-r+.000001&&y>=r-.005&&y<=FB.goalHeight-r+.000001?'goal':'out';
-      goalX=x;goalY=y;
+      kind=this._throughGoalMouth?'goal':'out';
+      goalX=previous.x+(current.x-previous.x)*end;
+      goalY=previous.y+(current.y-previous.y)*end;
     }
     // At halfway the whole ball fades using its centre, at any height.
     const voidEdge=previous.z>=FB.voidEdgeZ?0:this._crossing(previous.z,current.z,FB.voidEdgeZ);

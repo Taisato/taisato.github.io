@@ -63,37 +63,38 @@ class CareerMenu {
  }
  layout(){
   const items=[],data=this.data;
+  let footerNote='Applies next run',footerAction=null;
   const text=(value,x,y,size,options={})=>items.push({type:'text',value,x,y,size,...options});
   const control=(id,value,x,y,w,h,options={})=>items.push({type:'button',id,label:value,x,y,w,h,...options});
-  const line=(y)=>items.push({type:'line',x:48,y,w:864});
-  const pager=(group,list,size,x,y,w)=>{
+  const line=y=>items.push({type:'line',x:48,y,w:864});
+  const pager=(group,list,size,x,y,name)=>{
    const total=Math.max(1,Math.ceil(list.length/size));
-   const p=Math.max(0,Math.min(this.pages[group],total-1));this.pages[group]=p;
+   const page=Math.max(0,Math.min(this.pages[group],total-1));this.pages[group]=page;
    if(total>1){
-    control('career-page:'+group+':-1','‹',x,y,66,50,{disabled:p===0,aria:'Previous page'});
-    text((p+1)+' / '+total,x+w/2,y+25,20,{align:'center',color:UI.muted});
-    control('career-page:'+group+':1','›',x+w-66,y,66,50,{disabled:p===total-1,aria:'Next page'});
+    control('career-page:'+group+':-1','‹',x,y,54,50,{disabled:page===0,aria:'Previous page of '+name});
+    text((page+1)+' / '+total,x+86,y+25,20,{align:'center',color:UI.muted});
+    control('career-page:'+group+':1','›',x+118,y,54,50,{disabled:page===total-1,aria:'Next page of '+name});
    }
-   return list.slice(p*size,(p+1)*size);
+   return list.slice(page*size,(page+1)*size);
   };
-  text('Progression',48,56,42,{weight:700});
+  text('Progression',48,55,42,{weight:700});
   text('Balance',912,34,19,{align:'right',color:UI.muted});
-  text(data.balance+' goals',912,68,31,{align:'right',color:UI.mint,weight:700});
-  TABS.forEach(([key,name],i)=>control('career-tab:'+key,name,48+i*294,105,276,55,{selected:this.tab===key}));
+  text(data.balance+' goals',912,65,31,{align:'right',color:UI.mint,weight:700});
+  TABS.forEach(([key,name],i)=>control('career-tab:'+key,name,48+i*294,96,276,54,{selected:this.tab===key}));
   if(this.tab==='stats'){
    const {curve,power,luck}=data.upgradeCosts;
    const missing=Math.min(curve,power,data.stats.luck<80?luck:Infinity)-data.balance;
-   const hint=!data.balance?'Bank your goals at the end of each run.':missing>0?
-    missing+' more '+(missing===1?'goal':'goals')+' to upgrade':'Choose a stat to upgrade.';
-   text(hint,48,204,22,{color:UI.muted});
+   if(!data.balance)footerNote='Goals are banked at the end of each run.';
+   else if(missing>0)footerNote=missing+' more '+(missing===1?'goal':'goals')+' to upgrade';
    STATS.forEach(([key,name,description],i)=>{
-    const level=data.stats[key],max=key==='luck'&&level>=80,top=236+i*91;
-    line(top);text(name,54,top+29,28,{weight:700});
-    text(key==='luck'?'Rare draft chance  '+Math.min(100,20+level)+'%':description,54,top+60,21,{color:UI.muted});
-    text('+'+level+'%',535,top+43,29,{align:'right',color:UI.mint});
+    const level=data.stats[key],max=key==='luck'&&level>=80,top=182+i*120;
+    if(i)line(top);
+    text(name,48,top+40,30,{weight:700});
+    text('+'+level+'%',356,top+40,28,{align:'right',color:UI.mint});
+    text(key==='luck'?'Rare draft chance  '+Math.min(100,20+level)+'%':description,48,top+78,22,{color:UI.muted});
     const cost=data.upgradeCosts[key];
-    if(!max)text(cost+' goals',701,top+43,24,{align:'right',color:UI.white,w:149});
-    control('career-buy:'+key,max?'Max':'Buy +1%',722,top+13,190,60,{disabled:max||data.balance<cost,
+    if(!max)text(cost+' goals',689,top+57,24,{align:'right',w:160});
+    control('career-buy:'+key,max?'Max':'Buy +1%',714,top+25,198,66,{disabled:max||data.balance<cost,
       aria:max?name+' is at maximum':'Upgrade '+name+' by 1 percent for '+cost+' goals'});
    });
   }else{
@@ -101,40 +102,41 @@ class CareerMenu {
    const chosen=data[this.tab].find(entry=>entry.id===this.detail);
    if(!chosen){
     ['active','reserve'].forEach((group,col)=>{
-     const x=48+col*440,list=groups[group];
-     text((col?'Reserve':'In deck')+'  ·  '+list.length,x,202,25,{weight:700,color:col?UI.muted:UI.mint});
-     pager(group,list,PAGE_SIZE,x,480,424).forEach((entry,i)=>{
-      const y=230+i*60;
-      control('career-item:'+entry.id,entry.name,x,y,col?312:424,53,{row:true,mark:data.unseenIds?.includes(entry.id)});
-      if(col)control('career-add:'+entry.id,'Swap in',x+320,y,104,53,{aria:'Swap in '+entry.name,compact:true});
+     const x=col?469:48,w=col?443:381,list=groups[group],name=col?'Reserve':'In deck';
+     text(name+'  ·  '+list.length,x,206,25,{weight:700,color:col?UI.muted:UI.mint});
+     pager(group,list,PAGE_SIZE,x+w-172,181,col?'reserve':'your deck').forEach((entry,i)=>{
+      const y=251+i*74;
+      control('career-item:'+entry.id,entry.name,x,y,col?w-125:w,58,{row:true,mark:data.unseenIds?.includes(entry.id)});
+      if(col)control('career-add:'+entry.id,'Swap in',x+w-111,y,111,58,{aria:'Swap in '+entry.name,compact:true});
      });
-     if(!list.length)text('Unlock '+groupName+' to make swaps.',x,258,23,{color:UI.muted,w:424});
+     if(!list.length)text('Unlock '+groupName+' to make swaps.',x,280,23,{color:UI.muted,w});
     });
    }else{
     const inDeck=data.deck[this.tab].includes(chosen.id);
     const choices=inDeck?groups.reserve:groups.active;
     if(this.picking){
-     text(inDeck?'Choose from reserve':'Choose a slot to replace',48,200,26,{weight:700});
-     text(chosen.name,912,200,23,{color:UI.mint,align:'right',w:458});
-     pager('pick',choices,6,320,480,320).forEach((entry,i)=>{
-      control('career-replace:'+entry.id,entry.name,48+(i%2)*440,234+Math.floor(i/2)*76,424,62,{row:true});
+     text(inDeck?'Choose from reserve':'Choose a slot to replace',48,199,28,{weight:700});
+     text(chosen.name,48,235,23,{color:UI.mint,w:632});
+     pager('pick',choices,6,740,190,'replacement options').forEach((entry,i)=>{
+      control('career-replace:'+entry.id,entry.name,48+(i%2)*450,274+Math.floor(i/2)*91,414,68,{row:true});
      });
     }else{
-     text(chosen.name,48,205,32,{weight:700,w:690});
-     text(inDeck?'In deck':'Reserve',912,205,22,{color:inDeck?UI.mint:UI.muted,align:'right'});
+     text(chosen.name,48,207,32,{weight:700,w:688});
+     text(inDeck?'In deck':'Reserve',912,207,22,{color:inDeck?UI.mint:UI.muted,align:'right'});
      const descriptions=chosen.rare?[chosen.description]:chosen.phases.map(p=>p.description);
      descriptions.forEach((value,i)=>{
-      const top=238+i*68;line(top);
-      text(chosen.rare?'Rare':'Phase '+PHASES[i],52,top+30,22,{color:chosen.rare?UNLOCK_GOLD:UI.mint,weight:700});
-      text(value,178,top+30,22,{w:723,wrap:true,weight:500});
+      const top=248+i*95;line(top);
+      text(chosen.rare?'Rare':'Phase '+PHASES[i],48,top+47,22,{color:chosen.rare?UNLOCK_GOLD:UI.mint,weight:700});
+      text(value,190,top+47,23,{w:722,wrap:true,weight:500});
      });
-     if(choices.length)control('career-choose',inDeck?'Swap out':'Add to deck',48,465,320,59,{selected:true});
+     if(choices.length)footerAction=inDeck?'Swap out':'Add to deck';
     }
    }
   }
-  line(546);
-  control(this.detail?'career-return':'progression-back','Back',48,565,192,60);
-  text(this.message||'Applies next run',912,595,22,{align:'right',color:this.message?UI.mint:UI.muted,w:638});
+  line(556);
+  control(this.detail?'career-return':'progression-back','Back',48,576,180,60);
+  if(footerAction)control('career-choose',footerAction,642,576,270,60,{accent:true});
+  else text(this.message||footerNote,912,606,22,{align:'right',color:this.message?UI.mint:UI.muted,w:650});
   return items;
  }
  draw(c,hover){
@@ -157,7 +159,7 @@ class CareerMenu {
     shape(c,item.x,item.y,item.w,item.h,10);c.fillStyle=hover===item.id?'#294640':UI.panel;c.fill();
     c.strokeStyle=hover===item.id?UI.mint:UI.line;c.lineWidth=1.5;c.stroke();
     label(c,item.label,item.x+item.w/2,item.y+item.h/2,22,UI.mint,'center',700);
-   }else button(c,item,{selected:item.selected,hover:!item.disabled&&hover===item.id});
+   }else button(c,item,{selected:item.selected||item.accent,hover:!item.disabled&&hover===item.id});
    c.restore();buttons.push(item);
   }
   return buttons;
