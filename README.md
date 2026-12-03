@@ -24,7 +24,7 @@ A shot already in flight can score, be saved or go out while the menu is open. T
 
 Choose **Settings** in the headset menu. Settings opens on **Graphics**, with tabs for **Gameplay**, **Audio** and **Other**. Longer lists scroll while the tabs and **Back** stay in place. Use the left thumbstick or point at a scroll arrow and press the trigger.
 
-To recalibrate your floor and playing stance, open **Settings → Gameplay → Calibrate**. The left-controller **X** shortcut still works on the pitch.
+To recalibrate your floor and playing stance, open **Settings → Gameplay → Calibrate**. You can also press **X** on the left controller on the pitch. On the floor step, press **A** on the right controller to use the headset floor while standing, or touch both controllers to the floor to measure it manually. At the playing-position step, hold the controllers in your normal grip, squeeze both triggers until the bar fills, then release them.
 
 | Setting | Options | Default |
 | --- | --- | --- |
