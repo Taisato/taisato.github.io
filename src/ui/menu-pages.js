@@ -1,5 +1,6 @@
 import {SOUNDTRACK_TRACKS} from '../music/soundtrack.js';
 import {PRACTICE_OBSTACLE_LIMIT} from '../game/training-ground.js';
+import {CareerMenu} from './career-menu.js';
 
 const PRACTICE_OBSTACLES=Object.freeze([
   {kind:'cardboard',name:'Cardboard player'},
@@ -13,11 +14,11 @@ function obstacleStatus(message,full){return message||(full?'Clear obstacles to 
 const PROGRESS_ACTIONS=Object.freeze({
   'unlock-all':{
     question:'Unlock all abilities and songs?',confirm:'Unlock all',done:'All abilities and songs unlocked.',
-    lines:['Add every tree and rare upgrade to drafts and Freeroam.','Open all seven songs in the soundtrack library.']
+    lines:['Open every tree, rare upgrade and soundtrack.','Your current deck stays selected.']
   },
   'reset-progress':{
     question:'Reset your progress?',confirm:'Reset progress',done:'Progress reset.',
-    lines:['Clear your score, unlocks, Freeroam loadout and soundtrack progress.','Any active 3 Touch run will restart.','Your settings and calibration stay saved.']
+    lines:['Clear your score, goal balance, stat upgrades and unlocks.','Restore the starter deck and clear practice and music progress.','Any active 3 Touch run will restart.']
   }
 });
 
@@ -30,9 +31,19 @@ class FootballMenuPages {
       credits:document.querySelector('#credits-page'),
       abilities:document.querySelector('#abilities-page'),
       obstacles:document.querySelector('#obstacles-page'),
-      soundtrack:document.querySelector('#soundtrack-page')
+      soundtrack:document.querySelector('#soundtrack-page'),
+      progression:document.querySelector('#progression-page')
     };
     this.settingsButton=document.querySelector('#settings');
+    this.career=new CareerMenu((outId,inId)=>this.onDeckSwap?.(outId,inId),key=>this.onStatBuy?.(key),ids=>this.onCareerSeen?.(ids));
+    this.careerCanvas=document.querySelector('#career-body');
+    this.careerOpener=document.querySelector('#career-open');
+    this.runBank=document.querySelector('#run-bank');
+    this.careerOpener.addEventListener('click',()=>navigate('progression'));
+    this.selectCareer=id=>{
+      if(id==='progression-back'){navigate('main');return;}
+      this.career.select(id);this.career.renderDOM(this.careerCanvas,this.selectCareer);
+    };
     this.creditsButton=document.querySelector('#credits');
     this.abilitiesButton=document.querySelector('#abilities');
     this.calibrateButton=document.querySelector('#calibrate');
@@ -129,6 +140,19 @@ class FootballMenuPages {
     for(const element of this.highScores)element.textContent=String(score);
   }
 
+  setRunBank(goals) {
+    this.runBank.hidden=goals===null;
+    this.runBank.textContent=goals===null?'':'+'+goals+' goals banked';
+  }
+
+  setCareer(snapshot) {
+    this.career.setData(snapshot);
+    this.careerOpener.classList.toggle('has-unlock',snapshot.unseenIds.length>0);
+    this.careerOpener.querySelector('.unlock-mark').hidden=!snapshot.unseenIds.length;
+    this.careerOpener.querySelector('.career-bank').textContent=snapshot.balance+' goals';
+    if(this.page==='progression')this.career.renderDOM(this.careerCanvas,this.selectCareer);
+  }
+
   setCalibrationAccess(enabled) {
     this.calibrateButton.hidden=this.calibrateButton.disabled=!enabled;
   }
@@ -216,8 +240,12 @@ class FootballMenuPages {
       this.closeProgressPrompt();this.progressStatus.textContent='';
     }
     this.page=page;
+    if(page==='progression'&&previous!==page){
+      this.career.open();this.career.renderDOM(this.careerCanvas,this.selectCareer);
+    }
     for(const [name,section] of Object.entries(this.sections))section.hidden=name!==page;
     this.settingsButton.setAttribute('aria-expanded',String(page==='settings'));
+    this.careerOpener.setAttribute('aria-expanded',String(page==='progression'));
     this.creditsButton.setAttribute('aria-expanded',String(page==='credits'));
     this.abilitiesButton.setAttribute('aria-expanded',String(page==='abilities'));
     this.obstaclesButton.setAttribute('aria-expanded',String(page==='obstacles'));
@@ -228,7 +256,7 @@ class FootballMenuPages {
     if(focus&&!this.launcher.hidden){
       const activeTab=this.tabs.find(tab=>tab.dataset.settingsCategory===this.category);
       const settingsFocus={credits:this.creditsButton,abilities:this.abilitiesButton,obstacles:this.obstaclesButton,soundtrack:this.soundtrackButton}[previous]??activeTab;
-      const target={main:this.settingsButton,settings:settingsFocus,credits:this.creditsTitle,abilities:this.abilitiesTitle,obstacles:this.obstaclesTitle,soundtrack:this.soundtrackTitle};
+      const target={main:previous==='progression'?this.careerOpener:this.settingsButton,progression:this.careerCanvas.querySelector('button'),settings:settingsFocus,credits:this.creditsTitle,abilities:this.abilitiesTitle,obstacles:this.obstaclesTitle,soundtrack:this.soundtrackTitle};
       target[page].focus();
     }
   }

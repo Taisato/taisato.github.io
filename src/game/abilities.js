@@ -161,6 +161,26 @@ function availableRares(highScore) {
   return THREE_TOUCH_RARES.filter(rare=>rare.unlockAt<=highScore);
 }
 
+const DECK_LIMITS=Object.freeze({trees:10,rares:3});
+
+function normalizeDeck(deck,highScore=0) {
+  function choose(candidates,field) {
+    const ids=[];
+    const requested=Array.isArray(deck?.[field])?deck[field]:[];
+    for(const id of requested) {
+      const match=candidates.find(ability=>ability.id===id||(ability.previousId&&ability.previousId===id));
+      if(match&&!ids.includes(match.id))ids.push(match.id);
+      if(ids.length===DECK_LIMITS[field])break;
+    }
+    for(const ability of candidates){
+      if(ids.length===DECK_LIMITS[field])break;
+      if(!ids.includes(ability.id))ids.push(ability.id);
+    }
+    return Object.freeze(ids);
+  }
+  return Object.freeze({trees:choose(availableTrees(highScore),'trees'),rares:choose(availableRares(highScore),'rares')});
+}
+
 function normalizeAbilityLevels(levels,highScore=Infinity) {
   const normalized = {};
   for (const ability of THREE_TOUCH_ABILITIES) {
@@ -189,4 +209,4 @@ function buildAbilityEffects(levels) {
 }
 
 export { THREE_TOUCH_ABILITIES, THREE_TOUCH_TREES, THREE_TOUCH_RARES, THREE_TOUCH_BASE_EFFECTS,
-  availableTrees, availableRares, normalizeAbilityLevels, buildAbilityEffects, addAbilityEffects, continuesTouchWindow };
+  availableTrees, availableRares, normalizeDeck, DECK_LIMITS, normalizeAbilityLevels, buildAbilityEffects, addAbilityEffects, continuesTouchWindow };

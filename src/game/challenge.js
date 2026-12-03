@@ -54,7 +54,7 @@ class FootballChallenge {
     return this.skyOrder[stage<n?stage:n-3+(stage-n)%3];
   }
   setHighScore(score) {this.highScore=Number.isSafeInteger(score)&&score>=0?score:0;}
-  get rewardPool() {return abilityReelPool(this.rewardSlots,this.highScore,this.effects);}
+  get rewardPool() {return abilityReelPool(this.rewardSlots,this.highScore,this.effects,this.draftDeck);}
   get canReroll() {return this.phase==='reward'&&this.rerollsLeft>0&&this.rewardSlots.includes(null);}
   get movementSpeedMultiplier() {
     return this.effects.playerSpeed+(this.time<this._recoveryUntil?this.effects.recoverySpeedBonus:0);
@@ -80,7 +80,7 @@ class FootballChallenge {
 
   beginReward() {
     if(!this.rewardDue)return null;
-    this.rewardChoices=draftAbilityChoices(this.rewardSlots,()=>this._random(),this.highScore,this.effects);
+    this.rewardChoices=draftAbilityChoices(this.rewardSlots,()=>this._random(),this.highScore,this.effects,EMPTY_REWARDS,this.draftDeck,this.draftLuck);
     this.rerollsLeft=this.effects.extraReroll&&this.rewardSlots.includes(null)?1:0;
     this.phase='reward';
     return this.rewardChoices;
@@ -88,7 +88,7 @@ class FootballChallenge {
 
   rerollReward() {
     if(!this.canReroll)return null;
-    this.rewardChoices=draftAbilityChoices(this.rewardSlots,()=>this._random(),this.highScore,this.effects,this.rewardChoices);
+    this.rewardChoices=draftAbilityChoices(this.rewardSlots,()=>this._random(),this.highScore,this.effects,this.rewardChoices,this.draftDeck,this.draftLuck);
     this.rerollsLeft=0;
     return this.rewardChoices;
   }
@@ -106,9 +106,16 @@ class FootballChallenge {
     return true;
   }
 
-  start() {
+  start({deck=null,stats={}}={}) {
     Object.assign(this.effects,this.drafts?THREE_TOUCH_BASE_EFFECTS:buildAbilityEffects(this._practiceLevels));
-    if(this.drafts)this.skyOrder=rollSkyOrder(()=>this._random());
+    if(this.drafts){
+      // A run keeps its starting deck and permanent stats through all of its drafts.
+      this.draftDeck=deck?{trees:[...deck.trees],rares:[...deck.rares]}:null;
+      this.draftLuck=Number.isSafeInteger(stats?.luck)?footballClamp(stats.luck,0,80):0;
+      if(Number.isSafeInteger(stats?.power)&&stats.power>0)this.effects.shotStrength+=stats.power/100;
+      if(Number.isSafeInteger(stats?.curve)&&stats.curve>0)this.effects.curve+=stats.curve/100;
+      this.skyOrder=rollSkyOrder(()=>this._random());
+    }
     this.rewardSlots=emptyAbilitySlots();this.rewardChoices=EMPTY_REWARDS;this._acceptedRewards=0;this.rerollsLeft=0;
     this._chanceBonusTouches=0;this._nextWoodworkTouches=0;
     this._goalCarry=null;

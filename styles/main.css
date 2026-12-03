@@ -400,7 +400,8 @@ html.xr-handoff::after{
 .title-signature{
   --credit-right:max(var(--margin),env(safe-area-inset-right));
   --credit-bottom:calc(clamp(20px,5vh,58px) + env(safe-area-inset-bottom) + 9px);
-  --clearance:10px;
+  --clearance:5px;
+  --dot-feather:6px;
   position:absolute;
   z-index:3;
   right:var(--credit-right);
@@ -417,7 +418,7 @@ html.xr-handoff::after{
 .title-signature > span::before{
   content:"";
   position:absolute;
-  inset:-1px calc(0px - var(--clearance));
+  inset:calc(0px - var(--clearance) - var(--dot-feather));
   z-index:-1;
   pointer-events:none;
   /* Match the grain and green directly beneath the pitch dots. */
@@ -426,9 +427,19 @@ html.xr-handoff::after{
   background-size:var(--ground-size);
   background-position:right bottom;
   background-attachment:fixed;
+  mask-image:
+    linear-gradient(to right,transparent,#000 var(--dot-feather),#000 calc(100% - var(--dot-feather)),transparent),
+    linear-gradient(to bottom,transparent,#000 var(--dot-feather),#000 calc(100% - var(--dot-feather)),transparent);
+  mask-composite:intersect;
 }
-.title-signature > span:first-child::before{top:calc(0px - var(--clearance))}
-.title-signature > span:last-child::before{bottom:calc(0px - var(--clearance))}
+
+#career-body{position:relative;width:100%;aspect-ratio:960/660;container-type:inline-size}
+#career-body>*{position:absolute;margin:0}
+#career-body>span{line-height:1.12;white-space:nowrap}
+#career-body>span[style*="width"]{white-space:normal}
+#career-body button{padding:0 1%;font-size:2.55cqw;min-height:0}
+#career-body button[aria-pressed="true"]{border-color:var(--mint);color:var(--mint)}
+#run-bank{color:var(--mint)}
 .title-signature strong{color:#f4faf6;font-weight:700}
 @media(min-aspect-ratio:23/10){
   .title-copy{width:min(44vw,94vh)}

@@ -74,6 +74,8 @@ class FootballApp {
     this.progression=progression;
     this.progression.refresh();
     this.progressEpoch=this.progression.epoch;
+    this.runTicket=null;
+    this.runPayout=0;
     this.soundtrack=new FootballSoundtrack({epoch:this.progressEpoch,onLibrary:()=>this.syncTrackLibrary(),onTrack:title=>{
       this.menuPages.setNowPlaying(title);this.interface.setNowPlaying(title);
     }});
@@ -113,6 +115,8 @@ class FootballApp {
       'abilities-clear':()=>this.setPracticeLevels({}),
       'abilities-seen':ids=>this.markAbilitiesSeen(ids),
       'progress-action':action=>this.applyProgressAction(action),
+      progression:()=>this.setMenuPage('progression'),'progression-back':()=>this.setMenuPage('main'),
+      'deck-swap':(outId,inId)=>this.swapDeck(outId,inId),'stat-buy':key=>this.buyStat(key),
       'turn-down':()=>this.changeSettings({turnSpeed:this.settings.turnSpeed-TURN_SPEED.step}),
       'turn-up':()=>this.changeSettings({turnSpeed:this.settings.turnSpeed+TURN_SPEED.step}),
       'hud-height-down':()=>this.changeSettings({hudHeight:this.settings.hudHeight-HUD_HEIGHT.step}),
@@ -172,6 +176,9 @@ class FootballApp {
     this.abilitySwitcher.setLevels(this.practiceLevels);
     this.interface.setAbilityLevels(this.practiceLevels);
     this.menuPages.onProgressAction=action=>this.applyProgressAction(action);
+    this.menuPages.onDeckSwap=(outId,inId)=>this.swapDeck(outId,inId);
+    this.menuPages.onStatBuy=key=>this.buyStat(key);
+    this.menuPages.onCareerSeen=ids=>this.markAbilitiesSeen(ids);
     this.menuPages.onPreviewTrack=id=>this.toggleTrackPreview(id);
     this.menuPages.onToggleAutoplay=()=>this.toggleTrackAutoplay();
     this.menuPages.onCalibrate=()=>this.beginCalibration();
@@ -179,10 +186,16 @@ class FootballApp {
     this.menuPages.onClearObstacles=()=>this.clearObstacleSelection();
     this.syncTrackLibrary();
     this.syncProgression();
+    this.progression.onRecovered=()=>{if(!this.disposed)this.syncCareerMenu();};
+    this.progression.recovery.then(()=>this.progression.onRecovered?.());
     const on=(el,event,fn)=>el?.addEventListener(event,fn,{signal:this.abort.signal});
     on(window,'pointerdown',this.resumeSound);on(window,'keydown',this.resumeSound);
     on(window,'storage',event=>{
-      if(event.key===PROGRESSION_KEY&&this.progression.refresh())this.syncProgression();
+      if(event.key===PROGRESSION_KEY||event.key?.startsWith(PROGRESSION_KEY+'.')){
+        const changed=this.progression.refresh();
+        if(event.key!==PROGRESSION_KEY)this.progression.watchWallet(event.key);
+        if(changed||this.progressEpoch!==this.progression.epoch||event.key!==PROGRESSION_KEY)this.syncProgression();
+      }
       if(event.key===soundtrackStorageKey(this.progressEpoch))this.soundtrack.refresh();
     });
     on(this.ui.resume,'click',()=>this.setMenu(false));on(this.ui.exit,'click',()=>this.exit());
@@ -238,7 +251,11 @@ class FootballApp {
   get activeRules(){return this.mode==='challenge'?this.challenge:this.hasPracticeAbilities&&this.practice.active?this.practice:null;}
   get snapshot(){
     const rules=this.activeRules;
-    if(rules?.active)return rules.snapshot;
+    if(rules?.active){
+      const snapshot=rules.snapshot;
+      if(rules===this.challenge)snapshot.bankedGoals=this.runPayout;
+      return snapshot;
+    }
     this.idleSnapshot.mode=this.mode;
     return this.idleSnapshot;
   }
@@ -366,6 +383,8 @@ class FootballApp {
     const reset=epoch!==this.progressEpoch;
     this.challenge.setHighScore(unlockScore);this.practice.setHighScore(unlockScore);
     if(reset){
+      // Reset invalidates the old run even if a session-end event follows it.
+      this.runTicket=null;this.runPayout=0;
       try {localStorage.removeItem(practiceKey(this.progressEpoch));} catch {}
       this.progressEpoch=epoch;
       this.soundtrack.setEpoch(epoch);this.creditsRoll.stop();this.victoryPending=false;
@@ -389,7 +408,30 @@ class FootballApp {
     this.menuPages.setHighScore(highScore);
     this.abilitySwitcher.setProgression(trees,unseenIds,rares);
     this.interface.setProgression(highScore,trees,unseenIds,rares);
+    this.syncCareerMenu();
     if(reset)this.syncPage();
+  }
+  syncCareerMenu() {
+    const {trees,rares,deck,balance,stats,upgradeCosts,unseenIds}=this.progression;
+    const career={trees,rares,deck,balance,stats,upgradeCosts,unseenIds};
+    this.menuPages.setCareer(career);
+    this.interface.setCareer(career);
+  }
+  swapDeck(outId,inId) {
+    if(this.menuPage!=='progression')return;
+    if(this.progression.swapDeck(outId,inId))this.syncCareerMenu();
+  }
+  async buyStat(key) {
+    if(this.menuPage!=='progression')return;
+    await this.progression.buyStat(key);
+    if(!this.disposed)this.syncCareerMenu();
+  }
+  bankRun() {
+    if(!this.runTicket)return;
+    const ticket=this.runTicket;
+    this.runTicket=null;
+    this.runPayout=this.progression.finishRun(ticket,this.challenge.score);
+    this.syncCareerMenu();
   }
   applyProgressAction(action) {
     if(action==='unlock-all')this.progression.unlockAll();
@@ -414,6 +456,7 @@ class FootballApp {
     this.ui.restart.textContent=over?'Again':'Restart';
     this.ui.pauseLabel.textContent=over?'RUN OVER':'';
     this.ui.pauseScore.textContent=this.mode==='challenge'&&this.challenge.active?String(this.snapshot.score)+' GOALS':'';
+    this.menuPages.setRunBank(over?this.runPayout:null);
     this.ui.launcher.dataset.active=String(this.active);this.ui.launcher.dataset.mode=this.mode;
     this.ui.launcher.dataset.input=this.active&&this.controls.desktop?'desktop':'vr';
     this.ui.launcher.dataset.phase=this.snapshot.phase;
@@ -513,6 +556,7 @@ class FootballApp {
   // Three restarts its window animation loop when its XR manager emits sessionend.
   stopRenderLoop=()=>this.renderer.setAnimationLoop(null);
   onSessionEnd=()=>{
+    this.bankRun();
     this.renderer.setAnimationLoop(null);
     this.clearXREntry();
     this.optics.xrEyeFloor=null;
@@ -534,15 +578,21 @@ class FootballApp {
     this.session?.end().catch(()=>{this.ui.status.textContent='Use the headset menu to leave VR.';});
   }
   start({whistle=true}={}) {
+    this.bankRun();
+    this.runPayout=0;
     this.motion.reset();this.clearChallengePresentation(this.mode==='freeroam');
     this.practice.stop();
     // The first tracked pose and calibration must be available before centering a VR player.
     this.pendingInitialPlacement=!this.controls.desktop;this.calibrationCompletePending=false;
     this.calibrationFromGameover=false;
     this.pendingStartWhistle=whistle;
-    this.pendingChance=this.mode==='challenge'?this.challenge.start():null;
-    if(this.mode==='freeroam'){this.challenge.stop();this.soundtrack.leaveRun(true);}
-    else this.soundtrack.startRun();
+    if(this.mode==='challenge'){
+      this.runTicket=this.progression.startRun();
+      this.pendingChance=this.challenge.start({deck:this.progression.deck,stats:this.progression.stats});
+      this.soundtrack.startRun();
+    }else{
+      this.pendingChance=null;this.challenge.stop();this.soundtrack.leaveRun(true);
+    }
     this.applyModeSky();this.optics.revealSky(false);
     this.applyChallengeEffects();
     this.goalkeeper.setDifficulty(this.mode==='challenge'?0:null);
@@ -963,8 +1013,17 @@ class FootballApp {
             const result=rules.update(FB.fixedStep,this.modeInput);
             if(result){
               if(rules===this.challenge)roundResult=true;
-              if(rules.phase==='gameover')this.keeperBlood.clear();
+              if(rules.phase==='gameover'){
+                this.keeperBlood.clear();
+                if(rules===this.challenge)this.bankRun();
+              }
               if(result==='goal'){
+                if(rules===this.challenge){
+                  this.progression.trackRun(this.runTicket,rules.score);
+                  if(this.progressEpoch!==this.progression.epoch){
+                    this.syncProgression();this.accumulator=0;break;
+                  }
+                }
                 this.hud.awardGoal(rules.snapshot);
                 if(rules===this.challenge&&rules.score>=BASE_GAME_GOALS&&rules.score-rules.goalValue<BASE_GAME_GOALS){
                   this.victoryPending=true;
@@ -1043,11 +1102,14 @@ class FootballApp {
     }
   };
   dispose(){
-    if(this.disposed)return;this.disposed=true;this.pendingStartWhistle=false;this.renderer.setAnimationLoop(null);
+    if(this.disposed)return;
+    this.bankRun();this.disposed=true;this.progression.onRecovered=null;this.progression.stopRecovery();
+    this.pendingStartWhistle=false;this.renderer.setAnimationLoop(null);
     this.clearXREntry();
     this.menuPages.onToggleAutoplay=this.menuPages.onPreviewTrack=null;
     this.menuPages.onSpawnObstacle=this.menuPages.onClearObstacles=null;
     this.menuPages.onCalibrate=null;
+    this.menuPages.onDeckSwap=this.menuPages.onStatBuy=this.menuPages.onCareerSeen=null;
     this.trainingVisuals.dispose();
     this.abort.abort();if(this.session)this.session.end().catch(()=>{});
     this.abilitySwitcher.dispose();this.rewardPicker.dispose();this.shotTrail.dispose();this.creditsRoll.dispose();this.soundtrack.dispose();

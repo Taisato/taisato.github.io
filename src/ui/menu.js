@@ -1,11 +1,12 @@
 import { FT } from "../../vendor/three.js";
 import {SKY_OPTIONS} from '../config.js';
 import {DEFAULT_SETTINGS,HUD_HEIGHT,WIND_STRENGTH,MUSIC_VOLUME,VR_RESOLUTION_OPTIONS,formatHUDHeight,normalizeHUDHeight,normalizeWindStrength,normalizeMusicVolume} from '../settings.js';
-import {UI,panel,label,creditLine,tracked,brand,heart,touch,pitch,button,shape} from './theme.js';
+import {UI,panel,label,creditLine,tracked,brand,button,shape} from './theme.js';
 import {createInterfaceMaterial, createOpticalMaterial} from '../render/optics.js';
 import {abilityPages,BASE_TREES,drawAbilitySwitcher,drawUnlockMark,UNLOCK_GOLD} from './ability-switcher.js';
 import {PROGRESS_ACTIONS,PRACTICE_OBSTACLES,obstacleCountLabel,obstacleStatus,trackCredit,trackHelp} from './menu-pages.js';
 import {SOUNDTRACK_TRACKS} from '../music/soundtrack.js';
+import {CareerMenu} from './career-menu.js';
 
 function eyeDimensions(width,height,rightWidth,rightHeight){
  const left=width+' × '+height;
@@ -25,6 +26,8 @@ class FootballInterface {
   this.renderSize={};this.renderSizeLabel='';this.outputSizeLabel='';
   this.abilityLevels={};this.abilityPage=0;this.abilityPages=abilityPages(BASE_TREES);
   this.highScore=0;this.unseen=new Set();this.highlights=new Set();
+  this.career=new CareerMenu((outId,inId)=>this.callbacks['deck-swap']?.(outId,inId),key=>this.callbacks['stat-buy']?.(key),ids=>this.callbacks['abilities-seen']?.(ids));
+  this.bankStarted=null;this.bankStep=-1;
   this.pendingProgress=null;this.progressStatus='';
   this.canvas=document.createElement('canvas');this.canvas.width=960;this.canvas.height=660;this.ctx=this.canvas.getContext('2d');this.texture=new FT.CanvasTexture(this.canvas);
   this.texture.colorSpace=FT.SRGBColorSpace;this.texture.generateMipmaps=false;this.texture.minFilter=FT.LinearFilter;this.width=1.32;this.height=.9075;
@@ -36,8 +39,9 @@ class FootballInterface {
   this.buttons=[];this.localRay=new FT.Vector3();this.localDirection=new FT.Vector3();this.hitPoint=new FT.Vector3();this.inverseQ=new FT.Quaternion();this.drawMenu();
  }
  setState(snapshot){
-  this.snapshot={...snapshot};const key=[snapshot.mode,snapshot.phase,snapshot.score].join('|');
+  this.snapshot={...snapshot};const key=[snapshot.mode,snapshot.phase,snapshot.score,snapshot.bankedGoals].join('|');
   if(key===this.stateKey)return;this.stateKey=key;
+  if(snapshot.mode!=='challenge'||snapshot.phase!=='gameover'){this.bankStarted=null;this.bankStep=-1;}
   if(this.page==='obstacles'&&snapshot.mode!=='freeroam'){this.setPage('settings','gameplay');return;}
   if(this.visible)this.drawMenu();
  }
@@ -88,11 +92,12 @@ class FootballInterface {
  }
  setPage(page,category=this.category){
   if(page==='obstacles'&&this.snapshot.mode!=='freeroam')return;
-  const next=['settings','credits','abilities','obstacles','soundtrack'].includes(page)?page:'main';
+  const next=['settings','credits','abilities','obstacles','soundtrack','progression'].includes(page)?page:'main';
   if(next===this.page&&category===this.category)return;
   this.pendingProgress=null;this.progressStatus='';
   this.page=next;this.category=category;this.hover=null;this.reticle.visible=false;this.reticleCore.visible=false;
   this.scrollDirection=0;
+  if(next==='progression')this.career.open();
   if(next==='main')for(const name of Object.keys(this.settingsOffsets))this.settingsOffsets[name]=0;
   this.highlights.clear();
   if(next==='abilities'){
@@ -102,6 +107,12 @@ class FootballInterface {
   if(this.visible)this.drawMenu();
  }
  setAbilityLevels(levels){this.abilityLevels=levels;if(this.visible&&this.page==='abilities')this.drawMenu();}
+ setCareer(snapshot){this.career.setData(snapshot);if(this.visible&&this.page==='progression')this.drawMenu();}
+ bankedDisplay(now){
+  const earned=this.snapshot.bankedGoals??this.snapshot.score??0;
+  const progress=Math.min(1,Math.max(0,(now-this.bankStarted)/800));
+  return Math.round(earned*(1-(1-progress)*(1-progress)));
+ }
  setProgression(highScore,trees,unseenIds,rares){
   this.highScore=highScore;this.abilityPages=abilityPages(trees,rares);
   this.abilityPage=Math.min(this.abilityPage,this.abilityPages.length-1);
@@ -285,6 +296,7 @@ class FootballInterface {
   label(c,'Trigger  Select',48,615,20,UI.muted);label(c,'Y  Menu',912,615,20,UI.muted,'right');this.texture.needsUpdate=true;
  }
  drawMenu(){
+  if(this.page==='progression'){this.buttons=this.career.draw(this.ctx,this.hover);this.texture.needsUpdate=true;return;}
   if(this.page==='settings'){this.drawSettings();return;}
   if(this.page==='credits'){this.drawCredits();return;}
   if(this.page==='soundtrack'){this.drawSoundtrack();return;}
@@ -299,38 +311,51 @@ class FootballInterface {
    return;
   }
   const c=this.ctx,s=this.snapshot,over=s.mode==='challenge'&&s.phase==='gameover';panel(c,960,660);brand(c,48,58);tracked(c,s.mode==='challenge'?'3 TOUCH':'FREEROAM',724,58,18,UI.mint,2);c.fillStyle=UI.line;c.fillRect(48,106,864,1);
-  if(over){tracked(c,'RUN OVER',48,139,21,UI.lilac,3);label(c,'High score '+this.highScore,48,170,22,UI.muted);}
-  if(s.mode==='challenge'){
+  if(over){
+   tracked(c,'RUN OVER',48,139,21,UI.lilac,3);label(c,'High score '+this.highScore,48,170,22,UI.muted);
+   const now=performance.now();if(this.visible&&this.bankStarted===null)this.bankStarted=now;
+   this.bankStep=this.bankedDisplay(now);
+   label(c,'+'+this.bankStep+' goals banked',912,183,22,UI.mint,'right');
+  }
+  const practice=s.mode==='freeroam';
+  if(!over)tracked(c,practice?'PRACTICE PAUSED':'RUN PAUSED',48,146,21,UI.muted,3);
+  if(!practice){
    const score=String(s.score||0);
-   label(c,score,912,149,score.length>8?36:54,UI.white,'right',800);
-   label(c,'GOALS',912-c.measureText(score).width-14,151,18,UI.muted,'right');
+   label(c,score,912,over?145:149,score.length>8?36:54,UI.white,'right',800);
+   label(c,'GOALS',912-c.measureText(score).width-14,over?147:151,18,UI.muted,'right');
   }
-  const resumeY=s.mode==='freeroam'?138:196;
-  this.buttons=[{id:over?'restart':'resume',label:over?'Again':'Resume',x:48,y:resumeY,w:864,h:284-resumeY},{id:'freeroam',label:'Freeroam',x:48,y:310,w:420,h:154},{id:'challenge',label:'3 TOUCH',x:492,y:310,w:420,h:154}];
-  button(c,this.buttons[0],{primary:true,hover:this.hover===this.buttons[0].id});
-  for(const b of this.buttons.slice(1)){
-   const selected=s.mode===b.id;shape(c,b.x,b.y,b.w,b.h,14);c.fillStyle=this.hover===b.id?'#263653':selected?'#153630':UI.panel;c.fill();c.strokeStyle=selected?UI.mint:this.hover===b.id?'#7b90b1':UI.line;c.lineWidth=selected?2.5:1.5;c.stroke();label(c,b.label,b.x+26,b.y+43,31,selected?UI.mint:UI.white,'left',800);
-   if(b.id==='freeroam')pitch(c,b.x+28,b.y+83,94,42,selected?UI.mint:UI.muted);
-   else{
-    const y=b.y+(over?108:86);
-    for(let i=0;i<3;i++)touch(c,b.x+40+i*34,y,23);
-    for(let i=0;i<3;i++)heart(c,b.x+195+i*34,y+2,20);
-    if(!over)label(c,'High score '+this.highScore,b.x+26,b.y+126,22,UI.muted);
-   }
-   c.beginPath();c.arc(b.x+b.w-30,b.y+40,7,0,Math.PI*2);c.fillStyle=selected?UI.mint:'#37465e';c.fill();
-  }
-  const utility=over?
-   [{id:'settings',label:'Settings',x:48,y:490,w:420,h:76},{id:'exit',label:'Exit',x:492,y:490,w:420,h:76}]:
-   [{id:'restart',label:s.mode==='challenge'?'New run':'Reset',x:48,y:490,w:276,h:76},
-    {id:'settings',label:'Settings',x:342,y:490,w:276,h:76},{id:'exit',label:'Exit',x:636,y:490,w:276,h:76}];
-  this.buttons.push(...utility);for(const b of utility)button(c,b,{hover:b.id===this.hover});label(c,'Trigger  Select',48,615,20,UI.muted);label(c,'Y  Menu',912,615,20,UI.muted,'right');
-  if(this.nowPlaying)label(c,this.nowPlaying,480,615,21,UI.muted,'center',500);
+  const play={id:practice?'challenge':over?'restart':'resume',label:practice?'Start 3 Touch':over?'New run':'Resume run',x:48,y:210,w:450,h:192};
+  const career={id:'progression',label:'Progression',x:516,y:210,w:396,h:192};
+  this.buttons=[play,career];
+  shape(c,play.x,play.y,play.w,play.h,17);c.fillStyle=this.hover===play.id?'#c6ffe9':UI.mint;c.fill();
+  tracked(c,'3 TOUCH',72,251,19,'#24453c',2);
+  label(c,play.label,72,304,46,UI.ink,'left',800,355);label(c,'›',465,302,42,UI.ink,'center');
+  if(!over)label(c,'High score '+this.highScore,72,357,23,'#24453c');
+  shape(c,career.x,career.y,career.w,career.h,17);c.fillStyle=this.hover==='progression'?'#263653':UI.panel;c.fill();
+  const newUnlock=this.unseen.size>0;
+  c.strokeStyle=newUnlock?UNLOCK_GOLD:this.hover==='progression'?UI.muted:UI.line;c.lineWidth=newUnlock?2.5:1.7;c.stroke();
+  tracked(c,'GOAL BANK',540,251,19,UI.mint,2);
+  label(c,String(this.career.data.balance),newUnlock?848:884,251,25,UI.mint,'right',700,162);
+  label(c,career.label,540,304,40,UI.white,'left',800);label(c,'›',881,302,35,UI.mint,'center');
+  if(newUnlock)drawUnlockMark(c,880,251);
+  label(c,'Deck & stat upgrades',540,352,23,UI.muted);
+  const links=practice?[['resume','Resume practice'],['restart','Reset practice'],['settings','Settings'],['exit','Exit']]:
+    [...(over?[]:[['restart','New run']]),['settings','Settings'],['freeroam','Freeroam'],['exit','Exit']];
+  const gap=16,w=(864-gap*(links.length-1))/links.length;
+  const utility=links.map(([id,label],i)=>({id,label,x:48+i*(w+gap),y:449,w,h:76}));
+  this.buttons.push(...utility);for(const b of utility)button(c,b,{hover:b.id===this.hover});
+  c.fillStyle=UI.line;c.fillRect(48,557,864,1);
+  label(c,'Trigger  Select',48,607,20,UI.muted);label(c,'Y  Menu',912,607,20,UI.muted,'right');
+  if(this.nowPlaying)label(c,this.nowPlaying,480,607,21,UI.muted,'center',500,515);
   this.texture.needsUpdate=true;
  }
  show(show,controls){this.visible=show;this.root.visible=show;this.reticle.visible=false;this.reticleCore.visible=false;this.hover=null;if(!show){this.pendingProgress=null;this.progressStatus='';for(const hand of controls?.hands||[])if(hand.ray)hand.ray.visible=false;}if(show){controls.refreshHead();this.root.position.copy(controls.headWorld).addScaledVector(controls.forward,1.65);this.root.position.y=controls.headWorld.y-.04;this.root.rotation.set(0,Math.atan2(-controls.forward.x,-controls.forward.z),0);this.root.updateMatrixWorld(true);this.drawMenu();}}
  select(id){
   const target=this.buttons.find(button=>button.id===id);
   if(!target||target.disabled)return;
+  if(id.startsWith('career-')){
+   this.hover=null;this.career.select(id);this.drawMenu();return;
+  }
   if(id==='settings-scroll-up'||id==='settings-scroll-down'){
    this.scrollSettings(id==='settings-scroll-down'?1:-1);return;
   }
@@ -359,6 +384,8 @@ class FootballInterface {
  }
  point(controls){
   if(!this.visible)return;
+  if(this.page==='main'&&this.snapshot.mode==='challenge'&&this.snapshot.phase==='gameover'&&
+     this.bankStarted!==null&&this.bankStep!==this.bankedDisplay(performance.now()))this.drawMenu();
   if(this.page==='settings'&&this.settingsMaxOffset&&!controls.desktop){
    const axis=controls.left?.y||0,direction=Math.abs(axis)>.55?Math.sign(axis):0,now=performance.now();
    if(direction&&(direction!==this.scrollDirection||now>=this.nextScrollTime)){

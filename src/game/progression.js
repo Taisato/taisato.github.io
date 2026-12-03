@@ -1,36 +1,95 @@
-import {THREE_TOUCH_ABILITIES,availableTrees,availableRares} from './abilities.js';
+import {THREE_TOUCH_ABILITIES,availableTrees,availableRares,normalizeDeck} from './abilities.js';
 
 const PROGRESSION_KEY='first-touch.progression.v1';
 const validScore=value=>Number.isSafeInteger(value)&&value>=0;
 const LAST_UNLOCK=Math.max(...THREE_TOUCH_ABILITIES.map(ability=>ability.unlockAt));
 const milestones=THREE_TOUCH_ABILITIES.filter(ability=>ability.unlockAt).sort((a,b)=>a.unlockAt-b.unlockAt);
+const statNames=['curve','power','luck'];
+function statPoints(record) {
+  const result={curve:0,power:0,luck:0};
+  for(const name of statNames)if(validScore(record?.[name]))result[name]=record[name];
+  result.luck=Math.min(80,result.luck);
+  return result;
+}
+const nextPrice=rank=>10+rank;
+const costOfRanks=ranks=>10*ranks+ranks*(ranks-1)/2;
+function shopRecord(record) {
+  const ranks=statPoints(record);
+  // Older saves priced purchases by total ranks. Keep those goals spent.
+  const spent=validScore(record?.spent)?record.spent:costOfRanks(ranks.curve+ranks.power+ranks.luck);
+  return {...ranks,spent};
+}
+function reconcileShop(stored,mirror) {
+  if(!stored||!mirror)return shopRecord(stored??mirror);
+  const a=shopRecord(stored),b=shopRecord(mirror);
+  const storedAhead=statNames.some(name=>a[name]>b[name]);
+  const mirrorAhead=statNames.some(name=>b[name]>a[name]);
+  // The local mirror may lead after offline purchases, or lag after a committed transaction.
+  if(!storedAhead&&!mirrorAhead)return validScore(stored.spent)?a:b;
+  if(!storedAhead)return b;
+  if(!mirrorAhead)return a;
+  for(const name of statNames){
+    if(b[name]>a[name]){
+      a.spent+=costOfRanks(b[name])-costOfRanks(a[name]);
+      a[name]=b[name];
+    }
+  }
+  return a;
+}
+function purchaseStat(stats,name,earned) {
+  const price=nextPrice(stats[name]);
+  if((name==='luck'&&stats.luck>=80)||earned-stats.spent<price)return null;
+  return {...stats,[name]:stats[name]+1,spent:stats.spent+price};
+}
+function shopDatabase(factory) {
+  if(!factory)return Promise.resolve(null);
+  return new Promise(resolve=>{
+    let request;
+    try{request=factory.open(PROGRESSION_KEY+'.shop',1);}catch{resolve(null);return;}
+    request.onupgradeneeded=()=>request.result.createObjectStore('stats');
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>resolve(null);
+    request.onblocked=()=>resolve(null);
+  });
+}
+const liveWallets=new Set();
+const ownerId=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+const safeBrowserStorage=name=>{try{return globalThis[name];}catch{return null;}};
 
 class FootballProgression {
-  constructor(storage) {
-    try {this.storage=storage===undefined?globalThis.localStorage:storage;} catch {this.storage=null;}
+  constructor(storage,options={}) {
+    this.storage=storage===undefined?safeBrowserStorage('localStorage'):storage;
     this.highScore=0;this.epoch=0;this.allUnlocked=false;this.startupComplete=false;
     this.seen=new Set();
     this.merge(this.read());
+    this.memory=new Map();
+    this.knownKeys=new Set();
+    this.owner=ownerId();
+    this.activeRun=null;
+    this.sequence=0;
+    this.locks=Object.hasOwn(options,'locks')?options.locks:globalThis.navigator?.locks;
+    this.session=Object.hasOwn(options,'session')?options.session:safeBrowserStorage('sessionStorage');
+    this.walletWatches=new Map();
+    this.shop=shopDatabase(this.storage&&storage===undefined?safeBrowserStorage('indexedDB'):null);
+    this.recovery=Promise.all([this.recoverRuns(),this.restoreShop()]);
   }
 
   read() {
-    try {return JSON.parse(this.storage?.getItem(PROGRESSION_KEY)||'null');} catch {return null;}
+    try{return JSON.parse(this.storage?.getItem(PROGRESSION_KEY)||'null');}catch{return null;}
   }
   merge(record) {
     if(!validScore(record?.highScore))return false;
     const epoch=validScore(record.epoch)?record.epoch:0;
     if(epoch<this.epoch)return false;
     const reset=epoch>this.epoch;
-    if(reset){this.epoch=epoch;this.highScore=0;this.allUnlocked=false;this.startupComplete=false;this.seen.clear();}
+    if(reset){this.clearRun();this.stopRecovery();this.epoch=epoch;this.highScore=0;this.allUnlocked=false;this.startupComplete=false;this.seen.clear();}
     const before=this.highScore,count=this.seen.size,all=this.allUnlocked,boot=this.startupComplete;
     this.highScore=Math.max(before,record.highScore);
     this.allUnlocked ||= record.allUnlocked===true;
     this.startupComplete ||= record.startupComplete===true;
     if(Array.isArray(record.seen)){
-      for(const ability of milestones){
-        const seen=record.seen.includes(ability.id)||(ability.previousId&&record.seen.includes(ability.previousId));
-        if((record.allUnlocked===true||ability.unlockAt<=record.highScore)&&seen)this.seen.add(ability.id);
-      }
+      for(const ability of milestones){const seen=record.seen.includes(ability.id)||(ability.previousId&&record.seen.includes(ability.previousId));
+        if((record.allUnlocked===true||ability.unlockAt<=record.highScore)&&seen)this.seen.add(ability.id);}
     }
     return reset||boot!==this.startupComplete||all!==this.allUnlocked||before!==this.highScore||count!==this.seen.size;
   }
@@ -43,13 +102,10 @@ class FootballProgression {
       this.storage?.setItem(PROGRESSION_KEY,JSON.stringify(record));
     } catch {}
   }
-  // Retain independent progress across tabs within a reset generation. A reset
-  // supersedes every score and sighting from the previous generation.
   refresh() {
     const record=this.read(),changed=this.merge(record);
     if(validScore(record?.highScore)&&(this.epoch>(record.epoch||0)||this.highScore>record.highScore||
-      (this.allUnlocked&&record.allUnlocked!==true)||
-      (this.startupComplete&&record.startupComplete!==true)||
+      (this.allUnlocked&&record.allUnlocked!==true)||(this.startupComplete&&record.startupComplete!==true)||
       [...this.seen].some(id=>!Array.isArray(record.seen)||!record.seen.includes(id))))this.persist();
     return changed;
   }
@@ -81,9 +137,19 @@ class FootballProgression {
   }
   reset() {
     this.refresh();
+    this.stopRecovery();
+    const prefix=this.careerKey(''),oldEpoch=this.epoch;
+    this.clearRun();
     this.epoch++;
     this.highScore=0;this.allUnlocked=false;this.startupComplete=false;this.seen.clear();
     this.persist();
+
+    for(const key of this.careerKeys(prefix)){
+      this.memory.delete(key);this.knownKeys.delete(key);
+      try{this.storage?.removeItem(key);}catch{}
+    }
+    // Old-generation entries are excluded immediately, including across reloads.
+    void this.shop.then(db=>{if(db)db.transaction('stats','readwrite').objectStore('stats').delete(oldEpoch);}).catch(()=>{});
   }
   markSeen(ids) {
     const changed=this.refresh(),before=this.seen.size;
@@ -91,6 +157,196 @@ class FootballProgression {
     if(this.seen.size===before)return changed;
     this.persist();
     return true;
+  }
+
+  careerKey(suffix){return PROGRESSION_KEY+'.career.'+this.epoch+'.'+suffix;}
+  readCareer(key) {
+    if(this.memory.has(key))return this.memory.get(key);
+    try{return JSON.parse(this.storage?.getItem(key)||'null');}catch{return null;}
+  }
+  writeCareer(key,value) {
+    this.knownKeys.add(key);
+    try{if(this.storage){this.storage.setItem(key,JSON.stringify(value));this.memory.delete(key);return;}}catch{}
+    this.memory.set(key,value);
+  }
+  careerKeys(prefix) {
+    const keys=new Set(this.knownKeys);
+    try{for(let i=0;i<this.storage?.length;i++){const key=this.storage.key(i);if(key)keys.add(key);}}catch{}
+    return [...keys].filter(key=>key.startsWith(prefix));
+  }
+  get deck(){return normalizeDeck(this.readCareer(this.careerKey('deck')),this.unlockScore);}
+  swapDeck(outId,inId) {
+    this.refresh();
+    const deck=this.deck;
+    const field=deck.trees.includes(outId)?'trees':deck.rares.includes(outId)?'rares':null;
+    if(!field||deck[field].includes(inId)||!this[field].some(ability=>ability.id===inId))return false;
+    const next={...deck,[field]:deck[field].map(id=>id===outId?inId:id)};
+    this.writeCareer(this.careerKey('deck'),next);
+    return true;
+  }
+  get stats(){return Object.freeze(statPoints(this.readCareer(this.careerKey('stats'))));}
+  get upgradeCosts(){
+    const {curve,power,luck}=this.stats;
+    return Object.freeze({curve:nextPrice(curve),power:nextPrice(power),luck:nextPrice(luck)});
+  }
+  get earnedGoals() {
+    let earned=0;
+    for(const key of this.careerKeys(this.careerKey('wallet.'))){
+      const amount=this.readCareer(key)?.earned;
+      if(validScore(amount))earned+=amount;
+    }
+    return earned;
+  }
+  get balance(){return Math.max(0,this.earnedGoals-shopRecord(this.readCareer(this.careerKey('stats'))).spent);}
+  mirrorStats(epoch,stats) {
+    if(!stats||epoch!==this.epoch||(this.read()?.epoch||0)>epoch)return;
+    const key=this.careerKey('stats'),local=this.readCareer(key);
+    const merged=reconcileShop(stats,local);
+    if(local?.spent!==merged.spent||statNames.some(name=>local[name]!==merged[name]))this.writeCareer(key,merged);
+  }
+  async restoreShop() {
+    const epoch=this.epoch,db=await this.shop;
+    if(!db)return;
+    const stats=await new Promise(resolve=>{
+      const tx=db.transaction('stats');
+      const read=tx.objectStore('stats').get(epoch);
+      read.onsuccess=()=>resolve(read.result);
+      read.onerror=()=>resolve(null);
+      tx.onabort=()=>resolve(null);
+    }).catch(()=>null);
+    this.mirrorStats(epoch,stats);
+  }
+  async buyStat(name) {
+    if(!statNames.includes(name))return false;
+    const epoch=this.epoch,db=await this.shop;
+    this.refresh();
+    if(epoch!==this.epoch)return false;
+    if(db){
+      // localStorage can lag one renderer behind, even after a Web Lock hands
+      // over. Read, price and grant under one durable IndexedDB transaction.
+      const result=await new Promise(resolve=>{
+        const tx=db.transaction('stats','readwrite'),store=tx.objectStore('stats');
+        const read=store.get(epoch);
+        let stats=null,bought=false;
+        read.onsuccess=()=>{
+          if(epoch!==this.epoch||(this.read()?.epoch||0)>epoch)return;
+          stats=reconcileShop(read.result,this.readCareer(this.careerKey('stats')));
+          const purchased=purchaseStat(stats,name,this.earnedGoals);
+          if(!purchased)return;
+          stats=purchased;
+          store.put(stats,epoch);
+          bought=true;
+        };
+        tx.oncomplete=()=>resolve({stats,bought});
+        tx.onabort=()=>resolve({stats:null,bought:false});
+      }).catch(()=>({stats:null,bought:false}));
+      this.mirrorStats(epoch,result.stats);
+      return result.bought&&epoch===this.epoch;
+    }
+    const buy=()=>{
+      this.refresh();
+      if(epoch!==this.epoch)return false;
+      const key=this.careerKey('stats');
+      const purchased=purchaseStat(shopRecord(this.readCareer(key)),name,this.earnedGoals);
+      if(!purchased)return false;
+      this.writeCareer(key,purchased);
+      return true;
+    };
+    return this.locks?this.locks.request(this.careerKey('shop'),buy).catch(()=>false):buy();
+  }
+  clearRun() {
+    const run=this.activeRun;
+    if(!run)return;
+    this.activeRun=null;
+    liveWallets.delete(run.key);
+
+    run.release?.();
+  }
+  walletRecord(key) {
+    const record=this.readCareer(key);
+    return {earned:validScore(record?.earned)?record.earned:0,pending:validScore(record?.pending)?record.pending:0};
+  }
+  stopRecovery() {
+    this.recoveryAbort?.abort();
+    this.recoveryAbort=null;
+    this.walletWatches?.clear();
+  }
+  recoverWallet(key,epoch) {
+    const record=this.walletRecord(key);
+    if(!record.pending||liveWallets.has(key)||this.epoch!==epoch||(this.read()?.epoch||0)>epoch)return;
+    this.writeCareer(key,{earned:record.earned+record.pending,pending:0});
+    this.onRecovered?.();
+  }
+  watchWallet(key) {
+    if(!this.locks||!key?.startsWith(this.careerKey('wallet.'))||liveWallets.has(key))return;
+    if(this.walletWatches.has(key))return this.walletWatches.get(key);
+    if(!this.walletRecord(key).pending)return;
+    const epoch=this.epoch;
+    this.recoveryAbort??=new AbortController();
+    // Closing a renderer can finish before its Web Lock is released. Queue behind
+    // the owner once; release of a live or crashed run wakes every interested tab.
+    const watch=this.locks.request(key,{signal:this.recoveryAbort.signal},()=>this.recoverWallet(key,epoch))
+      .catch(()=>{}).finally(()=>this.walletWatches.delete(key));
+    this.walletWatches.set(key,watch);
+    return watch;
+  }
+  async recoverRuns() {
+    const epoch=this.epoch;
+    const prefix=this.careerKey('wallet.');
+    let lastOwner=null;
+    try{lastOwner=this.session?.getItem(PROGRESSION_KEY+'.tab');this.session?.setItem(PROGRESSION_KEY+'.tab',this.owner);}catch{}
+    const pending=this.careerKeys(prefix).filter(key=>this.walletRecord(key).pending>0&&!liveWallets.has(key));
+    if(this.locks&&pending.length) {
+      // Short-lived recovery can populate the initial balance. A genuine live
+      // run must never delay entry; its queued recovery still updates the menu.
+      let timer;
+      const grace=new Promise(resolve=>{timer=setTimeout(resolve,400);});
+      try{await Promise.race([Promise.all(pending.map(key=>this.watchWallet(key))),grace]);}
+      finally{clearTimeout(timer);}
+    }else if(!this.locks&&lastOwner&&globalThis.performance?.getEntriesByType?.('navigation')[0]?.type==='reload'){
+      this.recoverWallet(prefix+lastOwner,epoch);
+    }
+  }
+  startRun() {
+    this.refresh();
+    if(this.activeRun)this.finishRun(this.activeRun.ticket,this.activeRun.score);
+    const ticket=Object.freeze({owner:this.owner,epoch:this.epoch,id:++this.sequence});
+    const key=this.careerKey('wallet.'+this.owner);
+    const run={ticket,key,score:0,lease:!this.locks,release:null};
+    this.activeRun=run;
+    liveWallets.add(key);
+    if(this.locks){
+      this.locks.request(key,()=>{
+        if(this.activeRun!==run)return;
+        run.lease=true;
+        this.savePending(run);
+        return new Promise(resolve=>{run.release=resolve;});
+      }).catch(()=>{if(this.activeRun===run){run.lease=true;this.savePending(run);}});
+    }
+    return ticket;
+  }
+  savePending(run) {
+    if(!run.score||!run.lease)return;
+    const record=this.walletRecord(run.key);
+    if(run.score>record.pending)this.writeCareer(run.key,{earned:record.earned,pending:run.score});
+  }
+  trackRun(ticket,score) {
+    const run=this.activeRun;
+    if(!run||ticket!==run.ticket||!validScore(score)||score<=run.score)return false;
+    this.refresh();
+    if(this.activeRun!==run)return false;
+    run.score=score;
+    this.savePending(run);
+    return true;
+  }
+  finishRun(ticket,score=0) {
+    this.refresh();
+    const run=this.activeRun;
+    if(!run||ticket!==run.ticket)return 0;
+    const amount=Math.max(run.score,validScore(score)?score:0);
+    if(amount){const record=this.walletRecord(run.key);this.writeCareer(run.key,{earned:record.earned+amount,pending:0});}
+    this.clearRun();
+    return amount;
   }
 }
 
