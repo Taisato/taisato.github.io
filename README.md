@@ -52,7 +52,7 @@ The two effects are independent. Disabling aberration removes world colour separ
 
 Open **Settings → Other → Credits** for the game and sound attribution and special thanks.
 
-**Settings → Other** also contains **Unlock all** and **Reset progress**. Unlock all opens the full ability pool and all seven songs in the soundtrack library. Reset progress clears the high score, unlocks and Freeroam loadout, and restarts an active 3 Touch run. Both actions ask for confirmation. Your settings and calibration survive a progress reset.
+**Settings → Other** also contains **Unlock all** and **Reset progress**. Unlock all opens the full collection and all seven songs. Your selected deck and banked goals stay as they are. Reset progress clears your high score, unlocks, deck selections, banked goals, permanent upgrades and Freeroam loadout, then restarts an active 3 Touch run. Both actions ask for confirmation. Your settings and calibration survive a progress reset.
 
 In 3 Touch, listen to the wind when lining up a shot. The crosswind grows over the run. A gust can carry a long, lofted ball sideways, while a low drive stays closer to its original line. The goalkeeper judges the flight in the same wind.
 
@@ -103,7 +103,9 @@ Use the menu to switch modes, restart or recalibrate. Recalibration preserves th
 
 ### Abilities
 
-Your best score in a single 3 Touch run determines which trees can appear. You start with ten. Each new ten-goal personal milestone through 100 permanently adds one tree to the draft and the Freeroam switcher. The record saves when the ball scores, even if you leave before the run ends. Check the 3 Touch mode card or the run-over screen for your best. Progress is local to this browser.
+Open **Progression** from the headset menu to build your 3 Touch deck. It holds exactly **10 trees and 3 rares**. Each ten-goal personal milestone through 100 adds a tree to your collection. New unlocks are available in Freeroam immediately. Swap a deck member to bring an unlock into your next 3 Touch run. The record saves when the ball scores. Check the 3 Touch mode card or the run-over screen for your best.
+
+When a 3 Touch run ends, its full score goes into your goal balance, including bonus goals. Eight goals earn eight to spend, even below your personal best. Restarting, switching to Freeroam or leaving VR also banks the finished run. Spend goals in **Progression** to add one percentage point of **Curve**, **Shot power** or **Luck**. Each stat starts at 10 goals. Buying Curve raises the next Curve price to 11 goals. Shot power and Luck each stay at 10 until you upgrade them. Your deck and permanent stats are fixed at the start of each run. Progress is local to this browser.
 
 Your first goal earns an ability pick. Further picks come at 10, 20, 30 goals and every ten goals thereafter while a slot is open. Time slows to quarter speed during the draft. Aim at an available card and hold the trigger until it fills. A multi-point goal earns a draft for each milestone it crosses.
 
@@ -111,7 +113,7 @@ Picking Phase I pins that tree in the same slot. Its next phase stays available 
 
 Lilac outlines identify pinned upgrades. Rare upgrades have a gold outline with a soft glow.
 
-Each draft with an open slot has a 20% chance to offer one rare upgrade. The starting choices are **1 Life Slot**, **Extra Touch** and **Power Strike**. Three more rares unlock at personal bests of 25, 50 and 75. Picking a rare leaves its slot open. A rare that grants a once-per-draft action or a multiplier can be equipped once. Other rares stack.
+Each draft with an open slot and an eligible rare starts at a 20% chance to offer one rare. Each point of Luck raises this by one percentage point, up to 100%. The starting choices are **1 Life Slot**, **Extra Touch** and **Power Strike**. Three more rares unlock at personal bests of 25, 50 and 75. Picking a rare leaves its slot open. A rare that grants a once-per-draft action or a multiplier can be equipped once. Other rares stack.
 
 Bonus goals add together. For example, a first-touch goal from outside the box counts for three with First-Time Finish I and Double From Distance I. Up to two bonus touches from a goal can carry into the next chance.
 

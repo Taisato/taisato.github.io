@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#17283c">
 <link rel="icon" href="data:,">
 <title>The Third Touch</title>
-<link rel="stylesheet" href="./styles/main.css?v=fac2a9ade030">
+<link rel="stylesheet" href="./styles/main.css?v=92c94bec98c2">
 </head>
 <body>
 <main id="vr-title" aria-labelledby="title-name">
@@ -62,14 +62,15 @@
 <section class="card" aria-label="The Third Touch">
 <header class="brand">The Third Touch</header>
 <div id="menu-main">
-<div class="pause-title"><span id="pause-label"></span><div class="run-summary"><strong id="pause-score"></strong><span class="death-record">High score <b data-high-score>0</b></span></div></div>
+<div class="pause-title"><span id="pause-label"></span><div class="run-summary"><strong id="pause-score"></strong><span id="run-bank" hidden></span><span class="death-record">High score <b data-high-score>0</b></span></div></div>
 <p id="now-playing" role="status" hidden></p>
-<div id="mode-select" class="mode-select" role="group" aria-label="Game mode">
-<button id="mode-freeroam" class="mode" type="button" aria-pressed="true"><span class="mode-title">Freeroam<i class="selected-dot" aria-hidden="true"></i></span><svg class="pitch-icon" aria-hidden="true"><use href="#icon-pitch"/></svg></button>
+<div id="mode-select" class="mode-select" role="group" aria-label="3 Touch and Progression">
 <button id="mode-challenge" class="mode challenge" type="button" aria-pressed="false" aria-label="3 Touch: three touches, three lives" aria-describedby="challenge-record"><span class="mode-title">3 TOUCH<i class="selected-dot" aria-hidden="true"></i></span><span class="mode-pips" aria-hidden="true"><span class="touch-pips"><svg><use href="#icon-ball"/></svg><svg><use href="#icon-ball"/></svg><svg><use href="#icon-ball"/></svg></span><span class="life-pips"><svg><use href="#icon-heart"/></svg><svg><use href="#icon-heart"/></svg><svg><use href="#icon-heart"/></svg></span></span><span class="mode-record" id="challenge-record">High score <b data-high-score>0</b></span></button>
+<button id="career-open" class="mode" type="button" aria-controls="progression-page" aria-expanded="false"><span class="mode-title">Progression <span class="unlock-mark" aria-label="New ability" hidden>?</span></span><span class="career-bank">0 goals</span></button>
 </div>
-<div class="play-actions"><button class="primary" id="resume" hidden>Resume</button><button class="secondary" id="restart" hidden>New run</button><button class="secondary" id="settings" type="button" aria-controls="settings-page" aria-expanded="false" disabled>Settings</button><button class="secondary" id="exit" hidden>Exit</button></div>
+<div class="play-actions"><button class="primary" id="resume" hidden>Resume</button><button class="secondary" id="restart" hidden>New run</button><button id="mode-freeroam" class="secondary" type="button" aria-pressed="true">Freeroam</button><button class="secondary" id="settings" type="button" aria-controls="settings-page" aria-expanded="false" disabled>Settings</button><button class="secondary" id="exit" hidden>Exit</button></div>
 </div>
+<section id="progression-page" class="settings-page" hidden aria-label="Progression"><div id="career-body"></div></section>
 <section id="settings-page" class="settings-page" hidden aria-labelledby="settings-title">
 <h2 id="settings-title">Settings</h2>
 <div class="settings-tabs" role="tablist" aria-label="Settings categories">
@@ -202,70 +203,71 @@
 <script type="importmap">
 {
   "imports": {
-    "./src/app.js": "./src/app.js?v=fac2a9ade030",
-    "./src/assets.js": "./src/assets.js?v=fac2a9ade030",
-    "./src/audio.js": "./src/audio.js?v=fac2a9ade030",
-    "./src/audio/startup.js": "./src/audio/startup.js?v=fac2a9ade030",
-    "./src/audio/wind-envelope.js": "./src/audio/wind-envelope.js?v=fac2a9ade030",
-    "./src/config.js": "./src/config.js?v=fac2a9ade030",
-    "./src/game/abilities.js": "./src/game/abilities.js?v=fac2a9ade030",
-    "./src/game/ability-draft.js": "./src/game/ability-draft.js?v=fac2a9ade030",
-    "./src/game/challenge.js": "./src/game/challenge.js?v=fac2a9ade030",
-    "./src/game/progression.js": "./src/game/progression.js?v=fac2a9ade030",
-    "./src/game/training-ground.js": "./src/game/training-ground.js?v=fac2a9ade030",
-    "./src/keeper/cut-mesh.js": "./src/keeper/cut-mesh.js?v=fac2a9ade030",
-    "./src/keeper/cut-surface.js": "./src/keeper/cut-surface.js?v=fac2a9ade030",
-    "./src/keeper/footwork.js": "./src/keeper/footwork.js?v=fac2a9ade030",
-    "./src/keeper/impact-wounds.js": "./src/keeper/impact-wounds.js?v=fac2a9ade030",
-    "./src/keeper/injuries.js": "./src/keeper/injuries.js?v=fac2a9ade030",
-    "./src/keeper/keeper.js": "./src/keeper/keeper.js?v=fac2a9ade030",
-    "./src/keeper/loose-limb.js": "./src/keeper/loose-limb.js?v=fac2a9ade030",
-    "./src/keeper/meshes.js": "./src/keeper/meshes.js?v=fac2a9ade030",
-    "./src/keeper/player-contact.js": "./src/keeper/player-contact.js?v=fac2a9ade030",
-    "./src/keeper/possession.js": "./src/keeper/possession.js?v=fac2a9ade030",
-    "./src/keeper/ragdoll.js": "./src/keeper/ragdoll.js?v=fac2a9ade030",
-    "./src/keeper/visuals.js": "./src/keeper/visuals.js?v=fac2a9ade030",
-    "./src/keeper/wound-strands.js": "./src/keeper/wound-strands.js?v=fac2a9ade030",
-    "./src/keeper/wound-surface.js": "./src/keeper/wound-surface.js?v=fac2a9ade030",
-    "./src/main.js": "./src/main.js?v=fac2a9ade030",
-    "./src/music/soundtrack.js": "./src/music/soundtrack.js?v=fac2a9ade030",
-    "./src/physics/ball.js": "./src/physics/ball.js?v=fac2a9ade030",
-    "./src/physics/dragshot.js": "./src/physics/dragshot.js?v=fac2a9ade030",
-    "./src/physics/nets.js": "./src/physics/nets.js?v=fac2a9ade030",
-    "./src/physics/shot-surface.js": "./src/physics/shot-surface.js?v=fac2a9ade030",
-    "./src/physics/shot-techniques.js": "./src/physics/shot-techniques.js?v=fac2a9ade030",
-    "./src/physics/training-props.js": "./src/physics/training-props.js?v=fac2a9ade030",
-    "./src/player/boots.js": "./src/player/boots.js?v=fac2a9ade030",
-    "./src/player/calibration-storage.js": "./src/player/calibration-storage.js?v=fac2a9ade030",
-    "./src/player/controls.js": "./src/player/controls.js?v=fac2a9ade030",
-    "./src/player/visuals.js": "./src/player/visuals.js?v=fac2a9ade030",
-    "./src/render/impact-warmup.js": "./src/render/impact-warmup.js?v=fac2a9ade030",
-    "./src/render/keeper-blood.js": "./src/render/keeper-blood.js?v=fac2a9ade030",
-    "./src/render/markings.js": "./src/render/markings.js?v=fac2a9ade030",
-    "./src/render/motion.js": "./src/render/motion.js?v=fac2a9ade030",
-    "./src/render/net.js": "./src/render/net.js?v=fac2a9ade030",
-    "./src/render/optics.js": "./src/render/optics.js?v=fac2a9ade030",
-    "./src/render/shot-trail.js": "./src/render/shot-trail.js?v=fac2a9ade030",
-    "./src/render/startup-console.js": "./src/render/startup-console.js?v=fac2a9ade030",
-    "./src/render/training-props.js": "./src/render/training-props.js?v=fac2a9ade030",
-    "./src/render/xr-resolution.js": "./src/render/xr-resolution.js?v=fac2a9ade030",
-    "./src/settings.js": "./src/settings.js?v=fac2a9ade030",
-    "./src/ui/ability-switcher.js": "./src/ui/ability-switcher.js?v=fac2a9ade030",
-    "./src/ui/calibration.js": "./src/ui/calibration.js?v=fac2a9ade030",
-    "./src/ui/credits-roll.js": "./src/ui/credits-roll.js?v=fac2a9ade030",
-    "./src/ui/hud.js": "./src/ui/hud.js?v=fac2a9ade030",
-    "./src/ui/menu-pages.js": "./src/ui/menu-pages.js?v=fac2a9ade030",
-    "./src/ui/menu.js": "./src/ui/menu.js?v=fac2a9ade030",
-    "./src/ui/rewards.js": "./src/ui/rewards.js?v=fac2a9ade030",
-    "./src/ui/theme.js": "./src/ui/theme.js?v=fac2a9ade030",
-    "./src/world/field.js": "./src/world/field.js?v=fac2a9ade030",
-    "./src/world/sky.js": "./src/world/sky.js?v=fac2a9ade030",
-    "./src/world/stand.js": "./src/world/stand.js?v=fac2a9ade030",
-    "./src/world/training-shapes.js": "./src/world/training-shapes.js?v=fac2a9ade030",
-    "./vendor/three.js": "./vendor/three.js?v=fac2a9ade030"
+    "./src/app.js": "./src/app.js?v=92c94bec98c2",
+    "./src/assets.js": "./src/assets.js?v=92c94bec98c2",
+    "./src/audio.js": "./src/audio.js?v=92c94bec98c2",
+    "./src/audio/startup.js": "./src/audio/startup.js?v=92c94bec98c2",
+    "./src/audio/wind-envelope.js": "./src/audio/wind-envelope.js?v=92c94bec98c2",
+    "./src/config.js": "./src/config.js?v=92c94bec98c2",
+    "./src/game/abilities.js": "./src/game/abilities.js?v=92c94bec98c2",
+    "./src/game/ability-draft.js": "./src/game/ability-draft.js?v=92c94bec98c2",
+    "./src/game/challenge.js": "./src/game/challenge.js?v=92c94bec98c2",
+    "./src/game/progression.js": "./src/game/progression.js?v=92c94bec98c2",
+    "./src/game/training-ground.js": "./src/game/training-ground.js?v=92c94bec98c2",
+    "./src/keeper/cut-mesh.js": "./src/keeper/cut-mesh.js?v=92c94bec98c2",
+    "./src/keeper/cut-surface.js": "./src/keeper/cut-surface.js?v=92c94bec98c2",
+    "./src/keeper/footwork.js": "./src/keeper/footwork.js?v=92c94bec98c2",
+    "./src/keeper/impact-wounds.js": "./src/keeper/impact-wounds.js?v=92c94bec98c2",
+    "./src/keeper/injuries.js": "./src/keeper/injuries.js?v=92c94bec98c2",
+    "./src/keeper/keeper.js": "./src/keeper/keeper.js?v=92c94bec98c2",
+    "./src/keeper/loose-limb.js": "./src/keeper/loose-limb.js?v=92c94bec98c2",
+    "./src/keeper/meshes.js": "./src/keeper/meshes.js?v=92c94bec98c2",
+    "./src/keeper/player-contact.js": "./src/keeper/player-contact.js?v=92c94bec98c2",
+    "./src/keeper/possession.js": "./src/keeper/possession.js?v=92c94bec98c2",
+    "./src/keeper/ragdoll.js": "./src/keeper/ragdoll.js?v=92c94bec98c2",
+    "./src/keeper/visuals.js": "./src/keeper/visuals.js?v=92c94bec98c2",
+    "./src/keeper/wound-strands.js": "./src/keeper/wound-strands.js?v=92c94bec98c2",
+    "./src/keeper/wound-surface.js": "./src/keeper/wound-surface.js?v=92c94bec98c2",
+    "./src/main.js": "./src/main.js?v=92c94bec98c2",
+    "./src/music/soundtrack.js": "./src/music/soundtrack.js?v=92c94bec98c2",
+    "./src/physics/ball.js": "./src/physics/ball.js?v=92c94bec98c2",
+    "./src/physics/dragshot.js": "./src/physics/dragshot.js?v=92c94bec98c2",
+    "./src/physics/nets.js": "./src/physics/nets.js?v=92c94bec98c2",
+    "./src/physics/shot-surface.js": "./src/physics/shot-surface.js?v=92c94bec98c2",
+    "./src/physics/shot-techniques.js": "./src/physics/shot-techniques.js?v=92c94bec98c2",
+    "./src/physics/training-props.js": "./src/physics/training-props.js?v=92c94bec98c2",
+    "./src/player/boots.js": "./src/player/boots.js?v=92c94bec98c2",
+    "./src/player/calibration-storage.js": "./src/player/calibration-storage.js?v=92c94bec98c2",
+    "./src/player/controls.js": "./src/player/controls.js?v=92c94bec98c2",
+    "./src/player/visuals.js": "./src/player/visuals.js?v=92c94bec98c2",
+    "./src/render/impact-warmup.js": "./src/render/impact-warmup.js?v=92c94bec98c2",
+    "./src/render/keeper-blood.js": "./src/render/keeper-blood.js?v=92c94bec98c2",
+    "./src/render/markings.js": "./src/render/markings.js?v=92c94bec98c2",
+    "./src/render/motion.js": "./src/render/motion.js?v=92c94bec98c2",
+    "./src/render/net.js": "./src/render/net.js?v=92c94bec98c2",
+    "./src/render/optics.js": "./src/render/optics.js?v=92c94bec98c2",
+    "./src/render/shot-trail.js": "./src/render/shot-trail.js?v=92c94bec98c2",
+    "./src/render/startup-console.js": "./src/render/startup-console.js?v=92c94bec98c2",
+    "./src/render/training-props.js": "./src/render/training-props.js?v=92c94bec98c2",
+    "./src/render/xr-resolution.js": "./src/render/xr-resolution.js?v=92c94bec98c2",
+    "./src/settings.js": "./src/settings.js?v=92c94bec98c2",
+    "./src/ui/ability-switcher.js": "./src/ui/ability-switcher.js?v=92c94bec98c2",
+    "./src/ui/calibration.js": "./src/ui/calibration.js?v=92c94bec98c2",
+    "./src/ui/career-menu.js": "./src/ui/career-menu.js?v=92c94bec98c2",
+    "./src/ui/credits-roll.js": "./src/ui/credits-roll.js?v=92c94bec98c2",
+    "./src/ui/hud.js": "./src/ui/hud.js?v=92c94bec98c2",
+    "./src/ui/menu-pages.js": "./src/ui/menu-pages.js?v=92c94bec98c2",
+    "./src/ui/menu.js": "./src/ui/menu.js?v=92c94bec98c2",
+    "./src/ui/rewards.js": "./src/ui/rewards.js?v=92c94bec98c2",
+    "./src/ui/theme.js": "./src/ui/theme.js?v=92c94bec98c2",
+    "./src/world/field.js": "./src/world/field.js?v=92c94bec98c2",
+    "./src/world/sky.js": "./src/world/sky.js?v=92c94bec98c2",
+    "./src/world/stand.js": "./src/world/stand.js?v=92c94bec98c2",
+    "./src/world/training-shapes.js": "./src/world/training-shapes.js?v=92c94bec98c2",
+    "./vendor/three.js": "./vendor/three.js?v=92c94bec98c2"
   }
 }
 </script>
-<script type="module" src="./src/main.js?v=fac2a9ade030"></script>
+<script type="module" src="./src/main.js?v=92c94bec98c2"></script>
 </body>
 </html>
