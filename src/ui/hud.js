@@ -38,13 +38,13 @@ class GoalMeter {
   this.mode=mode;this.position=this.target=score;
   this.roll=null;this.queue.length=0;
  }
- award(snapshot){
+ award(snapshot,duration){
   const {score,goalValue,mode}=snapshot;
   if(!Number.isSafeInteger(goalValue)||goalValue<1||!Number.isSafeInteger(score)||score<goalValue)return;
   if(this.mode===mode&&score===this.target)return;
   const from=score-goalValue;
   if(this.mode!==mode||this.target!==from)this.reset(mode,from);
-  const roll={from,count:goalValue,duration:.52+.19*(goalValue-1),elapsed:0,ticked:0};
+  const roll={from,count:goalValue,duration:duration??(.52+.19*(goalValue-1)),elapsed:0,ticked:0};
   this.target=score;
   if(this.roll)this.queue.push(roll);else this.roll=roll;
  }
@@ -97,6 +97,11 @@ function drawScore(c,position,practice,width,height,regions){
  c.fillStyle='#465369';c.fillRect(left,top+WHEEL_HEIGHT-1,span,1);
  c.restore();
  if(regions)regions[2].set((left-2)/width,1-(practice?136:top+WHEEL_HEIGHT+2)/height,(left+span+2)/width,1-(top-2)/height);
+}
+
+function drawScoreDrum(c,position,centerX,centerY,scale=1){
+ c.save();c.translate(centerX,centerY);c.scale(scale,scale);c.translate(-SCORE_CENTER,-SCORE_Y);
+ drawScore(c,position);c.restore();
 }
 
 function drawHUD(c,s,width=900,height=250,textRegions=null,scorePosition=s.score||0,unlockName='',windNotice=false){
@@ -239,4 +244,4 @@ class FootballHUD{
  }
  dispose(){this.hide();this.mesh.removeFromParent();this.mesh.geometry.dispose();this.mesh.material.dispose();this.texture.dispose();}
 }
-export {FootballHUD,drawHUD};
+export {FootballHUD,drawHUD,GoalMeter,drawScoreDrum};

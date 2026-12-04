@@ -12,8 +12,8 @@ const THREE_TOUCH_TREES = Object.freeze([
     ['Score from 23 m or farther to bank a retry for an outside shot that goes straight out.', {distanceProtection: 1}]
   ]],
   ['bend-it', 'Wanna see a right curve?', [
-    ['Add 10% sideways curve to spinning shots.', {curve: .10}],
-    ['Increase the curve bonus to 20%.', {curve: .10}],
+    ['Add 25% sideways curve to spinning shots.', {curve: .25}],
+    ['Increase the curve bonus to 50%.', {curve: .25}],
     ['Low curlers retain their sidespin on the first bounce.', {lowCurveBounce: 1}]
   ]],
   ['grass-cutter', 'Grass Cutter', [
@@ -154,8 +154,8 @@ function continuesTouchWindow(gap, effects, gentle, previousGentle) {
   return gap < duration - 1e-9;
 }
 
-function availableTrees(highScore) {
-  return THREE_TOUCH_TREES.filter(tree=>tree.unlockAt<=highScore);
+function availableTrees(highScore,extraTreeIds=[]) {
+  return THREE_TOUCH_TREES.filter(tree=>tree.unlockAt<=highScore||extraTreeIds.includes(tree.id));
 }
 function availableRares(highScore) {
   return THREE_TOUCH_RARES.filter(rare=>rare.unlockAt<=highScore);
@@ -163,7 +163,7 @@ function availableRares(highScore) {
 
 const DECK_LIMITS=Object.freeze({trees:10,rares:3});
 
-function normalizeDeck(deck,highScore=0) {
+function normalizeDeck(deck,highScore=0,extraTreeIds=[]) {
   function choose(candidates,field) {
     const ids=[];
     const requested=Array.isArray(deck?.[field])?deck[field]:[];
@@ -178,14 +178,14 @@ function normalizeDeck(deck,highScore=0) {
     }
     return Object.freeze(ids);
   }
-  return Object.freeze({trees:choose(availableTrees(highScore),'trees'),rares:choose(availableRares(highScore),'rares')});
+  return Object.freeze({trees:choose(availableTrees(highScore,extraTreeIds),'trees'),rares:choose(availableRares(highScore),'rares')});
 }
 
-function normalizeAbilityLevels(levels,highScore=Infinity) {
+function normalizeAbilityLevels(levels,highScore=Infinity,extraTreeIds=[]) {
   const normalized = {};
   for (const ability of THREE_TOUCH_ABILITIES) {
     const level = levels?.[ability.id] ?? (ability.previousId && levels?.[ability.previousId]);
-    if (ability.unlockAt<=highScore && Number.isSafeInteger(level) && level > 0) {
+    if ((ability.unlockAt<=highScore||(!ability.rare&&extraTreeIds.includes(ability.id))) && Number.isSafeInteger(level) && level > 0) {
       normalized[ability.id] = Math.min(ability.rare ? ability.maxStacks : ability.phases.length,level);
     }
   }

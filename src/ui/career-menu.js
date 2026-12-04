@@ -9,7 +9,7 @@ const STATS=[
 ];
 const PHASES=['I','II','III'];
 const PAGE_SIZE=4;
-const EMPTY={trees:[],rares:[],deck:{trees:[],rares:[]},balance:0,stats:{curve:0,power:0,luck:0},upgradeCosts:{curve:10,power:10,luck:10},unseenIds:[]};
+const EMPTY={trees:[],rares:[],deck:{trees:[],rares:[]},balance:0,stats:{curve:0,power:0,luck:0},upgradeCosts:{curve:10,power:10,luck:10},unseenIds:[],remainingTreeCount:0};
 
 function wrapped(c,text,maxWidth,size){
  c.font='500 '+size+'px Arial, "Liberation Sans", sans-serif';
@@ -23,8 +23,8 @@ function wrapped(c,text,maxWidth,size){
 }
 
 class CareerMenu {
- constructor(swap,buy,seen){
-  this.swap=swap;this.buy=buy;this.seen=seen;this.data=EMPTY;this.open();
+ constructor(swap,buy,seen,buyTree){
+  this.swap=swap;this.buy=buy;this.seen=seen;this.buyTree=buyTree;this.buyingTree=false;this.data=EMPTY;this.open();
  }
  open(){this.tab='stats';this.resetList();}
  resetList(){this.detail=null;this.picking=false;this.pages={active:0,reserve:0,pick:0};this.message='';}
@@ -37,9 +37,30 @@ class CareerMenu {
   return {active:ids.map(id=>entries.find(entry=>entry.id===id)).filter(Boolean),
    reserve:entries.filter(entry=>!ids.includes(entry.id))};
  }
+ async purchaseTree(){
+  const {remainingTreeCount,randomTreeCost,balance}=this.data;
+  if(this.buyingTree||this.tab!=='trees'||this.detail||!remainingTreeCount||balance<randomTreeCost)return;
+  const pages=this.pages;
+  this.buyingTree=true;
+  try{
+   const tree=await this.buyTree();
+   if(pages!==this.pages||this.detail)return;
+   this.message='';
+   if(tree){
+    const index=this.groups().reserve.findIndex(entry=>entry.id===tree.id);
+    if(index>=0)this.pages.reserve=Math.floor(index/PAGE_SIZE);
+    this.message='Unlocked '+tree.name;
+   }else if(this.data.remainingTreeCount&&this.data.balance>=randomTreeCost){
+    this.message='Purchase unavailable. Try again.';
+   }
+  }catch{
+   if(pages===this.pages&&!this.detail)this.message='Purchase unavailable. Try again.';
+  }finally{this.buyingTree=false;}
+ }
  select(id){
   const [action,value,step]=id.split(':');
   if(action==='career-tab'){this.tab=value;this.resetList();return;}
+  if(action==='career-buy-tree')return this.purchaseTree();
   if(action==='career-buy'){
    if(this.data.balance>=this.data.upgradeCosts[value]&&(value!=='luck'||this.data.stats.luck<80))this.buy(value);
    return;
@@ -134,8 +155,20 @@ class CareerMenu {
    }
   }
   line(556);
-  control(this.detail?'career-return':'progression-back','Back',48,576,180,60);
-  if(footerAction)control('career-choose',footerAction,642,576,270,60,{accent:true});
+  const treeShop=this.tab==='trees'&&!this.detail;
+  control(this.detail?'career-return':'progression-back','Back',48,576,treeShop?150:180,60);
+  if(treeShop){
+   const {randomTreeCost,remainingTreeCount,balance}=data;
+   const complete=!remainingTreeCount,short=randomTreeCost-balance;
+   let status=this.message;
+   if(this.buyingTree)status='Choosing a tree…';
+   else if(!status&&!complete){
+    status=short>0?short+' more '+(short===1?'goal':'goals')+' needed':remainingTreeCount+(remainingTreeCount===1?' tree':' trees')+' to discover';
+   }
+   if(status)text(status,219,606,22,{color:this.message?UI.mint:UI.muted,w:295,wrap:true,role:'status'});
+   control('career-buy-tree',complete?'All trees unlocked':'Buy random tree · '+randomTreeCost+' goals',528,576,384,60,
+    {accent:!complete&&short<=0,disabled:complete||short>0||this.buyingTree,aria:complete?'All trees unlocked':'Buy a random locked skill tree for '+randomTreeCost+' goals'});
+  }else if(footerAction)control('career-choose',footerAction,642,576,270,60,{accent:true});
   else text(this.message||footerNote,912,606,22,{align:'right',color:this.message?UI.mint:UI.muted,w:650});
   return items;
  }
@@ -176,6 +209,7 @@ class CareerMenu {
     if(item.selected!==undefined)el.setAttribute('aria-pressed',String(item.selected));
     el.addEventListener('click',()=>select(item.id));
    }else{
+    if(item.role)el.setAttribute('role',item.role);
     el.style.fontSize=item.size/9.6+'cqw';el.style.fontWeight=item.weight||500;
     el.style.color=item.color||UI.white;el.style.textAlign=item.align||'left';
    }

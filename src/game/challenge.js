@@ -27,16 +27,16 @@ function rollSkyOrder(random) {
 }
 
 class FootballChallenge {
-  constructor({random=Math.random,drafts=true,highScore=0}={}) {
+  constructor({random=Math.random,drafts=true,highScore=0,extraTreeIds=[]}={}) {
     this.random=random;this.drafts=drafts;this.skyOrder=CHALLENGE_SKIES;
-    this.setHighScore(highScore);
+    this.setHighScore(highScore,extraTreeIds);
     this.active=false;this.phase='idle';this.score=0;this.lives=3;this.touches=3;
     this.round=0;this.outcome=null;this.resultAge=0;this.chance=null;this.goalValue=0;
     this.time=0;this.lastTouchTime=0;this.settledAge=0;
     this._lastPhysicalTouchTime=-Infinity;this._lastTouchGentle=false;
     this._motion=null;this._motionObserved=false;
     this.effects={...THREE_TOUCH_BASE_EFFECTS};
-    this._practiceLevels={};
+    this._practiceLevels={};this.runSummary=null;
     this.rewardSlots=emptyAbilitySlots();this.rewardChoices=EMPTY_REWARDS;this._acceptedRewards=0;this.rerollsLeft=0;
     this._chanceBonusTouches=0;this._recoveryUntil=-Infinity;
     this._snapshot={mode:drafts?'challenge':'freeroam',practice:!drafts,phase:'idle',score:0,lives:3,touches:3,
@@ -56,8 +56,11 @@ class FootballChallenge {
     // Endless play stays in the three hottest skies from this run's sequence.
     return this.skyOrder[stage<n?stage:n-3+(stage-n)%3];
   }
-  setHighScore(score) {this.highScore=Number.isSafeInteger(score)&&score>=0?score:0;}
-  get rewardPool() {return abilityReelPool(this.rewardSlots,this.highScore,this.effects,this.draftDeck);}
+  setHighScore(score,extraTreeIds=this.extraTreeIds) {
+    this.highScore=Number.isSafeInteger(score)&&score>=0?score:0;
+    this.extraTreeIds=extraTreeIds;
+  }
+  get rewardPool() {return abilityReelPool(this.rewardSlots,this.highScore,this.effects,this.draftDeck,this.extraTreeIds);}
   get canReroll() {return this.phase==='reward'&&this.rerollsLeft>0&&this.rewardSlots.includes(null);}
   get movementSpeedMultiplier() {
     return this.effects.playerSpeed+(this.time<this._recoveryUntil?this.effects.recoverySpeedBonus:0);
@@ -83,7 +86,7 @@ class FootballChallenge {
 
   beginReward() {
     if(!this.rewardDue)return null;
-    this.rewardChoices=draftAbilityChoices(this.rewardSlots,()=>this._random(),this.highScore,this.effects,EMPTY_REWARDS,this.draftDeck,this.draftLuck);
+    this.rewardChoices=draftAbilityChoices(this.rewardSlots,()=>this._random(),this.highScore,this.effects,EMPTY_REWARDS,this.draftDeck,this.draftLuck,this.extraTreeIds);
     this.rerollsLeft=this.effects.extraReroll&&this.rewardSlots.includes(null)?1:0;
     this.phase='reward';
     return this.rewardChoices;
@@ -91,7 +94,7 @@ class FootballChallenge {
 
   rerollReward() {
     if(!this.canReroll)return null;
-    this.rewardChoices=draftAbilityChoices(this.rewardSlots,()=>this._random(),this.highScore,this.effects,this.rewardChoices,this.draftDeck,this.draftLuck);
+    this.rewardChoices=draftAbilityChoices(this.rewardSlots,()=>this._random(),this.highScore,this.effects,this.rewardChoices,this.draftDeck,this.draftLuck,this.extraTreeIds);
     this.rerollsLeft=0;
     return this.rewardChoices;
   }
@@ -103,6 +106,14 @@ class FootballChallenge {
     addAbilityEffects(this.effects,reward.effects);
     if(reward.effects.maxLives)this.lives=Math.min(this.maxLives,this.lives+reward.effects.maxLives);
     if(!reward.rare)this.rewardSlots[reward.slot]={treeId:reward.treeId,phase:reward.phase};
+    const idForRun=reward.treeId??reward.id;
+    let stack=1;
+    if(reward.rare){
+      stack=(this._rareStacks.get(idForRun)??0)+1;
+      this._rareStacks.set(idForRun,stack);
+    }
+    this.runSummary.abilities.push({id:idForRun,name:reward.treeName??reward.name,rare:!!reward.rare,
+      phase:reward.phase??null,stack,atGoals:this.score});
     this._acceptedRewards++;
     this.rewardChoices=EMPTY_REWARDS;this.rerollsLeft=0;
     this.phase='result';
@@ -112,6 +123,8 @@ class FootballChallenge {
   start({deck=null,stats={}}={}) {
     Object.assign(this.effects,this.drafts?THREE_TOUCH_BASE_EFFECTS:buildAbilityEffects(this._practiceLevels));
     if(this.drafts){
+      this.runSummary={goals:0,levels:[],abilities:[]};
+      this._rareStacks=new Map();
       // A run keeps its starting deck and permanent stats through all of its drafts.
       this.draftDeck=deck?{trees:[...deck.trees],rares:[...deck.rares]}:null;
       this.draftLuck=Number.isSafeInteger(stats?.luck)?footballClamp(stats.luck,0,80):0;
@@ -137,7 +150,7 @@ class FootballChallenge {
 
   setPracticeBuild(levels) {
     if(this.drafts)return this.effects;
-    this._practiceLevels=normalizeAbilityLevels(levels,this.highScore);
+    this._practiceLevels=normalizeAbilityLevels(levels,this.highScore,this.extraTreeIds);
     Object.assign(this.effects,buildAbilityEffects(this._practiceLevels));
     if(this.active){
       this.lives=Math.min(this.maxLives,this.lives+Math.max(0,this.maxLives-this._practiceLifeCredit));
@@ -154,6 +167,14 @@ class FootballChallenge {
     if(!this.active||this.phase==='gameover')return this.start();
     if(this.outcome==='retry'){this._resetAttempt();return this.chance;}
     return this._newPracticeChance();
+  }
+
+  endRun() {
+    if(!this.drafts||!this.active||this.phase==='gameover')return false;
+    this.phase='gameover';this.outcome='ended';this.resultAge=0;this.goalValue=0;
+    this.rewardChoices=EMPTY_REWARDS;this.rerollsLeft=0;
+    this._motion=null;this._motionObserved=false;
+    return true;
   }
 
   stop() {
@@ -208,6 +229,12 @@ class FootballChallenge {
   }
 
   _resetAttempt() {
+    // Levels follow the score; a replay from the same spot is another try.
+    if(this.runSummary){
+      const level=this.score+1,rows=this.runSummary.levels,last=rows[rows.length-1];
+      if(last?.from===level)last.attempts++;
+      else rows.push({from:level,to:level,attempts:1});
+    }
     const lastLifeTouch=this.lives===1?this.effects.lastLifeTouch:0;
     this._chanceBonusTouches=this._chanceWoodworkTouches+this._chanceGoalTouches+lastLifeTouch;
     this._practiceTouchCredit=this.effects.maxTouches;
@@ -357,7 +384,11 @@ class FootballChallenge {
     if(e.clutchGoal&&lastLife&&finalStrike)points++;
     if(e.doubleGoals)points*=2;
     this.goalValue=points;this.score+=points;
-    if(this.drafts)this.highScore=Math.max(this.highScore,this.score);
+    if(this.drafts){
+      this.highScore=Math.max(this.highScore,this.score);
+      this.runSummary.goals=this.score;
+      if(points>1)this.runSummary.levels.push({from:this.score-points+2,to:this.score,attempts:0});
+    }
     const healing=1+(high?e.highHeal:0)+(lastLife?e.clutchHeal:0);
     this.lives=Math.min(this.maxLives,this.lives+healing);
     this._goalCarry={corner:corner&&!!e.cornerTouch,lastShot:finalStrike&&!!e.lastShotCarry};

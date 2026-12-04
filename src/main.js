@@ -21,7 +21,8 @@ async function loadGame(attempt){
   attempt.startup.prepare(!progression.startupComplete);
   // SFX can finish decoding during the entrance. The keeper needs its meshes to construct the scene.
   void FootballAudio.load();
-  await FootballKeeperMeshes.load();
+  // Restore purchased trees before validating the saved deck and Freeroam loadout.
+  await Promise.all([FootballKeeperMeshes.load(),progression.recovery]);
   if(current!==attempt)return null;
   const pages=new FootballMenuPages((page,category)=>footballApp.setMenuPage(page,true,category));
   pages.setHighScore(progression.highScore);

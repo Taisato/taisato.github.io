@@ -123,6 +123,7 @@ class FootballAudio {
         this.ceiling.curve=curve;this.ceiling.oversample='2x';this.gain.connect(this.ceiling);this.ceiling.connect(this.context.destination);
         this.makeFallbacks();
         this.reelClick=this.makeReelClick();
+        this.statChime=this.makeStatChime();
         this.unlockChime=this.makeUnlockChime();
       }
       // Called in the entry gesture, before any await.
@@ -164,6 +165,21 @@ class FootballAudio {
       // A light spring striking a tooth, with a short, damped metal resonance.
       data[i]=edge*(.56*Math.exp(-t*410)*Math.sin(phase*1680)+
         .26*Math.exp(-t*560)*Math.sin(phase*2910)+.18*Math.exp(-t*230)*Math.sin(phase*980));
+    }
+    return buffer;
+  }
+  makeStatChime(){
+    const rate=this.context.sampleRate,buffer=this.context.createBuffer(1,Math.ceil(rate*.28),rate);
+    const data=buffer.getChannelData(0);
+    // Two small tuned metal strikes, with the brighter note resolving a fifth above the first.
+    for(const [onset,hz,level,decay] of [[0,587.33,.44,.038],[.057,880,.56,.056]]){
+      const start=Math.round(onset*rate);
+      for(let i=start;i<data.length;i++){
+        const t=(i-start)/rate,phase=2*Math.PI*hz*t;
+        const edge=Math.min(1,t/.0018,(data.length-1-i)/(.016*rate));
+        data[i]+=level*edge*Math.exp(-t/decay)*(Math.sin(phase)+
+          Math.exp(-t/.023)*(.22*Math.sin(2.71*phase)+.10*Math.sin(4.07*phase)));
+      }
     }
     return buffer;
   }
@@ -251,7 +267,7 @@ class FootballAudio {
     // Detune compounds with playbackRate, stretching the recording without
     // overwriting its pitch variation or the rolling loop's existing smoothing.
     // The app supplies the eased menu factor; voices keep their playback phase.
-    for(const voice of this.voices)voice.source.detune.value=this.timeDetune;
+    for(const voice of this.voices)if(voice.worldTime)voice.source.detune.value=this.timeDetune;
   }
   windGain(kind){
     const nominal=FootballAudio.bank.get('wind_'+kind)?.definition.gain??WIND_LOOPS[kind].gain;
@@ -349,7 +365,7 @@ class FootballAudio {
       voice.source.stop(stopAt);
     }else{try{voice.source.stop(now);}catch{}this.finish(voice);}
   }
-  voice(buffer,level,position,rate=1,loop=false,wind=null,when){
+  voice(buffer,level,position,rate=1,loop=false,wind=null,when,worldTime=true){
     if(!this.available()||!buffer||!(level>=0))return null;
     if(wind){
       const previous=this.windVoices.get(wind);if(previous)this.stopVoice(previous,0);
@@ -358,9 +374,9 @@ class FootballAudio {
       for(const candidate of this.voices)if(!candidate.wind){this.stopVoice(candidate,0);break;}
     }
     const context=this.context,source=context.createBufferSource(),gain=context.createGain(),panner=this.makePanner(position);
-    source.buffer=buffer;source.playbackRate.value=rate;source.detune.value=this.timeDetune;source.loop=loop;
+    source.buffer=buffer;source.playbackRate.value=rate;source.detune.value=worldTime?this.timeDetune:0;source.loop=loop;
     gain.gain.value=level;source.connect(gain);if(panner){gain.connect(panner);panner.connect(this.gain);}else gain.connect(this.gain);
-    const voice={source,gain,panner,loop,wind,stopping:false,finished:false};this.voices.add(voice);
+    const voice={source,gain,panner,loop,wind,worldTime,stopping:false,finished:false};this.voices.add(voice);
     if(wind)this.windVoices.set(wind,voice);
     source.onended=()=>this.finish(voice);
     const start=Number.isFinite(when)?Math.max(context.currentTime,when):context.currentTime;
@@ -423,10 +439,12 @@ class FootballAudio {
     // The reel moves in menu time even while the world and its sound slow down.
     return !!this.voice(this.reelClick,.085,null,this.variation()/this.timeScale);
   }
-  scoreTick(step,total,when){
+  statUpgrade(){return !!this.voice(this.statChime,.42,null,1,false,null,undefined,false);}
+  recapTick(step,total,when){return this.scoreTick(step,total,when,false);}
+  scoreTick(step,total,when,worldTime=true){
     if(!this.available()||!Number.isSafeInteger(step)||!Number.isSafeInteger(total)||step<1||step>total)return false;
     const semitones=9*(step-1)/Math.max(4,total-1);
-    return !!this.voice(this.scoreClick,.22,null,1.55*2**(semitones/12),false,null,when);
+    return !!this.voice(this.scoreClick,.22,null,1.55*2**(semitones/12),false,null,when,worldTime);
   }
   updateListener(controls){
     if(!controls?.headWorld||!controls.viewOrientation)return;

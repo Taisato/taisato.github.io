@@ -13,8 +13,8 @@ function obstacleStatus(message,full){return message||(full?'Clear obstacles to 
 // Launcher pages are available before the graphics and sound finish loading.
 const PROGRESS_ACTIONS=Object.freeze({
   'unlock-all':{
-    question:'Unlock all abilities and songs?',confirm:'Unlock all',done:'All abilities and songs unlocked.',
-    lines:['Open every tree, rare upgrade and soundtrack.','Your current deck stays selected.']
+    question:'Unlock all skill trees and songs?',confirm:'Unlock trees and music',done:'All skill trees and songs unlocked.',
+    lines:['Rare abilities unlock at high scores of 25, 50 and 75.','Your current deck stays selected.']
   },
   'reset-progress':{
     question:'Reset your progress?',confirm:'Reset progress',done:'Progress reset.',
@@ -32,17 +32,19 @@ class FootballMenuPages {
       abilities:document.querySelector('#abilities-page'),
       obstacles:document.querySelector('#obstacles-page'),
       soundtrack:document.querySelector('#soundtrack-page'),
-      progression:document.querySelector('#progression-page')
+      progression:document.querySelector('#progression-page'),
+      recap:document.querySelector('#recap-page')
     };
     this.settingsButton=document.querySelector('#settings');
-    this.career=new CareerMenu((outId,inId)=>this.onDeckSwap?.(outId,inId),key=>this.onStatBuy?.(key),ids=>this.onCareerSeen?.(ids));
+    this.career=new CareerMenu((outId,inId)=>this.onDeckSwap?.(outId,inId),key=>this.onStatBuy?.(key),ids=>this.onCareerSeen?.(ids),()=>this.onTreeBuy?.());
     this.careerCanvas=document.querySelector('#career-body');
     this.careerOpener=document.querySelector('#career-open');
-    this.runBank=document.querySelector('#run-bank');
     this.careerOpener.addEventListener('click',()=>navigate('progression'));
     this.selectCareer=id=>{
       if(id==='progression-back'){navigate('main');return;}
-      this.career.select(id);this.career.renderDOM(this.careerCanvas,this.selectCareer);
+      const pending=this.career.select(id);
+      this.career.renderDOM(this.careerCanvas,this.selectCareer);
+      pending?.then(()=>{if(this.page==='progression')this.career.renderDOM(this.careerCanvas,this.selectCareer);});
     };
     this.creditsButton=document.querySelector('#credits');
     this.abilitiesButton=document.querySelector('#abilities');
@@ -140,9 +142,8 @@ class FootballMenuPages {
     for(const element of this.highScores)element.textContent=String(score);
   }
 
-  setRunBank(goals) {
-    this.runBank.hidden=goals===null;
-    this.runBank.textContent=goals===null?'':'+'+goals+' goals banked';
+  bindRunRecap(recap,select) {
+    this.recap=recap;recap.bindDOM(this.sections.recap,select);
   }
 
   setCareer(snapshot) {
@@ -244,6 +245,7 @@ class FootballMenuPages {
       this.career.open();this.career.renderDOM(this.careerCanvas,this.selectCareer);
     }
     for(const [name,section] of Object.entries(this.sections))section.hidden=name!==page;
+    if(page==='recap')this.recap?.renderDOM();
     this.settingsButton.setAttribute('aria-expanded',String(page==='settings'));
     this.careerOpener.setAttribute('aria-expanded',String(page==='progression'));
     this.creditsButton.setAttribute('aria-expanded',String(page==='credits'));
@@ -256,7 +258,7 @@ class FootballMenuPages {
     if(focus&&!this.launcher.hidden){
       const activeTab=this.tabs.find(tab=>tab.dataset.settingsCategory===this.category);
       const settingsFocus={credits:this.creditsButton,abilities:this.abilitiesButton,obstacles:this.obstaclesButton,soundtrack:this.soundtrackButton}[previous]??activeTab;
-      const target={main:previous==='progression'?this.careerOpener:this.settingsButton,progression:this.careerCanvas.querySelector('button'),settings:settingsFocus,credits:this.creditsTitle,abilities:this.abilitiesTitle,obstacles:this.obstaclesTitle,soundtrack:this.soundtrackTitle};
+      const target={recap:this.sections.recap.querySelector('h2'),main:previous==='progression'?this.careerOpener:this.settingsButton,progression:this.careerCanvas.querySelector('button'),settings:settingsFocus,credits:this.creditsTitle,abilities:this.abilitiesTitle,obstacles:this.obstaclesTitle,soundtrack:this.soundtrackTitle};
       target[page].focus();
     }
   }

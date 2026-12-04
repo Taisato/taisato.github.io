@@ -1,8 +1,9 @@
-import {THREE_TOUCH_ABILITIES,availableTrees,availableRares,normalizeDeck} from './abilities.js';
+import {THREE_TOUCH_ABILITIES,THREE_TOUCH_TREES,availableTrees,availableRares,normalizeDeck} from './abilities.js';
 
 const PROGRESSION_KEY='first-touch.progression.v1';
 const validScore=value=>Number.isSafeInteger(value)&&value>=0;
-const LAST_UNLOCK=Math.max(...THREE_TOUCH_ABILITIES.map(ability=>ability.unlockAt));
+const TREE_PRICE=100;
+const milestoneTrees=THREE_TOUCH_TREES.filter(tree=>tree.unlockAt>0);
 const milestones=THREE_TOUCH_ABILITIES.filter(ability=>ability.unlockAt).sort((a,b)=>a.unlockAt-b.unlockAt);
 const statNames=['curve','power','luck'];
 function statPoints(record) {
@@ -15,15 +16,18 @@ const nextPrice=rank=>10+rank;
 const costOfRanks=ranks=>10*ranks+ranks*(ranks-1)/2;
 function shopRecord(record) {
   const ranks=statPoints(record);
+  const purchasedTrees=Array.isArray(record?.purchasedTrees)
+    ?milestoneTrees.filter(tree=>record.purchasedTrees.includes(tree.id)||tree.previousId&&record.purchasedTrees.includes(tree.previousId)).map(tree=>tree.id)
+    :[];
   // Older saves priced purchases by total ranks. Keep those goals spent.
-  const spent=validScore(record?.spent)?record.spent:costOfRanks(ranks.curve+ranks.power+ranks.luck);
-  return {...ranks,spent};
+  const spent=validScore(record?.spent)?record.spent:costOfRanks(ranks.curve+ranks.power+ranks.luck)+TREE_PRICE*purchasedTrees.length;
+  return {...ranks,spent,purchasedTrees};
 }
 function reconcileShop(stored,mirror) {
   if(!stored||!mirror)return shopRecord(stored??mirror);
   const a=shopRecord(stored),b=shopRecord(mirror);
-  const storedAhead=statNames.some(name=>a[name]>b[name]);
-  const mirrorAhead=statNames.some(name=>b[name]>a[name]);
+  const storedAhead=statNames.some(name=>a[name]>b[name])||a.purchasedTrees.some(id=>!b.purchasedTrees.includes(id));
+  const mirrorAhead=statNames.some(name=>b[name]>a[name])||b.purchasedTrees.some(id=>!a.purchasedTrees.includes(id));
   // The local mirror may lead after offline purchases, or lag after a committed transaction.
   if(!storedAhead&&!mirrorAhead)return validScore(stored.spent)?a:b;
   if(!storedAhead)return b;
@@ -33,6 +37,10 @@ function reconcileShop(stored,mirror) {
       a.spent+=costOfRanks(b[name])-costOfRanks(a[name]);
       a[name]=b[name];
     }
+  }
+  for(const id of b.purchasedTrees)if(!a.purchasedTrees.includes(id)){
+    a.purchasedTrees.push(id);
+    a.spent+=TREE_PRICE;
   }
   return a;
 }
@@ -89,7 +97,8 @@ class FootballProgression {
     this.startupComplete ||= record.startupComplete===true;
     if(Array.isArray(record.seen)){
       for(const ability of milestones){const seen=record.seen.includes(ability.id)||(ability.previousId&&record.seen.includes(ability.previousId));
-        if((record.allUnlocked===true||ability.unlockAt<=record.highScore)&&seen)this.seen.add(ability.id);}
+        // A tree can have been viewed before its milestone through a purchase.
+        if((!ability.rare||ability.unlockAt<=this.highScore)&&seen)this.seen.add(ability.id);}
     }
     return reset||boot!==this.startupComplete||all!==this.allUnlocked||before!==this.highScore||count!==this.seen.size;
   }
@@ -109,19 +118,27 @@ class FootballProgression {
       [...this.seen].some(id=>!Array.isArray(record.seen)||!record.seen.includes(id))))this.persist();
     return changed;
   }
-  get unlockScore(){return this.allUnlocked?Math.max(this.highScore,LAST_UNLOCK):this.highScore;}
-  get trees(){return availableTrees(this.unlockScore);}
-  get rares(){return availableRares(this.unlockScore);}
-  get unseenIds(){return milestones.filter(a=>a.unlockAt<=this.unlockScore&&!this.seen.has(a.id)).map(a=>a.id);}
+  get unlockScore(){return this.highScore;}
+  get randomTreeCost(){return TREE_PRICE;}
+  get extraTreeIds(){
+    return this.allUnlocked?milestoneTrees.map(tree=>tree.id):shopRecord(this.readCareer(this.careerKey('stats'))).purchasedTrees;
+  }
+  get trees(){return availableTrees(this.highScore,this.extraTreeIds);}
+  get rares(){return availableRares(this.highScore);}
+  get remainingTreeCount(){return THREE_TOUCH_TREES.length-this.trees.length;}
+  get unseenIds(){
+    const extra=this.extraTreeIds;
+    return milestones.filter(a=>(a.unlockAt<=this.highScore||extra.includes(a.id))&&!this.seen.has(a.id)).map(a=>a.id);
+  }
 
   recordScore(score) {
     const epoch=this.epoch;
     this.refresh();
     if(epoch!==this.epoch||!validScore(score)||score<=this.highScore)return [];
-    const previous=this.unlockScore;
+    const previous=this.highScore,extra=this.extraTreeIds;
     this.highScore=score;
     this.persist();
-    return milestones.filter(a=>a.unlockAt>previous&&a.unlockAt<=this.unlockScore);
+    return milestones.filter(a=>a.unlockAt>previous&&a.unlockAt<=score&&!extra.includes(a.id));
   }
   unlockAll() {
     this.refresh();
@@ -174,7 +191,7 @@ class FootballProgression {
     try{for(let i=0;i<this.storage?.length;i++){const key=this.storage.key(i);if(key)keys.add(key);}}catch{}
     return [...keys].filter(key=>key.startsWith(prefix));
   }
-  get deck(){return normalizeDeck(this.readCareer(this.careerKey('deck')),this.unlockScore);}
+  get deck(){return normalizeDeck(this.readCareer(this.careerKey('deck')),this.highScore,this.extraTreeIds);}
   swapDeck(outId,inId) {
     this.refresh();
     const deck=this.deck;
@@ -202,7 +219,8 @@ class FootballProgression {
     if(!stats||epoch!==this.epoch||(this.read()?.epoch||0)>epoch)return;
     const key=this.careerKey('stats'),local=this.readCareer(key);
     const merged=reconcileShop(stats,local);
-    if(local?.spent!==merged.spent||statNames.some(name=>local[name]!==merged[name]))this.writeCareer(key,merged);
+    if(local?.spent!==merged.spent||statNames.some(name=>local[name]!==merged[name])||
+      merged.purchasedTrees.some(id=>!local?.purchasedTrees?.includes(id)))this.writeCareer(key,merged);
   }
   async restoreShop() {
     const epoch=this.epoch,db=await this.shop;
@@ -218,41 +236,58 @@ class FootballProgression {
   }
   async buyStat(name) {
     if(!statNames.includes(name))return false;
+    return !!(await this.purchase((stats,earned)=>{
+      const next=purchaseStat(stats,name,earned);
+      return next&&{next,award:true};
+    }));
+  }
+  buyRandomTree(random=Math.random) {
+    return this.purchase((stats,earned)=>{
+      if(this.allUnlocked||earned-stats.spent<TREE_PRICE)return null;
+      const pool=milestoneTrees.filter(tree=>tree.unlockAt>this.highScore&&!stats.purchasedTrees.includes(tree.id));
+      if(!pool.length)return null;
+      const award=pool[Math.floor(random()*pool.length)];
+      const next={...stats,purchasedTrees:[...stats.purchasedTrees,award.id],spent:stats.spent+TREE_PRICE};
+      return {next,award};
+    });
+  }
+  async purchase(select) {
     const epoch=this.epoch,db=await this.shop;
     this.refresh();
-    if(epoch!==this.epoch)return false;
+    if(epoch!==this.epoch)return null;
     if(db){
       // localStorage can lag one renderer behind, even after a Web Lock hands
       // over. Read, price and grant under one durable IndexedDB transaction.
       const result=await new Promise(resolve=>{
         const tx=db.transaction('stats','readwrite'),store=tx.objectStore('stats');
         const read=store.get(epoch);
-        let stats=null,bought=false;
+        let stats=null,award=null;
         read.onsuccess=()=>{
-          if(epoch!==this.epoch||(this.read()?.epoch||0)>epoch)return;
+          this.refresh();
+          if(epoch!==this.epoch)return;
           stats=reconcileShop(read.result,this.readCareer(this.careerKey('stats')));
-          const purchased=purchaseStat(stats,name,this.earnedGoals);
+          const purchased=select(stats,this.earnedGoals);
           if(!purchased)return;
-          stats=purchased;
+          stats=purchased.next;
           store.put(stats,epoch);
-          bought=true;
+          award=purchased.award;
         };
-        tx.oncomplete=()=>resolve({stats,bought});
-        tx.onabort=()=>resolve({stats:null,bought:false});
-      }).catch(()=>({stats:null,bought:false}));
+        tx.oncomplete=()=>resolve({stats,award});
+        tx.onabort=()=>resolve({stats:null,award:null});
+      }).catch(()=>({stats:null,award:null}));
       this.mirrorStats(epoch,result.stats);
-      return result.bought&&epoch===this.epoch;
+      return epoch===this.epoch&&(this.read()?.epoch||0)<=epoch?result.award:null;
     }
     const buy=()=>{
       this.refresh();
-      if(epoch!==this.epoch)return false;
+      if(epoch!==this.epoch)return null;
       const key=this.careerKey('stats');
-      const purchased=purchaseStat(shopRecord(this.readCareer(key)),name,this.earnedGoals);
-      if(!purchased)return false;
-      this.writeCareer(key,purchased);
-      return true;
+      const purchased=select(shopRecord(this.readCareer(key)),this.earnedGoals);
+      if(!purchased)return null;
+      this.writeCareer(key,purchased.next);
+      return purchased.award;
     };
-    return this.locks?this.locks.request(this.careerKey('shop'),buy).catch(()=>false):buy();
+    return this.locks?this.locks.request(this.careerKey('shop'),buy).catch(()=>null):buy();
   }
   clearRun() {
     const run=this.activeRun;

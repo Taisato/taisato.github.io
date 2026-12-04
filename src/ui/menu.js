@@ -7,6 +7,7 @@ import {abilityPages,BASE_TREES,drawAbilitySwitcher,drawUnlockMark,UNLOCK_GOLD} 
 import {PROGRESS_ACTIONS,PRACTICE_OBSTACLES,obstacleCountLabel,obstacleStatus,trackCredit,trackHelp} from './menu-pages.js';
 import {SOUNDTRACK_TRACKS} from '../music/soundtrack.js';
 import {CareerMenu} from './career-menu.js';
+import {RunRecap} from './run-recap.js';
 
 function eyeDimensions(width,height,rightWidth,rightHeight){
  const left=width+' × '+height;
@@ -26,8 +27,8 @@ class FootballInterface {
   this.renderSize={};this.renderSizeLabel='';this.outputSizeLabel='';
   this.abilityLevels={};this.abilityPage=0;this.abilityPages=abilityPages(BASE_TREES);
   this.highScore=0;this.unseen=new Set();this.highlights=new Set();
-  this.career=new CareerMenu((outId,inId)=>this.callbacks['deck-swap']?.(outId,inId),key=>this.callbacks['stat-buy']?.(key),ids=>this.callbacks['abilities-seen']?.(ids));
-  this.bankStarted=null;this.bankStep=-1;
+  this.career=new CareerMenu((outId,inId)=>this.callbacks['deck-swap']?.(outId,inId),key=>this.callbacks['stat-buy']?.(key),ids=>this.callbacks['abilities-seen']?.(ids),()=>this.callbacks['tree-buy']?.());
+  this.recap=new RunRecap();
   this.pendingProgress=null;this.progressStatus='';
   this.canvas=document.createElement('canvas');this.canvas.width=960;this.canvas.height=660;this.ctx=this.canvas.getContext('2d');this.texture=new FT.CanvasTexture(this.canvas);
   this.texture.colorSpace=FT.SRGBColorSpace;this.texture.generateMipmaps=false;this.texture.minFilter=FT.LinearFilter;this.width=1.32;this.height=.9075;
@@ -41,7 +42,6 @@ class FootballInterface {
  setState(snapshot){
   this.snapshot={...snapshot};const key=[snapshot.mode,snapshot.phase,snapshot.score,snapshot.bankedGoals].join('|');
   if(key===this.stateKey)return;this.stateKey=key;
-  if(snapshot.mode!=='challenge'||snapshot.phase!=='gameover'){this.bankStarted=null;this.bankStep=-1;}
   if(this.page==='obstacles'&&snapshot.mode!=='freeroam'){this.setPage('settings','gameplay');return;}
   if(this.visible)this.drawMenu();
  }
@@ -92,7 +92,7 @@ class FootballInterface {
  }
  setPage(page,category=this.category){
   if(page==='obstacles'&&this.snapshot.mode!=='freeroam')return;
-  const next=['settings','credits','abilities','obstacles','soundtrack','progression'].includes(page)?page:'main';
+  const next=['settings','credits','abilities','obstacles','soundtrack','progression','recap'].includes(page)?page:'main';
   if(next===this.page&&category===this.category)return;
   this.pendingProgress=null;this.progressStatus='';
   this.page=next;this.category=category;this.hover=null;this.reticle.visible=false;this.reticleCore.visible=false;
@@ -108,10 +108,14 @@ class FootballInterface {
  }
  setAbilityLevels(levels){this.abilityLevels=levels;if(this.visible&&this.page==='abilities')this.drawMenu();}
  setCareer(snapshot){this.career.setData(snapshot);if(this.visible&&this.page==='progression')this.drawMenu();}
- bankedDisplay(now){
-  const earned=this.snapshot.bankedGoals??this.snapshot.score??0;
-  const progress=Math.min(1,Math.max(0,(now-this.bankStarted)/800));
-  return Math.round(earned*(1-(1-progress)*(1-progress)));
+ setRunRecap(report){
+  this.recap.load(report,this.highScore);
+  if(this.visible&&this.page==='recap')this.drawMenu();
+ }
+ updateRunRecap(dt,onTick){
+  if(this.page!=='recap'||!this.recap.advance(dt,onTick))return;
+  if(this.visible){this.recap.drawWheel(this.ctx);this.texture.needsUpdate=true;}
+  this.recap.paintDOMWheel();
  }
  setProgression(highScore,trees,unseenIds,rares){
   this.highScore=highScore;this.abilityPages=abilityPages(trees,rares);
@@ -157,7 +161,7 @@ class FootballInterface {
     {title:'Wind sound',switch:{id:'toggle-wind',label:s.wind==='heavy'?'Heavy':'Normal'}});
    return rows;
   }
-  return [action('credits','Credits'),action('unlock-all','Unlock all'),action('reset-progress','Reset progress')];
+  return [action('credits','Credits'),action('unlock-all','Unlock trees and music'),action('reset-progress','Reset progress')];
  }
  scrollSettings(delta){
   const first=this.settingsOffsets[this.category],next=Math.max(0,Math.min(this.settingsMaxOffset,first+delta));
@@ -296,6 +300,7 @@ class FootballInterface {
   label(c,'Trigger  Select',48,615,20,UI.muted);label(c,'Y  Menu',912,615,20,UI.muted,'right');this.texture.needsUpdate=true;
  }
  drawMenu(){
+  if(this.page==='recap'){this.buttons=this.recap.draw(this.ctx,this.hover);this.texture.needsUpdate=true;return;}
   if(this.page==='progression'){this.buttons=this.career.draw(this.ctx,this.hover);this.texture.needsUpdate=true;return;}
   if(this.page==='settings'){this.drawSettings();return;}
   if(this.page==='credits'){this.drawCredits();return;}
@@ -310,39 +315,27 @@ class FootballInterface {
    }
    return;
   }
-  const c=this.ctx,s=this.snapshot,over=s.mode==='challenge'&&s.phase==='gameover';panel(c,960,660);brand(c,48,58);tracked(c,s.mode==='challenge'?'3 TOUCH':'FREEROAM',724,58,18,UI.mint,2);c.fillStyle=UI.line;c.fillRect(48,106,864,1);
-  if(over){
-   tracked(c,'RUN OVER',48,139,21,UI.lilac,3);label(c,'High score '+this.highScore,48,170,22,UI.muted);
-   const now=performance.now();if(this.visible&&this.bankStarted===null)this.bankStarted=now;
-   this.bankStep=this.bankedDisplay(now);
-   label(c,'+'+this.bankStep+' goals banked',912,183,22,UI.mint,'right');
-  }
-  const practice=s.mode==='freeroam';
-  if(!over)tracked(c,practice?'PRACTICE PAUSED':'RUN PAUSED',48,146,21,UI.muted,3);
-  if(!practice){
-   const score=String(s.score||0);
-   label(c,score,912,over?145:149,score.length>8?36:54,UI.white,'right',800);
-   label(c,'GOALS',912-c.measureText(score).width-14,over?147:151,18,UI.muted,'right');
-  }
-  const play={id:practice?'challenge':over?'restart':'resume',label:practice?'Start 3 Touch':over?'New run':'Resume run',x:48,y:210,w:450,h:192};
-  const career={id:'progression',label:'Progression',x:516,y:210,w:396,h:192};
+  const c=this.ctx,s=this.snapshot,practice=s.mode==='freeroam',over=!practice&&s.phase==='gameover';
+  panel(c,960,660);brand(c,48,68);
+  c.fillStyle=UI.line;c.fillRect(48,121,864,1);
+  if(!practice&&!over)label(c,(s.score||0)+(s.score===1?' goal':' goals'),912,68,31,UI.muted,'right',650);
+  const play={id:practice?'challenge':over?'restart':'resume',label:practice?'Start 3 Touch':over?'New run':'Resume run',x:48,y:174,w:450,h:212};
+  const career={id:'progression',label:'Progression',x:516,y:174,w:396,h:212};
   this.buttons=[play,career];
   shape(c,play.x,play.y,play.w,play.h,17);c.fillStyle=this.hover===play.id?'#c6ffe9':UI.mint;c.fill();
-  tracked(c,'3 TOUCH',72,251,19,'#24453c',2);
-  label(c,play.label,72,304,46,UI.ink,'left',800,355);label(c,'›',465,302,42,UI.ink,'center');
-  if(!over)label(c,'High score '+this.highScore,72,357,23,'#24453c');
+  label(c,play.label,72,259,46,UI.ink,'left',800,355);label(c,'›',465,259,42,UI.ink,'center');
+  label(c,'High score '+this.highScore,72,318,23,'#24453c');
   shape(c,career.x,career.y,career.w,career.h,17);c.fillStyle=this.hover==='progression'?'#263653':UI.panel;c.fill();
   const newUnlock=this.unseen.size>0;
   c.strokeStyle=newUnlock?UNLOCK_GOLD:this.hover==='progression'?UI.muted:UI.line;c.lineWidth=newUnlock?2.5:1.7;c.stroke();
-  tracked(c,'GOAL BANK',540,251,19,UI.mint,2);
-  label(c,String(this.career.data.balance),newUnlock?848:884,251,25,UI.mint,'right',700,162);
-  label(c,career.label,540,304,40,UI.white,'left',800);label(c,'›',881,302,35,UI.mint,'center');
-  if(newUnlock)drawUnlockMark(c,880,251);
-  label(c,'Deck & stat upgrades',540,352,23,UI.muted);
-  const links=practice?[['resume','Resume practice'],['restart','Reset practice'],['settings','Settings'],['exit','Exit']]:
-    [...(over?[]:[['restart','New run']]),['settings','Settings'],['freeroam','Freeroam'],['exit','Exit']];
+  label(c,career.label,540,259,40,UI.white,'left',800);
+  if(newUnlock)drawUnlockMark(c,880,259);else label(c,'›',881,259,35,UI.mint,'center');
+  const balance=this.career.data.balance;
+  label(c,balance+(balance===1?' goal banked':' goals banked'),540,318,23,UI.mint,'left',600,345);
+  const links=practice?[['resume','Resume'],['restart','Reset practice'],['settings','Settings'],['exit','Exit']]:
+    [...(over?[]:[['end-run','End run']]),['settings','Settings'],['freeroam','Freeroam'],['exit','Exit']];
   const gap=16,w=(864-gap*(links.length-1))/links.length;
-  const utility=links.map(([id,label],i)=>({id,label,x:48+i*(w+gap),y:449,w,h:76}));
+  const utility=links.map(([id,label],i)=>({id,label,x:48+i*(w+gap),y:430,w,h:76}));
   this.buttons.push(...utility);for(const b of utility)button(c,b,{hover:b.id===this.hover});
   c.fillStyle=UI.line;c.fillRect(48,557,864,1);
   label(c,'Trigger  Select',48,607,20,UI.muted);label(c,'Y  Menu',912,607,20,UI.muted,'right');
@@ -351,10 +344,19 @@ class FootballInterface {
  }
  show(show,controls){this.visible=show;this.root.visible=show;this.reticle.visible=false;this.reticleCore.visible=false;this.hover=null;if(!show){this.pendingProgress=null;this.progressStatus='';for(const hand of controls?.hands||[])if(hand.ray)hand.ray.visible=false;}if(show){controls.refreshHead();this.root.position.copy(controls.headWorld).addScaledVector(controls.forward,1.65);this.root.position.y=controls.headWorld.y-.04;this.root.rotation.set(0,Math.atan2(-controls.forward.x,-controls.forward.z),0);this.root.updateMatrixWorld(true);this.drawMenu();}}
  select(id){
+  if(this.page==='recap'){
+   if(id.startsWith('recap-page:')){
+    if(this.recap.turn(id)&&this.visible){this.hover=null;this.drawMenu();}
+   }else if(id==='recap-next'||id==='recap-main')this.callbacks[id]?.();
+   return;
+  }
   const target=this.buttons.find(button=>button.id===id);
   if(!target||target.disabled)return;
   if(id.startsWith('career-')){
-   this.hover=null;this.career.select(id);this.drawMenu();return;
+   this.hover=null;
+   const pending=this.career.select(id);this.drawMenu();
+   pending?.then(()=>{if(this.visible&&this.page==='progression')this.drawMenu();});
+   return;
   }
   if(id==='settings-scroll-up'||id==='settings-scroll-down'){
    this.scrollSettings(id==='settings-scroll-down'?1:-1);return;
@@ -384,8 +386,6 @@ class FootballInterface {
  }
  point(controls){
   if(!this.visible)return;
-  if(this.page==='main'&&this.snapshot.mode==='challenge'&&this.snapshot.phase==='gameover'&&
-     this.bankStarted!==null&&this.bankStep!==this.bankedDisplay(performance.now()))this.drawMenu();
   if(this.page==='settings'&&this.settingsMaxOffset&&!controls.desktop){
    const axis=controls.left?.y||0,direction=Math.abs(axis)>.55?Math.sign(axis):0,now=performance.now();
    if(direction&&(direction!==this.scrollDirection||now>=this.nextScrollTime)){

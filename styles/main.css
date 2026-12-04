@@ -439,7 +439,7 @@ html.xr-handoff::after{
 #career-body>span[style*="width"]{white-space:normal}
 #career-body button{padding:0 1%;font-size:2.55cqw;min-height:0}
 #career-body button[aria-pressed="true"]{border-color:var(--mint);color:var(--mint)}
-#run-bank{color:var(--mint)}
+
 .title-signature strong{color:#f4faf6;font-weight:700}
 @media(min-aspect-ratio:23/10){
   .title-copy{width:min(44vw,94vh)}
@@ -473,3 +473,24 @@ html.xr-handoff::after{
   #open-vr{min-height:44px;font-size:14px}
   #vr-status{font-size:11px;margin-top:8px}
 }
+
+.recap-header,.recap-lists,.recap-actions{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.recap-header{align-items:center;border-bottom:1px solid var(--line);padding-bottom:18px}
+.recap-header h2,.recap-header p,.recap-lists h3{margin:0}
+.recap-header p,.recap-lists .empty,.recap-lists .skipped b{color:var(--muted)}
+.recap-goals{text-align:center;color:var(--mint)}
+.recap-goals canvas{display:block;width:100%;height:auto;margin:auto}
+.recap-lists{margin:18px 0}
+.recap-lists ul{padding:0;list-style:none}
+.recap-lists li{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;padding:8px 0;border-bottom:1px solid var(--line)}
+.recap-lists li span{color:var(--mint)}
+.recap-lists .skipped span{color:var(--lilac)}
+.recap-lists [data-recap-group=abilities] li{align-items:flex-start;flex-direction:column}
+.recap-lists [data-recap-group=abilities] li span{color:var(--muted);font-size:.875em}
+.recap-lists [data-recap-group=abilities] li.rare span{color:#efc877}
+.recap-lists nav{display:flex;align-items:center;justify-content:center;gap:10px}
+.recap-lists nav button{width:44px;min-height:44px;padding:0}
+.recap-actions{border-top:1px solid var(--line);padding-top:16px}
+@media(max-width:480px){.recap-lists{grid-template-columns:1fr}.recap-header,.recap-actions{gap:10px}}
+
+
