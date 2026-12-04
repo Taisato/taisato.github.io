@@ -720,11 +720,11 @@ class FootballApp {
     this.rewardAwaitRelease=!this.controls.desktop&&this.controls.hands.some(input=>input.trigger);
     this.rewardPicker.hide();this.controls.keys.clear();
     if(this.controls.desktop)this.controls.kickAge=10;
-    this.applyChallengeEffects();
     this.advanceChance();
   }
   advanceChance() {
     this.applyModeSky(true);
+    this.applyChallengeEffects();
     this.placeChance(this.challenge.next());
   }
   resetChanceKeeper() {
@@ -997,7 +997,8 @@ class FootballApp {
       const worldReady=this.active&&!this.paused&&tracked&&!calibrating&&!this.pendingInitialPlacement;
       const worldBlocked=!worldReady||entryObscured;
       if(this.rewardAwaitRelease&&tracked&&!this.controls.hands.some(input=>input.trigger))this.rewardAwaitRelease=false;
-      const blocked=worldBlocked||this.menu||pointedMenu||this.rewardActive||this.rewardAwaitRelease||this.optics.skyReveal>.16;
+      const movementBlocked=worldBlocked||this.menu||pointedMenu||this.rewardActive;
+      const playBlocked=movementBlocked||this.rewardAwaitRelease||this.optics.skyReveal>.16;
       audioActive=!worldBlocked;
       const ambientActive=this.active&&!this.paused&&!entryObscured;
       if(this.audio.paused===ambientActive)this.audio.pause(!ambientActive);
@@ -1010,8 +1011,9 @@ class FootballApp {
       const rules=this.activeRules;
       let simulatedSteps=0;
       this.controls.speedMultiplier=rules?.movementSpeedMultiplier??1;
-      this.controls.move(inputDt,blocked||roundResult);if(!pointedMenu)this.controls.prepareFeet(inputDt,blocked);
-      this.goalkeeper.preparePlayerContact(this.controls.headWorld,inputDt,blocked||roundResult||rawDt>.1);
+      this.controls.move(inputDt,movementBlocked);
+      if(!pointedMenu)this.controls.prepareFeet(inputDt,playBlocked);
+      this.goalkeeper.preparePlayerContact(this.controls.headWorld,inputDt,playBlocked||roundResult||rawDt>.1);
       if(!worldBlocked){
         const oldAccumulator=this.accumulator;this.accumulator+=simulationDt;
         const count=Math.min(maxSteps,Math.floor((this.accumulator+1e-9)/FB.fixedStep));
@@ -1026,7 +1028,7 @@ class FootballApp {
           const inputRate=elapsed>0&&Math.abs(elapsed-FB.fixedStep)>1e-9?FB.fixedStep/elapsed:1;
           previousSampleTime=sampleTime;
           const feet=this.simulationFeet(sampleAlpha,inputRate);
-          const canPlayBall=!blocked&&!roundResult;
+          const canPlayBall=!playBlocked&&!roundResult;
           const possession=this.goalkeeper.possession;
           if(this.mode==='freeroam'&&possession.active)possession.prepareReturn(this.controls.headWorld);
           this.goalkeeper.update(FB.fixedStep,this.physics.ball,roundResult ? null : this.controls.headWorld,
@@ -1090,7 +1092,7 @@ class FootballApp {
       if(worldBlocked){this.ballDraw.copy(this.physics.ball.position);this.renderBall.orientation.copy(this.physics.ball.orientation);}
       else{
         const ball=this.physics.ball;
-        const phase=this.renderer.xr.isPresenting&&!blocked&&!roundResult?this.ballRenderPhase(alpha):alpha;
+        const phase=this.renderer.xr.isPresenting&&!playBlocked&&!roundResult?this.ballRenderPhase(alpha):alpha;
         this.ballDraw.lerpVectors(this.ballBefore,ball.position,Math.min(1,phase));
         if(phase>1){
           this.ballDraw.addScaledVector(ball.velocity,(phase-1)*FB.fixedStep);

@@ -4,7 +4,7 @@ import {createOpticalMaterial} from '../render/optics.js';
 import {HUD_HEIGHT,normalizeHUDHeight} from '../settings.js';
 import {BASE_GAME_GOALS} from '../config.js';
 const HUD_STRIP_PIXELS=132;
-const DEFAULT_STRIPS_DOWN=3;
+const DEFAULT_STRIPS_DOWN=5;
 const HUD_FILL='rgba(8,13,29,.94)';
 const SCORE_CENTER=450, SCORE_MAX_WIDTH=236, SCORE_Y=93, WHEEL_HEIGHT=56;
 const SCORE_SETTLE_SECONDS=.16;

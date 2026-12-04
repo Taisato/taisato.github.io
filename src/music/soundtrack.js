@@ -11,7 +11,7 @@ const TRACKS = {
   vincortious:  {name:'Vincortious',  db:-8.5},
   deepending:   {name:'Deepending',   db:1.5}
 };
-const MIX_HEADROOM=.48, FIRST_INTERLUDE=120, FADE_SECONDS=.65;
+const MIX_HEADROOM=.48, FIRST_INTERLUDE=120, RETURNING_GAP=40, FADE_SECONDS=.65;
 const ENDING_DURATION=43.16;
 const SOUNDTRACK_TRACKS=Object.freeze(Object.entries(TRACKS).map(([id,{name}])=>Object.freeze({id,name})));
 const ALL_TRACK_IDS=new Set(Object.keys(TRACKS));
@@ -53,7 +53,7 @@ class FootballSoundtrack {
     this.fade=0;this.failed=new Set();this.failures=0;this.retry=0;
     this.suspended=false;this.active=false;this.credits=false;this.disposed=false;
     this.endingLength=ENDING_DURATION;this.endingEnded=false;this.endingStall=0;this.endingPosition=0;
-    this.lastRegular='';this.gap=45;this.saveClock=0;
+    this.lastRegular='';this.gap=RETURNING_GAP;this.saveClock=0;
     this.resetRunState();
   }
   get firstVisit(){return !this.progress.entered;}
@@ -101,7 +101,7 @@ class FootballSoundtrack {
   setEpoch(epoch){
     if(epoch===this.epoch)return;
     this.leaveRun();this.epoch=epoch;this.progress=freshProgress();this.heardTracks.clear();this.libraryUnlocked=false;this.refresh(false);
-    this.gap=45;this.saveClock=0;this.lastRegular='';this.failed.clear();
+    this.gap=RETURNING_GAP;this.saveClock=0;this.lastRegular='';this.failed.clear();
     this.onLibrary();
   }
   resetRunState(){
@@ -147,7 +147,7 @@ class FootballSoundtrack {
     this.credits=false;this.stop();this.gap=this.nextGap();
     this.continueLibrary('deepending');
   }
-  nextGap(){return 90+70*this.random();}
+  nextGap(){return 75+60*this.random();}
   setVolume(percent){
     if(!Number.isFinite(percent))return;
     const old=this.volume;this.volume=Math.max(0,Math.min(100,percent));

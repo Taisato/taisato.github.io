@@ -5,6 +5,7 @@ import { abilityReelPool, draftAbilityChoices, emptyAbilitySlots } from './abili
 
 const EMPTY_REWARDS=Object.freeze([]);
 const GOALS_PER_REWARD=10;
+const SHOT_BONUS_PER_LEVEL=.0025;
 const RECOVERY_SECONDS=2;
 const FIRST_TIME_PARRY_SECONDS=1;
 const DISTANCE_BANK_METERS=23;
@@ -385,6 +386,9 @@ class FootballChallenge {
     if(e.doubleGoals)points*=2;
     this.goalValue=points;this.score+=points;
     if(this.drafts){
+      const bonus=points*SHOT_BONUS_PER_LEVEL;
+      e.shotStrength+=bonus;
+      e.curve+=bonus;
       this.highScore=Math.max(this.highScore,this.score);
       this.runSummary.goals=this.score;
       if(points>1)this.runSummary.levels.push({from:this.score-points+2,to:this.score,attempts:0});
