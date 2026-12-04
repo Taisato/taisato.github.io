@@ -52,7 +52,7 @@ The two effects are independent. Disabling aberration removes world colour separ
 
 Open **Settings → Other → Credits** for the game and sound attribution and special thanks.
 
-**Settings → Other** also contains **Unlock all** and **Reset progress**. Unlock all opens the full collection and all seven songs. Your selected deck and banked goals stay as they are. Reset progress clears your high score, unlocks, deck selections, banked goals, permanent upgrades and Freeroam loadout, then restarts an active 3 Touch run. Both actions ask for confirmation. Your settings and calibration survive a progress reset.
+**Settings → Other** also contains **Unlock trees and music** and **Reset progress**. Unlock trees and music opens every skill tree and all seven songs. The three milestone rares still require a personal best of 25, 50 and 75 goals respectively. Your selected deck and banked goals stay as they are. Reset progress clears your high score, unlocks, deck selections, banked goals, permanent upgrades and Freeroam loadout, then restarts an active 3 Touch run. Both actions ask for confirmation. Your settings and calibration survive a progress reset.
 
 In 3 Touch, listen to the wind when lining up a shot. The crosswind grows over the run. A gust can carry a long, lofted ball sideways, while a low drive stays closer to its original line. The goalkeeper judges the flight in the same wind.
 
@@ -66,7 +66,7 @@ Turn on **Shot Trace** to see the path the ball takes after each strike for up t
 
 Devious Fellow composed and produced the seven-track soundtrack. Open the pause menu to see the current track. A song playing in 3 Touch keeps its place when you switch to Freeroam.
 
-In **Settings → Audio → Soundtrack**, select a song you've heard to play it. It keeps playing when you close the menu. **Autoplay** shuffles your unlocked songs, playing each once before reshuffling. With one unlocked song, it repeats that song. Switch Autoplay off to finish the current song, or select **Stop** to return to the run soundtrack immediately. **Unlock all** opens the entire album. The finale and credits retain their own music. Autoplay resumes afterward if it was enabled.
+In **Settings → Audio → Soundtrack**, select a song you've heard to play it. It keeps playing when you close the menu. **Autoplay** shuffles your unlocked songs, playing each once before reshuffling. With one unlocked song, it repeats that song. Switch Autoplay off to finish the current song, or select **Stop** to return to the run soundtrack immediately. **Unlock trees and music** opens the entire album. The finale and credits retain their own music. Autoplay resumes afterward if it was enabled.
 
 Reaching 100 goals completes the base game. After the first victory credits, you can continue the same run. **Settings → Other → Reset progress** clears your listening history and resets the soundtrack's opening and ending.
 
@@ -97,13 +97,13 @@ Both boots and shins follow the visible cutout and rails as you kick. You can pu
 - By default, contacts less than 0.5 seconds apart count as one continuous sequence across both feet. Every contact still affects the ball normally.
 - A catch ends the chance. A parry stays in play, so you can follow it up if you have touches left.
 - You can take as long as you like to line up a shot while you have touches left.
-- At zero lives, choose **Again**. Right-controller **A** also restarts a finished VR run. Free-ball respawn is disabled during a live challenge.
+- At zero lives, the run recap shows the tries per level, ranges skipped by bonus goals, and each ability you picked. The mechanical counter ticks through your final score. Choose **Next run** or **Main menu**. You can also choose **End run** in the menu to bank your score and open the recap early. Right-controller **A** also restarts a finished VR run. Free-ball respawn is disabled during a live challenge.
 
 Use the menu to switch modes, restart or recalibrate. Recalibration preserves the current chance, ball, touches and lives. New chances refresh both legs before rendering their new position and clear old contact histories.
 
 ### Abilities
 
-Open **Progression** from the headset menu to build your 3 Touch deck. It holds exactly **10 trees and 3 rares**. Each ten-goal personal milestone through 100 adds a tree to your collection. New unlocks are available in Freeroam immediately. Swap a deck member to bring an unlock into your next 3 Touch run. The record saves when the ball scores. Check the 3 Touch mode card or the run-over screen for your best.
+Open **Progression** from the headset menu to build your 3 Touch deck. It holds exactly **10 trees and 3 rares**. Each ten-goal personal milestone through 100 unlocks its designated tree. In the **Tree deck** tab, 100 banked goals can also unlock a random tree early. Every still-locked tree has an equal chance. The purchase adds it to your reserve, where you can swap it into the deck. New unlocks are available in Freeroam immediately. Swap a deck member to bring an unlock into your next 3 Touch run. The record saves when the ball scores. Check the 3 Touch mode card or the run-over screen for your best.
 
 When a 3 Touch run ends, its full score goes into your goal balance, including bonus goals. Eight goals earn eight to spend, even below your personal best. Restarting, switching to Freeroam or leaving VR also banks the finished run. Spend goals in **Progression** to add one percentage point of **Curve**, **Shot power** or **Luck**. Each stat starts at 10 goals. Buying Curve raises the next Curve price to 11 goals. Shot power and Luck each stay at 10 until you upgrade them. Your deck and permanent stats are fixed at the start of each run. Progress is local to this browser.
 
@@ -125,7 +125,7 @@ The ten starting trees are listed below.
 | --- | --- | --- | --- |
 | First-Time Finish | Score with a genuine strike on first contact to add one goal. | Your opening strike gains 10% forward pace. | Keep the bonus with an immediate airborne finish after a keeper parry. |
 | Double From Distance | Score from outside the penalty area to add one goal. | Shots struck from outside the penalty area launch with 10% more forward pace. | Score from 23 m or farther to bank a same-spot retry for an outside shot that goes straight out. |
-| Wanna see a right curve? | Add 10% sideways curve to spinning shots. | Increase the curve bonus to 20%. | Low curlers retain their sidespin on the first bounce. |
+| Wanna see a right curve? | Add 25% sideways curve to spinning shots. | Increase the curve bonus to 50%. | Low curlers retain their sidespin on the first bounce. |
 | Grass Cutter | Firm ground shots have up to 40% less rolling resistance. | Increase the rolling resistance reduction to 55%. | Drive a knee-high ball downward to activate the bonus on landing. |
 | Volley Boost | Airborne strikes gain 25% shot strength. | Keep the volley bonus for 0.25 s after a bounce. | Downward volleys retain more forward pace. |
 | Woodwork Credit | The first post or bar hit each chance refunds one touch. | A shot out directly off the frame costs a life but carries one touch to the next chance. | A goal scored off a post or the crossbar adds one goal. |
@@ -156,7 +156,7 @@ An exceptionally fast ball impact can rupture the back, side or roof of the net.
 
 The ball must reach **36 m/s** to tear the net, and its speed into the cloth must also reach **36 m/s** relative to the moving cords. A glancing shot can stay in the net even when the ball is travelling faster. The same threshold applies to direct impacts and swept crossings on both goals. Shared material edges between panels are explicitly retained, including the corner where the side and back meet. Existing holes remain open and passable.
 
-Damage lasts for the **whole 3 TOUCH run**. Scoring, losing one life and advancing to another chance do not repair the nets. At zero lives, the holes remain visible on the game-over screen. Choosing **Again**, pressing right-controller **A** at game over, or explicitly restarting begins a new run with repaired nets. Launching Freeroam again also repairs them. Free-ball respawns, menus, recalibration and tracking recovery preserve damage. A legal goal still counts when the ball subsequently breaks through the net.
+Damage lasts for the **whole 3 TOUCH run**. Scoring, losing one life and advancing to another chance do not repair the nets. At zero lives, the holes remain visible on the game-over screen. Choosing **Next run**, pressing right-controller **A** at game over, or explicitly restarting begins a new run with repaired nets. Launching Freeroam again also repairs them. Free-ball respawns, menus, recalibration and tracking recovery preserve damage. A legal goal still counts when the ball subsequently breaks through the net.
 
 ## Boot contact and flight
 
