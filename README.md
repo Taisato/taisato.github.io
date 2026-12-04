@@ -29,7 +29,7 @@ To recalibrate your floor and playing stance, open **Settings → Gameplay → C
 | Setting | Options | Default |
 | --- | --- | --- |
 | Turn speed | 0.25×–4×, in 0.25× steps | 1× |
-| HUD height | Lower or raise the score panel by up to two panel heights, in half-panel steps | Default |
+| HUD height | Lower the score panel by up to two panel heights or raise it by up to four, in half-panel steps | Default |
 | VR resolution | 100% (Full), 85%, 70%, 50% | 100% (Full) |
 | Chromatic aberration | On / Off | On |
 | Noise | On / Off | On |
@@ -44,7 +44,7 @@ To recalibrate your floor and playing stance, open **Settings → Gameplay → C
 
 **Gameplay → Turn speed** affects turning with the right stick. The default is **1×**. Shot Trace is also under Gameplay.
 
-**Gameplay → HUD height** moves the touches, goals and lives panel in both 3 Touch and the Freeroam Ability demo. The default sits one panel lower than before. Choose **+1** for the previous height. Your selection carries over between modes and play sessions.
+**Gameplay → HUD height** moves the touches, goals and lives panel in both 3 Touch and the Freeroam Ability demo. The default now sits at the former **−2** position. Choose **+2** for the former default. Your selection carries over between modes and play sessions.
 
 The two effects are independent. Disabling aberration removes world colour separation, motion-based separation, and the fringe on the HUD, menus and calibration panels. Disabling noise removes animated grain, including behind the menu. Re-enabling either restores its original strength. Menu slow motion works with either effect disabled.
 
@@ -90,7 +90,8 @@ From 10 through 20 goals, each new score has a 50% chance of putting training ob
 
 Both boots and shins follow the visible cutout and rails as you kick. You can put a toe through a gap, clip a tube with your heel, or drag a fallen panel with your sole. In VR, the controller for the striking foot gives a short tap for cardboard and a firmer pulse for steel. An ordinary boot strike can rock or move the steel mannequin. Its intact welds take a much harder, square impact to break.
 
-- Score to regain one life, up to your current life limit, and move to a new chance.
+- Score to regain one life, up to your current life limit, and move to a new chance. You can keep walking, sprinting, and turning while a goal or miss is shown.
+- Each goal on the 3 Touch counter adds 0.25% shot power and curve for the rest of that run. A four-goal finish adds 1% to both. At 100 goals the bonus reaches 25%, and it keeps growing in endless play. The next run starts with your permanent stats.
 - The goal counter sits in the middle of the HUD bar and rolls through every point in a goal award. Each number clicks into place, with a rising pitch on multi-point goals. The Freeroam Ability demo uses the same counter.
 - Lose one life when the ball goes out, the keeper secures it, or the final shot fails. A ball that disappears into the unlit half near halfway is out, on the ground or in the air.
 - The final allowed touch gets time to complete its shot. The next distinct touch loses the chance.
