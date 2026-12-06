@@ -1,4 +1,4 @@
-import {UI, button, label, panel} from './theme.js';
+import {UI, button, heading, label, panel} from './theme.js';
 import {GoalMeter, drawScoreDrum} from './hud.js';
 
 const PAGE_SIZE={levels:5,abilities:4};
@@ -67,7 +67,7 @@ class RunRecap {
   }
   draw(c,hover){
     panel(c,960,660);
-    label(c,'Run summary',48,64,43,UI.white,'left',750);
+    heading(c,'Run summary',48,59,49);
     label(c,'High score '+this.highScore,49,111,24,UI.muted,'left',550);
     label(c,'Goals banked',GOAL_WHEEL.x,36,22,UI.mint,'center',700);
     this.drawWheel(c);
@@ -75,7 +75,7 @@ class RunRecap {
     const buttons=[];
     const control=(b,primary=false)=>{
       buttons.push(b);
-      c.save();if(b.disabled)c.globalAlpha=.35;
+      c.save();if(b.disabled)c.globalAlpha=.52;
       button(c,b,{primary,hover:!b.disabled&&hover===b.id});c.restore();
     };
     for(const {key,title,empty,x,width} of COLUMNS){

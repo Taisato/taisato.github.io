@@ -1,7 +1,8 @@
 import { FT } from '../../vendor/three.js';
 import { footballClamp } from '../config.js';
 import { createInterfaceMaterial, createOpticalMaterial } from '../render/optics.js';
-import { UI, label, panel, shape, tracked } from './theme.js';
+import { UI, heading, label, panel, shape } from './theme.js';
+import {menuGraphics} from './menu-art.js';
 
 const WIDTH = 1080, HEIGHT = 430, PLANE_WIDTH = 1.76, PLANE_HEIGHT = PLANE_WIDTH * HEIGHT / WIDTH;
 const HOLD_SECONDS = .78;
@@ -9,6 +10,10 @@ const RARE_GOLD = '#efc877';
 const CARDS = Array.from({length: 3}, (_, i) => ({x: 38 + i * 340, y: 152, w: 324, h: 200}));
 const REROLL = {x: 778, y: 365, w: 264, h: 52};
 const REROLL_INDEX = CARDS.length;
+
+function goalCount(score) {
+  return score + (score === 1 ? ' goal' : ' goals');
+}
 
 function cardTitle(choice) {
   return choice.masteredName ?? choice.treeName ?? choice.name;
@@ -158,7 +163,7 @@ class FootballRewardPicker {
   show(choices, catalog, controls, score, rerollsLeft = 0) {
     this.hide();
     this.score = score;
-    this.scoreLabel.textContent = `${score} GOALS`;
+    this.scoreLabel.textContent = goalCount(score);
     this.setRoll(choices, catalog, rerollsLeft);
     this.active = true;
     this.present(controls);
@@ -324,7 +329,7 @@ class FootballRewardPicker {
   paint() {
     const progress = this.heldFor / HOLD_SECONDS;
     const frame = this.ready ? '-' : Math.floor(this.elapsed * (this.desktop ? 60 : 36));
-    const key = `${frame}|${this.hover}|${this.hold?.index ?? '-'}|${Math.round(progress * 60)}`;
+    const key = `${frame}|${this.hover}|${this.hold?.index ?? '-'}|${Math.round(progress * 60)}|${menuGraphics.revision}`;
     if (key === this.paintKey) return;
     this.paintKey = key;
     const states = this.reels.map(reel => reelAt(reel, this.elapsed));
@@ -369,18 +374,18 @@ class FootballRewardPicker {
   paintWorld(states, progress) {
     const c = this.context;
     panel(c, WIDTH, HEIGHT);
-    tracked(c, '3 TOUCH', 38, 44, 18, UI.mint, 3);
-    label(c, `${this.score} GOALS`, WIDTH - 38, 44, 21, UI.lilac, 'right', 750);
-    label(c, 'Choose an ability', 38, 102, 46, UI.white, 'left', 850);
+    heading(c, 'Choose an ability', 38, 73, 52);
+    label(c, goalCount(this.score), WIDTH - 38, 74, 25, UI.mint, 'right', 700);
+    c.fillStyle=UI.line;c.fillRect(38,125,WIDTH-76,1);
     states.forEach((state, i) => {
       const {x, y, w, h} = CARDS[i], cx = x + w / 2;
       const choice = this.choices[i];
       const accent = cardAccent(choice, state);
       const hot = !choice.closed && this.ready && this.hover === i;
-      shape(c, x, y, w, h, 14); c.fillStyle = hot ? '#182e38' : UI.panel; c.fill();
+      shape(c, x, y, w, h, 8); c.fillStyle = hot ? UI.raised : UI.panel; c.fill();
       c.save(); c.clip();
       if (this.hold?.index === i) {
-        c.fillStyle = '#26564d'; c.fillRect(x, y, w * progress, h);
+        c.fillStyle = UI.mint; c.globalAlpha = .17; c.fillRect(x, y, w * progress, h); c.globalAlpha = 1;
         c.fillStyle = UI.mint; c.fillRect(x, y + h - 4, w * progress, 4);
       }
       if (state.next) {
@@ -395,14 +400,14 @@ class FootballRewardPicker {
         lines.forEach((line, row) => label(c, line, cx, y + 105 + row * 23, 21, UI.muted, 'center', 500));
       }
       c.restore();
-      shape(c, x, y, w, h, 14);
+      shape(c, x, y, w, h, 8);
       c.save();
       if (accent === 'rare') {
         c.strokeStyle = RARE_GOLD;
         c.shadowColor = 'rgba(239,200,119,.48)';
         c.shadowBlur = 8;
       } else {
-        c.strokeStyle = accent === 'pinned' ? UI.lilac : hot ? UI.mint : state.next ? UI.line : '#566483';
+        c.strokeStyle = accent === 'pinned' ? UI.lilac : hot ? UI.mint : UI.line;
       }
       c.lineWidth = hot ? 3.5 : accent ? 3 : 1.5;
       c.stroke(); c.restore();
@@ -411,8 +416,8 @@ class FootballRewardPicker {
     if (this.rerollsLeft) {
       const {x,y,w,h} = REROLL;
       const enabled = this.ready && !this.hold, hot = enabled && this.hover === REROLL_INDEX;
-      shape(c,x,y,w,h,10);
-      c.fillStyle = hot ? '#182e38' : UI.panel; c.fill();
+      shape(c,x,y,w,h,6);
+      c.fillStyle = hot ? UI.raised : UI.panel; c.fill();
       c.strokeStyle = hot ? UI.mint : UI.line; c.lineWidth = hot ? 2.5 : 1.5; c.stroke();
       label(c,`Reroll · ${this.rerollsLeft} left`,x+w/2,y+h/2,23,enabled ? UI.white : UI.muted,'center',700);
     }
