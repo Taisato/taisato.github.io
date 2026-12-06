@@ -120,6 +120,8 @@ Bonus goals add together. For example, a first-touch goal from outside the box c
 
 Each run mixes the order of its cooler skies. The sky and pitch lighting change every ten goals, after the ability pick or when the next chance begins if the build is complete. The opening pick at one goal leaves the sky as it was. From 50 goals, the colors grow warmer, reaching Crimson at 90. Beyond 100 goals, the skies continue rotating through the warmest colors.
 
+The 10-goal ability pick takes you to a fenced training ground with trees and a timber dugout. You play there until you choose your 20-goal ability.
+
 The ten starting trees are listed below.
 
 | Tree | Phase I | Phase II | Phase III |

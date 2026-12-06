@@ -334,7 +334,10 @@ class FootballApp {
     const id=this.mode==='freeroam'?this.settings.stadium
       :this.active?this.challenge.skyId:CHALLENGE_SKIES[0];
     const index=SKY_OPTIONS.findIndex(sky=>sky.id===id);
-    if(reveal&&this.sky.currentIndex===index)return;
+    const groundChanged=this.field.setPracticeGroundVisible(
+      this.mode==='challenge'&&this.active&&this.challenge.active&&this.challenge.completedMilestones===1
+    );
+    if(reveal&&this.sky.currentIndex===index&&!groundChanged)return;
     this.sky.set(index);
     this.field.setSkyLighting(this.sky.lighting,this.sky.horizonLight);
     this.netVisual.setSkyLighting(this.field.pitchLighting.flood.value);
@@ -606,7 +609,8 @@ class FootballApp {
     this.setMenuPage('main',false);
     this.calibrationFromGameover=false;
     this.pendingChance=null;this.soundtrack.leaveRun();this.soundtrack.setSuspended(true);
-    this.challenge.stop();this.practice.stop();this.motion.reset();this.clearChallengePresentation();
+    this.challenge.stop();this.practice.stop();this.field.setPracticeGroundVisible(false);
+    this.motion.reset();this.clearChallengePresentation();
     this.interface.show(false,this.controls);this.calibrationPanel.hide();this.controls.invalidate();
     this.physics.clearContacts();this.nets.clearContacts();this.accumulator=0;this.audio.pause(true);
     this.ui.status.textContent='';this.syncPage();this.lastTime=0;

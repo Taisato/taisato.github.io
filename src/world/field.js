@@ -2,6 +2,7 @@ import { FT } from "../../vendor/three.js";
 import { FB } from "../config.js";
 import { FootballPlayerVisuals } from "../player/visuals.js";
 import { applyPitchPaint, PITCH_PAINT, perimeterFloodlight, pitchFloodlight, runoffOpacity } from "../render/markings.js";
+import { createPracticeGround } from "./practice-ground.js";
 
 /* Floodlit full-size training pitch, reconstructed from the supplied reference. Units: metres. */
 class FootballField {
@@ -20,6 +21,7 @@ class FootballField {
     this.quaternion = new FT.Quaternion();
     this._makeLighting();
     this._makePitch();
+    this._makePracticeGround();
     this._makeGoals();
     this._makeBall();
     this.player=new FootballPlayerVisuals(this);
@@ -55,6 +57,25 @@ class FootballField {
     this.pitchLighting.flood.value.set(lighting.pitch);
     this.pitchLighting.ambient.value.set(lighting.runoff).multiplyScalar(.28);
     this.pitchLighting.horizon.value.copy(horizon);
+  }
+
+  _makePracticeGround() {
+    // Build the CPU buffers during VR entry. Keep them out of the renderer
+    // until the first run reaches this stadium.
+    const mesh = createPracticeGround(this);
+    this.geometry(mesh.geometry);
+    this.material(mesh.material);
+    mesh.visible = false;
+    this.practiceGround = mesh;
+  }
+
+  setPracticeGroundVisible(visible) {
+    const mesh = this.practiceGround;
+    if (visible === mesh.visible) return false;
+    mesh.visible = visible;
+    if (visible) this.root.add(mesh);
+    else mesh.removeFromParent();
+    return true;
   }
 
   _grassTexture() {
