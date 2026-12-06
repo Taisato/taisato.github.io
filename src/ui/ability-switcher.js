@@ -1,5 +1,5 @@
 import {availableRares,availableTrees} from '../game/abilities.js';
-import {UI,button,heading,label,panel,shape} from './theme.js';
+import {UI,brand,button,label,panel,shape,tracked} from './theme.js';
 
 const PHASE_LABELS=['Off','I','II','III'];
 const VR_ROWS=3;
@@ -182,26 +182,27 @@ function wrap(canvas,text,limit) {
 }
 
 function drawAbilitySwitcher(canvas,pages,page,levels,hover,highlights) {
-  const section=pages[page],rare=!!section[0].rare;
-  panel(canvas,960,660);heading(canvas,rare?'Rare upgrades':'Ability trees',48,55,49);
-  label(canvas,`${page+1} / ${pages.length}`,912,58,23,UI.mint,'right');
+  panel(canvas,960,660);brand(canvas,48,58);tracked(canvas,'FREEROAM',731,58,18,UI.mint,2);
   canvas.fillStyle=UI.line;canvas.fillRect(48,106,864,1);
-  label(canvas,rare?'Use − and + to equip rare upgrades.':'A phase includes the phases before it.',48,148,23,UI.muted);
+  const section=pages[page],rare=!!section[0].rare;
+  label(canvas,rare?'Rare upgrades':'Ability trees',48,139,30,rare?UI.lilac:UI.white,'left',800);
+  label(canvas,rare?'Use − and + to equip rare upgrades.':'A phase includes the phases before it.',48,172,22,UI.muted);
+  label(canvas,`${page+1} / ${pages.length}`,912,139,22,UI.mint,'right');
   const buttons=[];
   const add=(specification,selected=false,primary=false)=>{
     buttons.push(specification);
-    canvas.save();if(specification.disabled)canvas.globalAlpha=.52;
+    canvas.save();if(specification.disabled)canvas.globalAlpha=.34;
     button(canvas,specification,{hover:hover===specification.id&&!specification.disabled,selected,primary});
     canvas.restore();
   };
 
   for(const [index,ability] of section.entries()) {
     const y=192+index*102, level=levelOf(levels,ability);
-    shape(canvas,48,y,864,96,6);canvas.fillStyle=level?UI.selected:UI.panel;canvas.fill();
+    shape(canvas,48,y,864,96,12);canvas.fillStyle=level?'#102635':UI.panel;canvas.fill();
     const isNew=highlights.has(ability.id);
-    canvas.strokeStyle=isNew?UNLOCK_GOLD:level?UI.muted:UI.line;canvas.lineWidth=isNew?2.5:1.5;canvas.stroke();
+    canvas.strokeStyle=isNew?UNLOCK_GOLD:level?'#52736f':UI.line;canvas.lineWidth=isNew?2.5:1.5;canvas.stroke();
     if(isNew)drawUnlockMark(canvas,499,y+27);
-    label(canvas,ability.name,66,y+26,26,rare?UNLOCK_GOLD:UI.white,'left',800,isNew?405:448);
+    label(canvas,ability.name,66,y+26,26,rare?UI.lilac:UI.white,'left',800);
     let size=20;
     const detail=abilityDescription(ability,level);
     canvas.font=`550 ${size}px Arial, "Liberation Sans", sans-serif`;
@@ -216,7 +217,7 @@ function drawAbilitySwitcher(canvas,pages,page,levels,hover,highlights) {
     if(rare){
       const control={y:y+18,w:80,h:56,abilityId:ability.id};
       add({...control,id:`ability-${ability.id}-minus`,label:'−',x:585,level:level-1,disabled:level===0});
-      label(canvas,String(level),730,y+46,28,level?UNLOCK_GOLD:UI.muted,'center',800);
+      label(canvas,String(level),730,y+46,28,level?UI.lilac:UI.muted,'center',800);
       add({...control,id:`ability-${ability.id}-plus`,label:'+',x:795,level:level+1,disabled:level>=(ability.maxStacks??Number.MAX_SAFE_INTEGER)});
     }else{
       for(let phase=0;phase<=ability.phases.length;phase++){

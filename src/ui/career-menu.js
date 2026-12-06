@@ -1,4 +1,4 @@
-import {UI,button,heading,label,panel,shape} from './theme.js';
+import {UI,button,label,panel,shape} from './theme.js';
 import {drawUnlockMark,UNLOCK_GOLD} from './ability-switcher.js';
 
 const TABS=[['stats','Stats'],['trees','Tree deck'],['rares','Rare deck']];
@@ -98,7 +98,7 @@ class CareerMenu {
    }
    return list.slice(page*size,(page+1)*size);
   };
-  text('Progression',48,54,49,{weight:800,heading:true});
+  text('Progression',48,55,42,{weight:700});
   text('Balance',912,34,19,{align:'right',color:UI.muted});
   text(data.balance+' goals',912,65,31,{align:'right',color:UI.mint,weight:700});
   TABS.forEach(([key,name],i)=>control('career-tab:'+key,name,48+i*294,96,276,54,{selected:this.tab===key}));
@@ -178,19 +178,18 @@ class CareerMenu {
   for(const item of items){
    if(item.type==='line'){c.fillStyle=UI.line;c.fillRect(item.x,item.y,item.w,1);continue;}
    if(item.type==='text'){
-    if(item.heading){heading(c,item.value,item.x,item.y,item.size);continue;}
     const lines=item.wrap?wrapped(c,item.value,item.w,item.size):[item.value];
     lines.forEach((line,i)=>label(c,line,item.x,item.y+(i-(lines.length-1)/2)*(item.size+3),item.size,item.color||UI.white,item.align||'left',item.weight||500,item.w));
     continue;
    }
-   c.save();if(item.disabled)c.globalAlpha=.52;
+   c.save();if(item.disabled)c.globalAlpha=.4;
    if(item.row){
-    shape(c,item.x,item.y,item.w,item.h,6);c.fillStyle=hover===item.id?UI.raised:UI.panel;c.fill();
-    c.strokeStyle=item.mark?UNLOCK_GOLD:hover===item.id?UI.mint:UI.line;c.lineWidth=item.mark?2.5:1.5;c.stroke();
+    shape(c,item.x,item.y,item.w,item.h,10);c.fillStyle=hover===item.id?'#263653':UI.panel;c.fill();
+    c.strokeStyle=item.mark?UNLOCK_GOLD:hover===item.id?UI.muted:UI.line;c.lineWidth=item.mark?2.5:1.5;c.stroke();
     label(c,item.label,item.x+15,item.y+item.h/2,24,UI.white,'left',600,item.w-(item.mark?69:35));
     if(item.mark)drawUnlockMark(c,item.x+item.w-26,item.y+item.h/2);
    }else if(item.compact){
-    shape(c,item.x,item.y,item.w,item.h,6);c.fillStyle=hover===item.id?UI.raised:UI.panel;c.fill();
+    shape(c,item.x,item.y,item.w,item.h,10);c.fillStyle=hover===item.id?'#294640':UI.panel;c.fill();
     c.strokeStyle=hover===item.id?UI.mint:UI.line;c.lineWidth=1.5;c.stroke();
     label(c,item.label,item.x+item.w/2,item.y+item.h/2,22,UI.mint,'center',700);
    }else button(c,item,{selected:item.selected||item.accent,hover:!item.disabled&&hover===item.id});

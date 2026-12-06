@@ -1,7 +1,6 @@
 import { FT } from '../../vendor/three.js';
 import { createInterfaceMaterial } from '../render/optics.js';
-import { UI, panel, heading, label, creditLine } from './theme.js';
-import {menuGraphics} from './menu-art.js';
+import { UI, panel, brand, tracked, label, creditLine } from './theme.js';
 
 const WIDTH=960, HEIGHT=660, LEFT=52, TOP=116, ROLL_WIDTH=856, ROLL_HEIGHT=424;
 const METRES_PER_PIXEL=1.38/WIDTH;
@@ -41,7 +40,6 @@ function creditSheet(credits){
     description(element.textContent.slice(name.length).replace(/^[\s,—]+/,''));
   }
   write('3 Touch complete',30,UI.mint,600);
-  y+=15;
   write('100 goals',68,UI.white,900);
   y+=58;
   for(const entry of credits.querySelectorAll('.credits-attribution [data-credit]:not([data-credit="effects"])')){
@@ -79,12 +77,7 @@ class FootballCreditsRoll{
     this.continueButton.addEventListener('click',this.onClick);
   }
   prepare(){
-    if(this.mesh){
-      if(this.plateVersion!==menuGraphics.revision){
-        this.paintPlate();this.mesh.material.map.needsUpdate=true;
-      }
-      return;
-    }
+    if(this.mesh)return;
     const credits=document.querySelector('#credits-page');
     this.sheet=creditSheet(credits);
     document.querySelector('#ending-transcript').textContent=[
@@ -93,8 +86,14 @@ class FootballCreditsRoll{
       ...Array.from(credits.querySelectorAll('li'),item=>item.textContent)
     ].join(' ');
     this.plate=canvas(WIDTH,HEIGHT);
+    const c=this.plate.getContext('2d');
+    panel(c,WIDTH,HEIGHT);brand(c,48,57);
+    tracked(c,'CREDITS',781,58,18,UI.mint,2);
+    c.fillStyle=UI.line;c.fillRect(48,100,864,1);c.fillRect(48,562,864,1);
     this.vrPlate=canvas(WIDTH,HEIGHT);
-    this.paintPlate();
+    const vr=this.vrPlate.getContext('2d');
+    vr.drawImage(this.plate,0,0);
+    label(vr,'Trigger to continue',480,608,23,UI.muted,'center',500);
     const base=texture(this.vrPlate);
     this.mesh=new FT.Mesh(new FT.PlaneGeometry(WIDTH*METRES_PER_PIXEL,HEIGHT*METRES_PER_PIXEL),
       createInterfaceMaterial({map:base,toneMapped:false}));
@@ -119,15 +118,6 @@ class FootballCreditsRoll{
     this.bandMask=ctx.createLinearGradient(0,0,0,ROLL_HEIGHT);
     this.bandMask.addColorStop(0,'transparent');this.bandMask.addColorStop(.075,'black');
     this.bandMask.addColorStop(.925,'black');this.bandMask.addColorStop(1,'transparent');
-  }
-  paintPlate(){
-    const c=this.plate.getContext('2d');
-    panel(c,WIDTH,HEIGHT);heading(c,'Credits',48,55,49);
-    c.fillStyle=UI.line;c.fillRect(48,100,864,1);c.fillRect(48,562,864,1);
-    const vr=this.vrPlate.getContext('2d');
-    vr.clearRect(0,0,WIDTH,HEIGHT);vr.drawImage(this.plate,0,0);
-    label(vr,'Trigger to continue',480,608,23,UI.muted,'center',500);
-    this.plateVersion=menuGraphics.revision;
   }
   start(controls,durationSeconds=43.159){
     this.stop();this.prepare();

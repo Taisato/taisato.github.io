@@ -29,6 +29,7 @@ function normalizeMusicVolume(value){
 function normalizeSettings(value){
  const source=value&&typeof value==='object'&&!Array.isArray(value)?value:{};
  const speed=typeof source.turnSpeed==='number'&&Number.isFinite(source.turnSpeed)?source.turnSpeed:DEFAULT_SETTINGS.turnSpeed;
+ const stadium=source.stadium==='mint'?'lime':source.stadium;
  return {
   turnSpeed:Math.max(TURN_SPEED.min,Math.min(TURN_SPEED.max,Math.round(speed/TURN_SPEED.step)*TURN_SPEED.step)),
   hudHeight:normalizeHUDHeight(source.hudHeight),
@@ -40,7 +41,7 @@ function normalizeSettings(value){
   wind:source.wind==='heavy'?'heavy':DEFAULT_SETTINGS.wind,
   windStrength:normalizeWindStrength(source.windStrength),
   musicVolume:normalizeMusicVolume(source.musicVolume),
-  stadium:SKY_OPTIONS.some(sky=>sky.id===source.stadium)?source.stadium:DEFAULT_SETTINGS.stadium
+  stadium:SKY_OPTIONS.some(sky=>sky.id===stadium)?stadium:DEFAULT_SETTINGS.stadium
  };
 }
 function readSettings(storage){
