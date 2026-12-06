@@ -9,6 +9,7 @@ const FB = Object.freeze({
 });
 const footballClamp = (value,min,max)=>Math.max(min,Math.min(max,value));
 export const EXPLORE_LIMITS=Object.freeze({halfWidth:61,backZ:-85});
+export const OPEN_OAK=Object.freeze({x:-37.5,z:-36.5});
 const KEEPER_FREEROAM_LEVEL = 75;
 const FINALE_START_GOALS = 80;
 const BASE_GAME_GOALS = 100;

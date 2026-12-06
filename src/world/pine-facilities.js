@@ -40,7 +40,9 @@ function bleachers(builder){
   // and a continuous top rail leave open sky between the rows.
   for(const z of [-4.54,-1.5,1.51,4.52]){
     for(const x of [1.32,-1.57]){
+      builder.finish?.('concrete');
       part(x,-.015,z,.46,.25,.44,0x676d65);
+      builder.finish?.('metal');
       part(x,.12,z,.23,.04,.22,0x475553);
     }
     strut([1.32,.11,z],[1.32,.39,z],.085,frame);
@@ -77,7 +79,9 @@ function bleachers(builder){
 function floodlights(builder){
   const x=-40.6,z=-46;
   const steel=0x687b79,bracket=0x4d5e60,dark=0x3e4c4e;
+  builder.finish?.('concrete');
   plate(builder,x,.07,z,.72,.42,.69,0x797f72);
+  builder.finish?.('metal');
   plate(builder,x,.30,z,.47,.045,.45,bracket);
   const ring=(y,r)=>Array.from({length:8},(_,i)=>{
     const a=2*Math.PI*i/8;return [x+r*Math.cos(a),y,z+r*Math.sin(a)];

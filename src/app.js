@@ -629,7 +629,7 @@ class FootballApp {
     this.setMenuPage('main',false);
     this.calibrationFromGameover=false;
     this.pendingChance=null;this.soundtrack.leaveRun();this.soundtrack.setSuspended(true);
-    this.challenge.stop();this.practice.stop();this.field.setPracticeGroundStage(0);
+    this.challenge.stop();this.practice.stop();this.field.setPracticeGroundStage(-1);
     this.physics.surroundings=null;this.controls.setSurroundings(null);
     this.motion.reset();this.clearChallengePresentation();
     this.interface.show(false,this.controls);this.calibrationPanel.hide();this.controls.invalidate();
@@ -795,9 +795,10 @@ class FootballApp {
       this.practicePlayer.y=scenery?this.controls.localFloor(this.practicePlayer.x,this.practicePlayer.z):0;
       this.practiceYaw=Math.atan2(-this.controls.forward.x,-this.controls.forward.z);
       this.spawnPoint.copy(this.controls.headWorld).addScaledVector(this.controls.forward,.72);
-      const side=scenery?EXPLORE_LIMITS.halfWidth:FB.halfWidth-.5;
+      const extended=scenery&&!scenery.openPitch;
+      const side=extended?EXPLORE_LIMITS.halfWidth:(scenery&&Math.abs(this.practicePlayer.x)>FB.halfWidth?FB.halfWidth+5:FB.halfWidth-.5);
       this.spawnPoint.x=footballClamp(this.spawnPoint.x,-side,side);
-      this.spawnPoint.z=footballClamp(this.spawnPoint.z,scenery?EXPLORE_LIMITS.backZ:-FB.halfLength+.7,-FB.freeroamSpawnInset);
+      this.spawnPoint.z=footballClamp(this.spawnPoint.z,extended?EXPLORE_LIMITS.backZ:-FB.halfLength+.7,-FB.freeroamSpawnInset);
       this.spawnPoint.y=FB.ballRadius+.025;
       if(scenery){
         // Keep the ball on the player's side of a fence or shed wall when recalled.

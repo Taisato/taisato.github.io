@@ -1,5 +1,5 @@
 import { FT } from '../../vendor/three.js';
-import { FB } from '../config.js';
+import { FB, OPEN_OAK } from '../config.js';
 
 const PITCH_PAINT = Object.freeze({lineWidth:.115, minimumPixels:.45, centreRadius:9.15,
   penaltyDepth:FB.penaltyDepth, goalAreaDepth:FB.goalAreaDepth, penaltySpot:11, cornerRadius:1});
@@ -163,6 +163,15 @@ function applyPitchPaint(material) {
       // Extend the same soft sky fill beneath traversable scenery, then let
       // the far field recede into its usual horizon.
       litGrass += uGroundPresent * grass * (.12 + .5*uPitchAmbient) * skyLight;
+      if (uGroundPresent < .5 && vPitchPoint.x < -32.0) {
+        // A soft offset crown and a tighter contact shadow keep the roots
+        // seated in the same turf, without another draw or a shadow map.
+        vec2 root = vPitchPoint - vec2(${OPEN_OAK.x}, ${OPEN_OAK.z});
+        vec2 crown = (root - vec2(0.65,0.8)) * vec2(.26,.177);
+        float shade = max(0.0,1.0-dot(crown,crown));
+        float contact = max(0.0,1.0-dot(root,root)*.36);
+        litGrass *= 1.0 - .29*shade*shade - .20*contact*contact;
+      }
       if (uTrainingLamp > 0.5) {
         // The outpost floodlights face into the pitch from the west fence.
         // Keep the mowing stripes and grass grain visible through the pool.

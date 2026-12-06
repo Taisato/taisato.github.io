@@ -23,7 +23,9 @@ function dugout(builder){
   const part=(x,y,z,dx,dy,dz,colour)=>plate(builder,cx+x,y,cz+z,dx,dy,dz,colour);
   const roomLight=(z,y)=>Math.exp(-((z/1.82)**2)-((y-lampY)/1.20)**2);
 
+  builder.finish?.('concrete');
   part(.04,.035,0,3.01,.22,9.76,0x596158);
+  builder.finish?.('paint');
   part(-1.25,1.43,0,.15,2.72,9.64,shell);
   const distance=[-4.81,-3.65,-2.36,-1.47,-.82,-.37,0,.37,.82,1.47,2.36,3.65,4.81];
   // Increasing horizontal coordinate runs towards -Z on the +X-facing wall.
@@ -39,6 +41,7 @@ function dugout(builder){
     tube(builder,[cx+.76,3.04,cz+z],[cx+1.30,2.51,cz+z],.075,trim);
   }
   // A single folded roof pitches back, with its lighter drip edge towards the grass.
+  builder.finish?.('metal');
   box(builder,[cx,3.03,cz],[1.61,.177,0],[-.008,.072,0],[0,0,5.035],0x526561);
   part(1.61,3.19,0,.095,.15,10.06,0x72817b);
   part(-1.56,2.77,0,.10,.12,10.01,0x465854);
@@ -51,12 +54,14 @@ function dugout(builder){
     part(-.665,.51,z,.44,.07,.092,legs);
   }
   // Seams separate real plank lengths; the central boards catch the strip light.
+  builder.finish?.('wood');
   const lengths=[-3.98,-1.34,1.34,3.98];
   for(let i=1;i<lengths.length;i++){
     const z=(lengths[i]+lengths[i-1])/2,length=lengths[i]-lengths[i-1]-.016;
     for(const x of [-.79,-.62,-.45])part(x,.56,z,.157,.075,length,i===2?0xa28559:0x887151);
     part(-.875,.94,z,.082,.20,length,i===2?0xa88a5b:0x907553);
   }
+  builder.finish?.('paint');
   plate(builder,lampX-.115,lampY+.013,cz,.20,.175,1.19,0x504d40);
   box(builder,[lampX-.011,lampY,cz],[0,0,-.52],[0,.043,0],[.011,0,0],0xffe3a2,1);
 }
@@ -64,7 +69,9 @@ function dugout(builder){
 function floodMast(builder){
   const [faceX,cy,cz]=outpostLamps.flood,x=-40.6;
   const steel=0x657675,frame=0x435153,housing=0x445354;
+  builder.finish?.('concrete');
   plate(builder,x,.075,cz,.69,.38,.72,0x72766a);
+  builder.finish?.('metal');
   plate(builder,x,.28,cz,.48,.06,.49,frame);
   const ring=(y,r)=>Array.from({length:8},(_,i)=>{
     const angle=Math.PI*(i+.5)/4;
@@ -99,14 +106,18 @@ function utilityHut(builder){
   const [porchX,porchY,porchZ]=outpostLamps.hut,cx=-13,cz=-69;
   const concrete=0x58625c,cladding=0x4c5956,roof=0x4c5d60,trim=0x495854;
   const part=(x,y,z,dx,dy,dz,colour)=>plate(builder,cx+x,y,cz+z,dx,dy,dz,colour);
+  builder.finish?.('concrete');
   part(0,.075,0,5.21,.33,4.16,concrete);
+  builder.finish?.('paint');
   part(0,1.39,0,5.03,2.44,4.0,cladding);
   const eave=2.61,ridge=3.36,length=2.72,run=2.26;
   for(const side of [-1,1]){
     const x=cx+side*2.514;
     const gable=[[x,eave,cz+side*2],[x,ridge,cz],[x,eave,cz-side*2]];
+    builder.finish?.('paint');
     builder.triangle(gable[2],gable[1],gable[0],cladding);
     // Both halves have upward facing shingles and a shaded, projecting soffit.
+    builder.finish?.('metal');
     const rise=(eave-ridge)*.5*side;
     box(builder,[cx,(ridge+eave)/2+.023,cz+side*run*.5],[length,0,0],[0,.052,-.052*rise/(run/2)],
       [0,rise,run*.5],roof);
@@ -116,7 +127,9 @@ function utilityHut(builder){
   }
   part(0,ridge+.089,0,5.54,.069,.17,0x6a7772);
   const xDoor=porchX-cx;
+  builder.finish?.('concrete');
   part(xDoor,.171,2.24,1.37,.19,.57,concrete);
+  builder.finish?.('paint');
   part(xDoor,1.24,2.025,1.15,2.05,.05,0x323d38);
   const leaf=(x,y)=>{
     const warm=Math.exp(-((x/.65)**2)-((y-porchY)/1.20)**2);
@@ -135,6 +148,7 @@ function utilityHut(builder){
     return [x,y,z,.135+.48*w*edge,.44*w*edge];
   };
   panel(builder,[-1.24,-.80,-.48,0,.48,.80,1.24],[2.25,2.35,2.46,2.55,2.60],wallPatch,0xb7a57b);
+  builder.finish?.('metal');
   part(xDoor+.33,1.14,2.085,.052,.112,.060,0xaaa384);
   part(xDoor+.273,1.16,2.11,.145,.028,.040,0xc1bba4);
   part(xDoor,porchY+.036,porchZ-cz-.048,.54,.137,.10,0x424e47);

@@ -39,7 +39,7 @@ function post(builder,x,z,i,terminal){
 }
 
 // Each rail meets its post. Varying the bays slightly keeps long runs of
-// parallel lines readable in the headset without needing grain textures.
+// parallel lines readable in the headset.
 function fenceRun(builder,x0,z0,x1,z1,bays,seed,omitFirst=false){
   const endLine=z0===z1;
   const dx=(x1-x0)/bays,dz=(z1-z0)/bays;
@@ -94,6 +94,7 @@ function dugoutApron(builder){
     if(front){
       for(let i=0;i<3;i++){
         const earth=i===1 ? 0x585445 : 0x46523d;
+        builder.finish?.(i===1?'earth':'grass');
         builder.quad(front[i],front[i+1],back[i+1],back[i],earth);
       }
     }
@@ -106,11 +107,13 @@ function shelter(builder){
   const part=(x0,y0,z0,x1,y1,z1,color,slope=0)=>
     box(builder,cx+x0,y0,cz+z0,cx+x1,y1,cz+z1,color,slope);
   // Slightly raised concrete sill and a worn step between the gate and bench.
+  builder.finish?.('concrete');
   part(-3.78,0,-1.19,3.78,.11,1.35,0x53594e);
   part(-3.18,0,1.35,3.18,.055,1.78,0x616359);
 
   // A darker back wall reads as a recess under the steel roof. Wide timber
   // courses show through the open front; the two ends are half-height.
+  builder.finish?.('wood');
   const wall=[0x51483b,0x4a4337,0x584e40,0x4f473b];
   for(let row=0;row<9;row++){
     const y=.11+row*.239;
@@ -131,6 +134,7 @@ function shelter(builder){
 
   // Folded standing seams on a single pitched metal sheet, draining toward
   // the trees. The pale cut edge gives the roof a silhouette at night.
+  builder.finish?.('metal');
   const pitch=.115,roofBack=-1.42,roofFront=1.48;
   part(-3.92,2.315,roofBack,3.92,2.42,roofFront,0x4c6059,pitch);
   for(let seam=-3.68;seam<3.9;seam+=.81)
@@ -141,9 +145,11 @@ function shelter(builder){
   for(const x of [-2.85,-.13,2.52]){
     part(x,.10,-.69,x+.13,.49,-.13,0x49473c);
   }
+  builder.finish?.('wood');
   for(const z of [-.67,-.39])part(-3.15,.48,z,3.03,.55,z+.235,seatWood);
   part(-3.15,.80,-.84,3.03,.97,-.75,0x7b684f);
   // A pair of folded training bibs on one end of the seat.
+  builder.finish?.('none');
   part(1.64,.55,-.56,2.15,.59,-.13,0x817549);
   part(1.68,.37,-.148,2.12,.566,-.113,0x85774d);
 }

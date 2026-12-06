@@ -3,8 +3,8 @@ import {EXPLORE_LIMITS,FB,footballClamp} from '../config.js';
 
 const BODY_RADIUS=.22;
 const MAX_STEP=.25;
-// All authored structures are beyond this level apron.
-const onApron=(x,z)=>Math.abs(x)<=37&&z>=-55;
+// The lone oak's roots extend a little further towards its touchline.
+const onApron=(x,z,openPitch)=>x>=(openPitch?-34:-37)&&x<=37&&z>=-55;
 const sideLimit=z=>FB.halfWidth+5+(EXPLORE_LIMITS.halfWidth-FB.halfWidth-5)*footballClamp((-z-2)/18,0,1);
 
 // Keep the virtual floor separate from the headset's measured local floor.
@@ -19,7 +19,7 @@ export class PitchWalk {
     this.floor=this.level=this.floorAt(x,z,floorHint);
   }
   floorAt(x,z,previous=this.floor){
-    if(!this.collider||onApron(x,z))return 0;
+    if(!this.collider||onApron(x,z,this.collider.openPitch))return 0;
     const bank=this.collider.terrainHeight(x,z);
     return this.collider.floorHeight(x,z,Math.max(bank,previous)+MAX_STEP);
   }
@@ -27,20 +27,22 @@ export class PitchWalk {
     this.collider=collider;
     // Swapping grounds among buildings may put a new solid around the viewer.
     // Retain their side of the pitch and return to the nearest clear apron.
-    this.reset(footballClamp(x,-37,37),footballClamp(z,-55,FB.halfLength+5));
+    this.reset(footballClamp(x,collider?.openPitch?-34:-37,37),footballClamp(z,-55,FB.halfLength+5));
   }
   advanceLevel(dt){
     const limit=2.8*dt;
     this.level+=footballClamp(this.floor-this.level,-limit,limit);
   }
   visit(x,z,headHeight){
-    z=footballClamp(z,EXPLORE_LIMITS.backZ,FB.halfLength+5);
+    const openPitch=this.collider?.openPitch;
+    const back=openPitch?-FB.halfLength-5:EXPLORE_LIMITS.backZ;
+    z=footballClamp(z,back,FB.halfLength+5);
     // Let the side boundaries taper back to the original width near halfway.
-    const side=sideLimit(z);
+    const side=openPitch?FB.halfWidth+5:sideLimit(z);
     x=footballClamp(x,-side,side);
     const dx=x-this.x,dz=z-this.z;
     if(dx*dx+dz*dz<1e-14)return;
-    if(onApron(this.x,this.z)&&onApron(x,z)){
+    if(onApron(this.x,this.z,openPitch)&&onApron(x,z,openPitch)){
       this.x=x;this.z=z;this.floor=0;return;
     }
     // Usually one step. Subdivide long room-scale changes to follow the banks
@@ -48,8 +50,8 @@ export class PitchWalk {
     const count=Math.ceil(Math.hypot(dx,dz)/.38);
     for(let i=0;i<count;i++)this.slide(dx/count,dz/count,headHeight);
     // Glancing off an angled surface can send the slide beyond either cap.
-    const boundedZ=footballClamp(this.z,EXPLORE_LIMITS.backZ,FB.halfLength+5);
-    const width=sideLimit(boundedZ),boundedX=footballClamp(this.x,-width,width);
+    const boundedZ=footballClamp(this.z,back,FB.halfLength+5);
+    const width=openPitch?FB.halfWidth+5:sideLimit(boundedZ),boundedX=footballClamp(this.x,-width,width);
     if(boundedX!==this.x||boundedZ!==this.z){
       this.x=boundedX;this.z=boundedZ;this.floor=this.floorAt(this.x,this.z);
     }

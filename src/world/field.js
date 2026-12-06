@@ -2,7 +2,8 @@ import { FT } from "../../vendor/three.js";
 import { FB, EXPLORE_LIMITS } from "../config.js";
 import { FootballPlayerVisuals } from "../player/visuals.js";
 import { applyPitchPaint, PITCH_PAINT, perimeterFloodlight, pitchFloodlight, runoffOpacity } from "../render/markings.js";
-import { createPracticeGround, createPineGround, createOutpostGround } from "./practice-ground.js";
+import { makeGoalMap, makeTurfMap, TURF_TILE_METRES } from "../render/pitch-surfaces.js";
+import { createOpenGround, createPracticeGround, createPineGround, createOutpostGround } from "./practice-ground.js";
 import {SurroundingCollisions} from '../physics/surrounding-collisions.js';
 
 /* Floodlit full-size training pitch, reconstructed from the supplied reference. Units: metres. */
@@ -62,6 +63,7 @@ class FootballField {
 
   _makePracticeGrounds() {
     // Prepare scenery on VR entry. Only the current ground enters the scene.
+    this.openGround = createOpenGround(this);
     this.practiceGround = createPracticeGround(this);
     this.pineGround = createPineGround(this);
     this.outpostGround = createOutpostGround(this,this.pineGround.children[0]);
@@ -69,9 +71,11 @@ class FootballField {
     this.activeGround = null;
     this.surroundings = null;
     this.collisionCache = new WeakMap();
-    for (const ground of this.stageGrounds) {
+    for (const ground of [this.openGround,...this.stageGrounds]) {
       ground.visible = false;
-      this.collisionCache.set(ground,new SurroundingCollisions(ground));
+      const collider = new SurroundingCollisions(ground);
+      collider.openPitch = ground === this.openGround;
+      this.collisionCache.set(ground,collider);
       ground.traverse(mesh => {
         if (!mesh.isMesh) return;
         this.geometry(mesh.geometry);
@@ -82,7 +86,7 @@ class FootballField {
   }
 
   setPracticeGroundStage(stage) {
-    const next = this.stageGrounds[stage-1] ?? null;
+    const next = stage < 0 ? null : (this.stageGrounds[stage-1] ?? this.openGround);
     if (this.activeGround === next) return false;
     if (this.activeGround) {
       this.activeGround.visible = false;
@@ -95,29 +99,16 @@ class FootballField {
     this.activeGround = next;
     this.surroundings = next ? this.collisionCache.get(next) : null;
     this.pitchLighting.trainingLamp.value = next === this.outpostGround ? 1 : 0;
-    this.pitchLighting.groundPresent.value = next ? 1 : 0;
-    if(!next)this.player?.material?.color.setScalar(1);
+    const hasPerimeter = !!next && next !== this.openGround;
+    this.pitchLighting.groundPresent.value = hasPerimeter ? 1 : 0;
+    if(!hasPerimeter)this.player?.material?.color.setScalar(1);
     return true;
   }
 
   _grassTexture() {
-    const canvas=document.createElement('canvas');canvas.width=canvas.height=1024;
-    const c=canvas.getContext('2d'),pixels=c.createImageData(1024,1024);
-    let seed=43871;const random=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
-    for(let i=0;i<pixels.data.length;i+=4){
-      const shade=(random()-.5)*24;pixels.data[i]=47+shade;pixels.data[i+1]=112+shade;pixels.data[i+2]=26+shade;pixels.data[i+3]=255;
-    }
-    c.putImageData(pixels,0,0);c.lineCap='round';
-    // Thousands of tiny overlapping blades stay visible when looking down at the ball.
-    for(let i=0;i<54000;i++){
-      const x=random()*1024,y=random()*1024,a=random()*Math.PI*2,length=3+random()*10;
-      const light=random()>.42; c.strokeStyle=light?'rgba(114,162,70,.28)':'rgba(18,60,8,.27)';c.lineWidth=.5+random()*.7;
-      const dx=Math.cos(a)*length,dy=Math.sin(a)*length;
-      c.beginPath();c.moveTo(x,y);c.lineTo(x+dx,y+dy);c.stroke();
-      // Repeated edge strokes make the procedural tile seamless.
-      if(x+dx<0||x+dx>1024||y+dy<0||y+dy>1024){const ox=x+dx<0?1024:x+dx>1024?-1024:0,oy=y+dy<0?1024:y+dy>1024?-1024:0;c.beginPath();c.moveTo(x+ox,y+oy);c.lineTo(x+dx+ox,y+dy+oy);c.stroke();}
-    }
-    const texture=new FT.CanvasTexture(canvas);texture.colorSpace=FT.SRGBColorSpace;texture.wrapS=texture.wrapT=1000;texture.anisotropy=8;this.textures.add(texture);return texture;
+    const texture = makeTurfMap();
+    this.textures.add(texture);
+    return texture;
   }
 
   _makePitch() {
@@ -133,7 +124,11 @@ class FootballField {
       const pool=1+.055*Math.cos(z*Math.PI/27)*Math.min(1,Math.abs(x)/FB.halfWidth);
       return Math.max(.004,fade*stripe*cross*pool);
     };
-    const vertex=(x,z)=>{positions.push(x,0,z);uvs.push(x/2.25,z/2.25);const value=surface(x,z);colours.push(value,value,value);};
+    const vertex=(x,z,shade)=>{
+      positions.push(x,0,z);
+      uvs.push(x/TURF_TILE_METRES,z/TURF_TILE_METRES);
+      const value=shade??surface(x,z);colours.push(value,value,value);
+    };
     // Grid cuts follow mowing edges exactly; there are no overlapping ground planes.
     const xs=[-160,-90,-60,-52,-46,-41,-38,-FB.halfWidth],zs=[-180,-110,-82,-70,-64,-60,-56,-FB.halfLength];
     for(let i=1;i<8;i++)xs.push(-FB.halfWidth+i*FB.width/8);xs.push(FB.halfWidth,38,41,46,52,60,90,160);
@@ -143,7 +138,7 @@ class FootballField {
       const x1=xs[ix],x2=xs[ix+1],z1=zs[iz],z2=zs[iz+1],inside=x1>=-FB.halfWidth&&x2<=FB.halfWidth&&z1>=-FB.halfLength&&z2<=FB.halfLength;
       const shade=inside?surface((x1+x2)/2,(z1+z2)/2):null;
       for(const [x,z]of[[x1,z1],[x2,z2],[x2,z1],[x1,z1],[x1,z2],[x2,z2]]){
-        if(shade===null)vertex(x,z);else{positions.push(x,0,z);uvs.push(x/2.25,z/2.25);colours.push(shade,shade,shade);}
+        vertex(x,z,shade);
       }
     }
     const geometry=new FT.BufferGeometry();geometry.setAttribute('position',new FT.BufferAttribute(new Float32Array(positions),3));
@@ -156,7 +151,11 @@ class FootballField {
   }
 
   _makeGoals() {
-    const frameMaterial = this.material(new FT.MeshStandardMaterial({color: 0xf0f1e8, roughness: .8, metalness: .05}));
+    const enamel = makeGoalMap();
+    this.textures.add(enamel);
+    const frameMaterial = this.material(new FT.MeshStandardMaterial({
+      map: enamel, color: 0xf4f5ee, roughness: .72, metalness: .06
+    }));
     const frameGeometry = this.geometry(new FT.CylinderGeometry(1, 1, 1, 24));
     const frames = new FT.InstancedMesh(frameGeometry, frameMaterial, 3);
     const jointGeometry = this.geometry(new FT.SphereGeometry(1, 24, 12));
@@ -278,13 +277,14 @@ class FootballField {
     const {x,z} = ball.position, perimeter = perimeterFloodlight(x,z);
     const light = pitchFloodlight(x,z,perimeter);
     const exterior=this.surroundings&&(Math.abs(x)>FB.halfWidth||z<-FB.halfLength);
+    const hasPerimeter=this.surroundings&&!this.surroundings.openPitch;
     const outerDistance=Math.max(0,Math.abs(x)-EXPLORE_LIMITS.halfWidth,EXPLORE_LIMITS.backZ-z);
-    const opacity = runoffOpacity(exterior ? Math.max(perimeter,Math.max(0,1-outerDistance/8)) : perimeter,z);
+    const opacity = runoffOpacity(exterior && hasPerimeter ? Math.max(perimeter,Math.max(0,1-outerDistance/8)) : perimeter,z);
     // Keep the opaque depth pass for play. In deep shade let the turf or sky
     // show through the ball, including the specular highlights on its panels.
     const material = opacity < 1 ? this.fadingBallMaterial : this.ballMaterial;
     material.color.setScalar(light);
-    if(this.surroundings){
+    if(hasPerimeter){
       this.exteriorLight(material.color,x,z,perimeter);
       const foot=this.player.feet[0]?.root.position;
       if(foot){

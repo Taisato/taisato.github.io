@@ -180,6 +180,7 @@ function lobedSolid(builder,x,y,z,rx,ry,rz,angle,sides,colors,random,round=false
 
 function limb(builder,from,to,base,tip,angle,color) {
   builder.surface?.('wood');
+  builder.finish?.('bark');
   const a=[],b=[];
   for(let i=0;i<5;i++){
     const t=angle+tau*i/5,cos=Math.cos(t),sin=Math.sin(t);

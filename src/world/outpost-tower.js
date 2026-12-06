@@ -15,7 +15,9 @@ export function buildBeaconTower(builder){
   }
   const rings=stations.map(([y,r])=>ring(y,r));
   for(const [x,,z] of rings[0]){
+    builder.finish?.('concrete');
     plate(builder,x,.09,z,.60,.29,.60,0x64695e);
+    builder.finish?.('metal');
     plate(builder,x,.245,z,.37,.045,.37,galvanized);
   }
   for(let level=0;level<rings.length-1;level++){

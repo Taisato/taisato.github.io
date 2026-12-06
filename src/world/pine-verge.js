@@ -145,6 +145,7 @@ function buildBank(builder,trees,rocks,pointAt=bankPoint) {
 
 function spruce(builder,x,y,z,h,spread,random,palettes=needles) {
   builder.surface?.('wood');
+  builder.finish?.('bark');
   const radius=h*spread,rotation=tau*random(),lean=(random()-.5)*.045*h;
   const palette=palettes[Math.floor(palettes.length*random())];
   const top=[x+lean,y+h,z],trunk=[],stump=[];
@@ -159,6 +160,7 @@ function spruce(builder,x,y,z,h,spread,random,palettes=needles) {
   // a shaded underside. A slight twist stops the tiers stacking in columns.
   const whorls=[[.19,1,.48],[.35,.86,.65],[.50,.69,.79],[.66,.47,1]];
   builder.surface?.('foliage');
+  builder.finish?.('needles');
   for(let tier=0;tier<whorls.length;tier++){
     const [foot,width,peak]=whorls[tier],angle=rotation+.36*tier;
     const r=radius*width*(.95+.10*random()),sides=tier===3?6:7;

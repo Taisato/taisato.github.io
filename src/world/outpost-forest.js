@@ -72,6 +72,7 @@ function bankPoint(x,z,d) {
 
 function distantSpruce(builder,x,y,z,height,random) {
   builder.surface?.('foliage');
+  builder.finish?.('needles');
   const radius=height*(.21+.055*random()),rotation=tau*random(),lean=(random()-.5)*height*.045;
   const colour=random()>.5?0x233d35:0x263e39;
   for(let tier=0;tier<3;tier++){
@@ -89,6 +90,7 @@ function distantSpruce(builder,x,y,z,height,random) {
   }
   // Even the distant trees have a trunk where the canopy lifts off the bank.
   builder.surface?.('wood');
+  builder.finish?.('bark');
   const base=[],neck=[];
   for(let i=0;i<4;i++){
     const a=rotation+i*tau/4,dx=height*.022*Math.cos(a),dz=height*.022*Math.sin(a);
@@ -121,6 +123,7 @@ function bush(builder,x,y,z,size,random) {
 // the back. A handful of blades describes a tussock without cutout textures.
 function tussock(builder,x,y,z,size,random) {
   builder.surface?.('foliage');
+  builder.finish?.('grass');
   const rotation=tau*random(),colour=random()>.5?0x485a32:0x365633;
   for(let i=0;i<5;i++){
     const a=rotation+(i+random()*.27)*tau/5,dx=Math.cos(a),dz=Math.sin(a);
