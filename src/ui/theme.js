@@ -14,13 +14,15 @@ function label(c,value,x,y,size=24,color=UI.white,align='left',weight=600,maxWid
 }
 function creditLine(c,text,x,y,size,centered=false){
  const dash=text.indexOf(' - ');
- if(dash<0){label(c,text,x,y,size,UI.muted,centered?'center':'left',500);return;}
- const name=text.slice(0,dash),role=text.slice(dash),font=size+'px Arial, "Liberation Sans", sans-serif';
- c.font='700 '+font;
- const nameWidth=c.measureText(name).width;
- if(centered){c.font='500 '+font;x-=(nameWidth+c.measureText(role).width)/2;}
- label(c,name,x,y,size,UI.creditBlue,'left',700);
- label(c,role,x+nameWidth,y,size,UI.white,'left',500);
+ const by=text.lastIndexOf(' by ');
+ if(dash<0&&by<0){label(c,text,x,y,size,UI.muted,centered?'center':'left',500);return;}
+ const nameFirst=dash>=0,split=nameFirst?dash:by+4;
+ const first=text.slice(0,split),second=text.slice(split),font=size+'px Arial, "Liberation Sans", sans-serif';
+ c.font=(nameFirst?'700 ':'500 ')+font;
+ const firstWidth=c.measureText(first).width;
+ if(centered){c.font=(nameFirst?'500 ':'700 ')+font;x-=(firstWidth+c.measureText(second).width)/2;}
+ label(c,first,x,y,size,nameFirst?UI.creditBlue:UI.white,'left',nameFirst?700:500);
+ label(c,second,x+firstWidth,y,size,nameFirst?UI.white:UI.creditBlue,'left',nameFirst?500:700);
 }
 function tracked(c,value,x,y,size=18,color=UI.muted,spacing=3){c.fillStyle=color;c.font='600 '+size+'px Arial, "Liberation Sans", sans-serif';c.textAlign='left';c.textBaseline='middle';for(const char of value){c.fillText(char,x,y);x+=c.measureText(char).width+spacing;}}
 function brand(c,x,y,scale=1){c.save();c.translate(x,y);c.transform(1,0,-.10,1,0,0);label(c,'THE THIRD TOUCH',0,0,34*scale,UI.white,'left',900);c.restore();}

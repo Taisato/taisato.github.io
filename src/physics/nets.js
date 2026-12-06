@@ -149,9 +149,14 @@ class FootballGoalNets {
         if(!net.sleeping)for(let panel=0;panel<4;panel++)if((state.mask&(1<<panel))&&physics.time-state.lastTouch[panel]>.2){state.mask&=~(1<<panel);state.sides[panel]=0;}
       }
       const depth=p.z*net.sign-FB.halfLength;
-      if(net.ballInside===null){net.ballInside=depth>=0&&depth<=FB.goalDepth+net.maxDisplacement&&Math.abs(p.x)<net.half&&p.y<net.top;net.exteriorMask=(depth>FB.goalDepth?1:0)|(p.x<-net.half?2:0)|(p.x>net.half?4:0)|(p.y>net.top?8:0);}
+      if(net.ballInside===null){
+        net.ballInside=depth>=0&&depth<=FB.goalDepth+net.maxDisplacement&&Math.abs(p.x)<net.half&&p.y<net.top;
+        // A wide set piece can approach either post. Only a ball placed
+        // behind the goal line starts on a particular side of the cloth.
+        net.exteriorMask=depth>=0?((depth>FB.goalDepth?1:0)|(p.x<-net.half?2:0)|(p.x>net.half?4:0)|(p.y>net.top?8:0)):0;
+      }
       if(depth<-.18)net.ballInside=false;
-      if(net.ballInside)net.exteriorMask=0;
+      if(depth<0||net.ballInside)net.exteriorMask=0;
       let near=(this._freshContact||b.velocity.lengthSq()>.0064)&&this._nearSurface(net,p.x,p.y,p.z,travel+b.radius);
       for(let f=0;f<footCount&&!near;f++){const foot=footData[f],a=foot.previousAnkle,c=foot.targetAnkle;let known=false;for(const state of net.bootStates)if(state.id===foot.id){known=true;break;}if(this._freshContact||foot.distance>.00005||!known)near=this._nearSurface(net,c.x,c.y,c.z,.42+foot.distance)||this._nearSurface(net,a.x,a.y,a.z,.42);}
       if(near){net.sleeping=false;net.quietTime=0;}
@@ -409,8 +414,9 @@ class FootballGoalNets {
     const ball=physics.ball,bp=ball.position,p=net.positions,idx=net.indices,w=net.inverseMass,vel=net.velocity,r=ball.radius+.003,ballW=1/ball.mass;
     if(!this._near(net,bp.x,bp.y,bp.z,r+.15)&&!(net.ballInside&&bp.z*net.sign>=FB.halfLength&&Math.abs(bp.x)<net.half+.35&&bp.y<net.top+.35))return;
     if(this._sweptBreak(net,physics))return;
+    const behindLine=bp.z*net.sign>=FB.halfLength;
     for(let panelIndex=0;panelIndex<net.panels.length;panelIndex++){
-      const panel=net.panels[panelIndex],retainSide=net.ballInside||!!(net.exteriorMask&(1<<panelIndex));
+      const panel=net.panels[panelIndex],retainSide=behindLine&&(net.ballInside||!!(net.exteriorMask&(1<<panelIndex)));
       const rowSize=panel.columns*6;
       for(let row=0;row<panel.rows;row++){
         if(!this._rowNear(net,panel,row,bp,r+.04))continue;
@@ -421,6 +427,7 @@ class FootballGoalNets {
           if(!this._triangleNear(p,ia,ib,ic,bp.x,bp.y,bp.z,r+.04,retainSide?panel.axis:-1))continue;
           if(!this._closestTriangle(bp.x,bp.y,bp.z,p,ia,ib,ic))continue;
           const nearestDistanceSq=(bp.x-this._closest[0])**2+(bp.y-this._closest[1])**2+(bp.z-this._closest[2])**2;
+          if(!retainSide&&nearestDistanceSq>=r*r)continue;
           const projected=retainSide&&this._projectedTriangle(bp.x,bp.y,bp.z,p,ia,ib,ic,panel.axis);
           const bary=this._bary,q=this._closest,n=this._normal,wa=bary[0],wb=bary[1],wc=bary[2],dx=bp.x-q[0],dy=bp.y-q[1],dz=bp.z-q[2];
           const orientation=(net.ballInside?1:-1)*panel.inward;
@@ -439,7 +446,7 @@ class FootballGoalNets {
           if(penetration<=0||penetration>1.6)continue;
           // A ball can go around a post and later approach a different panel
           // from outside. Remember that material side at the actual first touch.
-          if(!net.ballInside&&signed>=-.10)net.exteriorMask|=1<<panelIndex;
+          if(behindLine&&!net.ballInside&&signed>=-.10)net.exteriorMask|=1<<panelIndex;
           const ca=ia*3,cb=ib*3,cc=ic*3,invCloth=wa*wa*w[ia]+wb*wb*w[ib]+wc*wc*w[ic],total=ballW+invCloth;
           this._surface.set(vel[ca]*wa+vel[cb]*wb+vel[cc]*wc,vel[ca+1]*wa+vel[cb+1]*wb+vel[cc+1]*wc,vel[ca+2]*wa+vel[cb+2]*wb+vel[cc+2]*wc);
           if(net.normalsDirty)this._updateNormals(net,net.normalPositions);

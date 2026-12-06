@@ -3,8 +3,8 @@ const PHASE_LABELS = ['I', 'II', 'III'];
 const THREE_TOUCH_TREES = Object.freeze([
   ['first-time-finish', 'First-Time Finish', [
     ['Score with a genuine strike on first contact to add one goal.', {firstTimeFinish: 1}],
-    ['Your opening strike gains 10% forward pace.', {openingStrikePace: .10}],
-    ['Keep the bonus with an immediate airborne finish after a keeper parry.', {firstTimeParry: 1}]
+    ['First-touch shots gain 25% shot power.', {firstTouchStrength: .25}],
+    ['A first-touch goal banks one retry. Replay a missed chance from the same spot. Holds one.', {firstTouchRetry: 1}]
   ]],
   ['double-from-distance', 'Double From Distance', [
     ['Score from outside the penalty area to add one goal.', {doubleFromDistance: 1}],
@@ -32,9 +32,9 @@ const THREE_TOUCH_TREES = Object.freeze([
     ['Score off a post or the crossbar to add one goal.', {woodworkGoal: 1}]
   ]],
   ['quick-feet', 'Room Runner', [
-    ['Move 10% faster.', {playerSpeed: .10}],
-    ['Move 25% faster for 2 s after a frame hit or keeper parry.', {recoverySpeedBonus: .15}],
-    ['Your first recovery touch is free once per chance.', {freeRecoveryTouch: 1}]
+    ['Move 10% faster. The extra run-up can add up to 10% shot speed.', {playerSpeed: .10}],
+    ['Move 25% faster in total. The extra run-up can add up to 15% shot speed.', {playerSpeed: .15, runUpCapBonus: .05}],
+    ['Player speed transfers more into the ball on shot. Removes the run-up bonus cap.', {uncappedRunUp: 1, shotStrength: .05}]
   ]],
   ['touch-window', 'Touch Window', [
     ['Add 0.5 s to the gap needed to count a new touch.', {touchCooldown: .5}],
@@ -42,9 +42,9 @@ const THREE_TOUCH_TREES = Object.freeze([
     ['Shots gain 10% power for each earlier touch in the same window.', {touchWindowStrength: .10}]
   ]],
   ['keeper-setback', 'Keeper Setback', [
-    ['Lower the keeper difficulty by five goal levels.', {keeperLevelOffset: 5}],
-    ['The keeper takes 0.12 s longer to reverse after committing.', {keeperReverseDelay: .12}],
-    ['Once per chance, a wrong-footed keeper parries a ball they would have caught.', {keeperWrongFootParry: 1}]
+    ['The keeper plays 5 levels below the current difficulty.', {keeperLevelOffset: 5}],
+    ['The keeper plays 10 levels below the current difficulty.', {keeperLevelOffset: 5}],
+    ['The keeper plays 15 levels below the current difficulty.', {keeperLevelOffset: 5}]
   ]],
   ['last-chance', 'Last Chance', [
     ['Once per run, a miss on your last life gives a same-spot retry.', {lastChance: 1}],
@@ -132,10 +132,10 @@ const THREE_TOUCH_ABILITIES = Object.freeze([...THREE_TOUCH_TREES, ...THREE_TOUC
 const THREE_TOUCH_BASE_EFFECTS = Object.freeze({
   shotStrength: 1, curve: 1, airShotStrength: 1, playerSpeed: 1,
   maxLives: 3, maxTouches: 3, keeperLevelOffset: 0, touchCooldown: .5,
-  firstTimeFinish: 0, openingStrikePace: 0, firstTimeParry: 0,
+  firstTimeFinish: 0, firstTouchStrength: 0, firstTouchRetry: 0,
   doubleFromDistance: 0, outsideShotPace: 0, distanceProtection: 0,
   lowCurveBounce: 0, grassCutter: 0, grassAirLanding: 0, volleyBounceGrace: 0, volleyDriven: 0,
-  woodworkCredit: 0, woodworkCarry: 0, woodworkGoal: 0, recoverySpeedBonus: 0, freeRecoveryTouch: 0,
+  woodworkCredit: 0, woodworkCarry: 0, woodworkGoal: 0, runUpCapBonus: 0, uncappedRunUp: 0,
   gentleTouchCooldown: 0, touchWindowStrength: 0,
   instepShotStrength: 0, instepVolleyPace: 0, instepVolleyGoal: 0,
   keeperReverseDelay: 0, keeperWrongFootParry: 0, lastChance: 0, lastLifeTouch: 0,

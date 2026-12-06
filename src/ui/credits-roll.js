@@ -42,8 +42,8 @@ function creditSheet(credits){
   write('3 Touch complete',30,UI.mint,600);
   write('100 goals',68,UI.white,900);
   y+=58;
-  for(const key of ['creator','music']){
-    lines.push({contributor:true,value:credits.querySelector('[data-credit="'+key+'"]').textContent,y});
+  for(const entry of credits.querySelectorAll('.credits-attribution [data-credit]:not([data-credit="effects"])')){
+    lines.push({contributor:true,value:entry.textContent,y});
     y+=45;
   }
   role('Sound effects');

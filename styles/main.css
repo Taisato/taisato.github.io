@@ -117,7 +117,8 @@
 .credits-page li+li{margin-top:6px}
 .credits-page strong{color:var(--white)}
 .credits-attribution [data-credit]{display:block}
-.credits-attribution [data-credit=creator]{margin:12px 0 4px}
+.credits-attribution [data-credit=creator]{margin-top:12px}
+.credits-attribution [data-credit]:not([data-credit=effects])+[data-credit]{margin-top:4px}
 .credits-attribution strong{color:var(--credit-blue)}
 #now-playing{margin:0 0 18px;font-size:13px;font-weight:550;line-height:1.45;color:var(--muted)}
 #pitch-enter-vr{position:fixed;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));width:auto;min-height:44px;padding:10px 17px;z-index:3;color:var(--mint);background:var(--ink)}
@@ -449,22 +450,29 @@ html.xr-handoff::after{
   #vr-title{
     --pitch-top:max(5dvh,calc(39dvh - 25vw));
     --pitch-height:56.25vw;
+    display:flex;
+    flex-direction:column;
+    justify-content:flex-end;
   }
   #title-sculpture{
     mask-image:linear-gradient(to bottom,#000 76%,transparent);
   }
   .title-copy{
-    position:absolute;
+    position:relative;
     top:auto;
-    bottom:max(14vh,calc(5vh + 63px + env(safe-area-inset-bottom)));
     width:min(83vw,58vh);
     margin-left:8vw;
     transform:none;
   }
   #title-name .title-the{font-size:13px;margin-bottom:12px}
   .title-action{margin-top:24px}
-  #vr-title:has(#vr-status:not(:empty)) .title-copy{
-    bottom:max(14vh,calc(5vh + 101px + env(safe-area-inset-bottom)));
+  #vr-status{position:static}
+  .title-signature{
+    position:relative;
+    align-self:flex-end;
+    right:auto;
+    bottom:auto;
+    margin:clamp(16px,2vh,28px) var(--credit-right) var(--credit-bottom) 0;
   }
 }
 @media(max-height:460px) and (min-aspect-ratio:1/1){

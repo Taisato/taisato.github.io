@@ -6,8 +6,6 @@ import { abilityReelPool, draftAbilityChoices, emptyAbilitySlots } from './abili
 const EMPTY_REWARDS=Object.freeze([]);
 const GOALS_PER_REWARD=10;
 const SHOT_BONUS_PER_LEVEL=.0025;
-const RECOVERY_SECONDS=2;
-const FIRST_TIME_PARRY_SECONDS=1;
 const DISTANCE_BANK_METERS=23;
 const MAX_GOAL_CARRY_TOUCHES=2;
 const AWAY_FROM_GOAL_SECONDS=3;
@@ -39,7 +37,7 @@ class FootballChallenge {
     this.effects={...THREE_TOUCH_BASE_EFFECTS};
     this._practiceLevels={};this.runSummary=null;
     this.rewardSlots=emptyAbilitySlots();this.rewardChoices=EMPTY_REWARDS;this._acceptedRewards=0;this.rerollsLeft=0;
-    this._chanceBonusTouches=0;this._recoveryUntil=-Infinity;
+    this._chanceBonusTouches=0;
     this._snapshot={mode:drafts?'challenge':'freeroam',practice:!drafts,phase:'idle',score:0,lives:3,touches:3,
       maxLives:3,maxTouches:3,round:0,outcome:null,goalValue:0};
   }
@@ -64,7 +62,7 @@ class FootballChallenge {
   get rewardPool() {return abilityReelPool(this.rewardSlots,this.highScore,this.effects,this.draftDeck,this.extraTreeIds);}
   get canReroll() {return this.phase==='reward'&&this.rerollsLeft>0&&this.rewardSlots.includes(null);}
   get movementSpeedMultiplier() {
-    return this.effects.playerSpeed+(this.time<this._recoveryUntil?this.effects.recoverySpeedBonus:0);
+    return this.effects.playerSpeed;
   }
   get keeperDifficulty() {
     const level=this.drafts?this.score:KEEPER_FREEROAM_LEVEL;
@@ -136,7 +134,7 @@ class FootballChallenge {
     this.rewardSlots=emptyAbilitySlots();this.rewardChoices=EMPTY_REWARDS;this._acceptedRewards=0;this.rerollsLeft=0;
     this._chanceBonusTouches=0;this._nextWoodworkTouches=0;
     this._goalCarry=null;
-    this._lastChanceRetries=0;this._distanceProtected=false;
+    this._lastChanceRetries=0;this._distanceProtected=false;this._firstTouchRetryBanked=false;
     this._practiceLifeCredit=this.maxLives;
     this.active=true;this.score=0;this.lives=this.maxLives;this.round=0;this.time=0;
     this.chance=null;
@@ -153,6 +151,7 @@ class FootballChallenge {
     if(this.drafts)return this.effects;
     this._practiceLevels=normalizeAbilityLevels(levels,this.highScore,this.extraTreeIds);
     Object.assign(this.effects,buildAbilityEffects(this._practiceLevels));
+    if(!this.effects.firstTouchRetry)this._firstTouchRetryBanked=false;
     if(this.active){
       this.lives=Math.min(this.maxLives,this.lives+Math.max(0,this.maxLives-this._practiceLifeCredit));
       this.touches=Math.min(this.maxTouches,this.touches+Math.max(0,this.effects.maxTouches-this._practiceTouchCredit));
@@ -247,8 +246,7 @@ class FootballChallenge {
     this._lastShot=null;this._lastTouchSpentFinal=false;
     this._switchFreeUsed=false;this._halfVolleyFreeUsed=false;this._boxRefundUsed=false;
     this._lastFrameEnd=0;this._directOutsideShot=false;
-    this._firstTimeQualified=false;this._firstTimeRescueUsed=false;this._firstTimeParryUntil=-Infinity;
-    this._recoveryUntil=-Infinity;this._recoveryTouchUsed=false;
+    this._firstTimeQualified=false;
     this._lastPhysicalTouchTime=-Infinity;this._lastTouchGentle=false;this._motion=null;this._motionObserved=false;
     this._throughGoalMouth=false;
   }
@@ -312,11 +310,7 @@ class FootballChallenge {
     this._lastTouchLeft=event.footId==='left';
     this._lastShot=event.shot===true?event:null;
     this._lastTouchInstepVolley=event.shot===true&&event.instep===true&&event.airborne===true;
-    const isAirborne=event.airborne??(event.position?.y>FB.ballRadius+.05);
-    const parryFinish=this.effects.firstTimeParry&&event.shot&&isAirborne&&this.time<=this._firstTimeParryUntil;
-    this._firstTimeQualified=!!event.shot&&!event.dragshot&&(this._physicalTouches===1||!!parryFinish);
-    if(parryFinish)this._firstTimeRescueUsed=true;
-    this._firstTimeParryUntil=-Infinity;
+    this._firstTimeQualified=!!event.shot&&!event.dragshot&&!continued&&this._physicalTouches===1;
 
     const point=event.position;
     this._lastTouchOutsideBox=outsidePenaltyArea(point);
@@ -324,9 +318,7 @@ class FootballChallenge {
     this._directOutsideShot=this._lastTouchOutsideBox&&!!event.shot;
     this._lastFrameEnd=0;
     if(!inWindow){
-      if(this.effects.freeRecoveryTouch&&!this._recoveryTouchUsed&&this.time<this._recoveryUntil){
-        this._recoveryTouchUsed=true;
-      }else if(this.effects.switchFree&&!this._switchFreeUsed&&this._lastShot?.switchShot){
+      if(this.effects.switchFree&&!this._switchFreeUsed&&this._lastShot?.switchShot){
         this._switchFreeUsed=true;
       }else if(this.effects.halfVolleyFree&&!this._halfVolleyFreeUsed&&this._lastShot?.halfVolley){
         this._halfVolleyFreeUsed=true;
@@ -348,22 +340,15 @@ class FootballChallenge {
     if(this.phase!=='live')return;
     this._lastFrameEnd=event.position?.z>0?1:-1;
     this._directOutsideShot=false;
-    this._recoveryUntil=this.time+RECOVERY_SECONDS;
     if(this.effects.woodworkCredit&&!this._woodworkUsed){
       this._woodworkUsed=true;
       this.touches=Math.min(this.maxTouches,this.touches+this.effects.woodworkCredit);
     }
   }
 
-  _keeperSave(event) {
+  _keeperSave() {
     this._lastFrameEnd=0;
     this._directOutsideShot=false;
-    this._firstTimeParryUntil=-Infinity;
-    if(!event.parry||this.phase!=='live')return;
-    this._recoveryUntil=this.time+RECOVERY_SECONDS;
-    if(this.effects.firstTimeParry&&this._firstTimeQualified&&!this._firstTimeRescueUsed){
-      this._firstTimeParryUntil=this.time+FIRST_TIME_PARRY_SECONDS;
-    }
   }
 
   _scoreGoal(offWoodwork,x,y) {
@@ -397,6 +382,7 @@ class FootballChallenge {
     this.lives=Math.min(this.maxLives,this.lives+healing);
     this._goalCarry={corner:corner&&!!e.cornerTouch,lastShot:finalStrike&&!!e.lastShotCarry};
     if(e.distanceProtection&&this._shotDistance>=DISTANCE_BANK_METERS)this._distanceProtected=true;
+    if(e.firstTouchRetry&&this._firstTimeQualified)this._firstTouchRetryBanked=true;
   }
 
   _resolve(outcome,offWoodwork=false,x=0,y=0) {
@@ -405,6 +391,8 @@ class FootballChallenge {
       this._scoreGoal(offWoodwork,x,y);
     }else if(outcome==='out'&&this._directOutsideShot&&this.effects.distanceProtection&&this._distanceProtected){
       this._distanceProtected=false;outcome='retry';
+    }else if(this._firstTouchRetryBanked){
+      this._firstTouchRetryBanked=false;outcome='retry';
     }else if(this.lives===1&&this._lastChanceRetries<this.effects.lastChance){
       this._lastChanceRetries++;outcome='retry';
     }else{
@@ -436,14 +424,13 @@ class FootballChallenge {
       }
       else if(event.type==='save'){
         if(event.caught&&this.phase==='live')return this._resolve('saved');
-        this._keeperSave(event);
+        this._keeperSave();
       }
       else if(event.type==='frame')this._frameHit(event);
       else if(event.type==='obstacle-deflection'){
         this._directOutsideShot=false;
         this._lastFrameEnd=0;
       }
-      else if(event.type==='bounce')this._firstTimeParryUntil=-Infinity;
     }
     this._motion=null;this._motionObserved=false;
     if(motion){
