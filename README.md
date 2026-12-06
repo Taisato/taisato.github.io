@@ -52,7 +52,7 @@ The two effects are independent. Disabling aberration removes world colour separ
 
 Open **Settings → Other → Credits** for the game and sound attribution and special thanks.
 
-**Settings → Other** also contains **Unlock trees and music** and **Reset progress**. Unlock trees and music opens every skill tree and all seven songs. The three milestone rares still require a personal best of 25, 50 and 75 goals respectively. Your selected deck and banked goals stay as they are. Reset progress clears your high score, unlocks, deck selections, banked goals, permanent upgrades and Freeroam loadout, then restarts an active 3 Touch run. Both actions ask for confirmation. Your settings and calibration survive a progress reset.
+**Settings → Other** also contains **Unlock trees and music** and **Reset progress**. Unlock trees and music opens every skill tree and all eight songs. The three milestone rares still require a personal best of 25, 50 and 75 goals respectively. Your selected deck and banked goals stay as they are. Reset progress clears your high score, unlocks, deck selections, banked goals, permanent upgrades and Freeroam loadout, then restarts an active 3 Touch run. Both actions ask for confirmation. Your settings and calibration survive a progress reset.
 
 In 3 Touch, listen to the wind when lining up a shot. The crosswind grows over the run. A gust can carry a long, lofted ball sideways, while a low drive stays closer to its original line. The goalkeeper judges the flight in the same wind.
 
@@ -64,7 +64,7 @@ Turn on **Shot Trace** to see the path the ball takes after each strike for up t
 
 ## Modes
 
-Devious Fellow composed and produced the seven-track soundtrack. Open the pause menu to see the current track. A song playing in 3 Touch keeps its place when you switch to Freeroam.
+Devious Fellow composed and produced the eight-track soundtrack. Chaft, Mellowdy and Singularity have equal chances in the regular run rotation. Open the pause menu to see the current track. A song playing in 3 Touch keeps its place when you switch to Freeroam.
 
 In **Settings → Audio → Soundtrack**, select a song you've heard to play it. It keeps playing when you close the menu. **Autoplay** shuffles your unlocked songs, playing each once before reshuffling. With one unlocked song, it repeats that song. Switch Autoplay off to finish the current song, or select **Stop** to return to the run soundtrack immediately. **Unlock trees and music** opens the entire album. The finale and credits retain their own music. Autoplay resumes afterward if it was enabled.
 

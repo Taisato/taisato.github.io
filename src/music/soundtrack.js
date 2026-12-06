@@ -7,10 +7,12 @@ const TRACKS = {
   hallaway:     {name:'Hallaway',     db:4},
   chaft:        {name:'Chaft',        db:1.5},
   mellowdy:     {name:'Mellowdy',     db:5},
+  singularity:  {name:'Singularity',  db:6},
   'golden-goal':{name:'Golden Goal',  db:1},
   vincortious:  {name:'Vincortious',  db:-8.5},
   deepending:   {name:'Deepending',   db:1.5}
 };
+const NEUTRAL_RUN_TRACKS=['chaft','mellowdy','singularity'];
 const MIX_HEADROOM=.48, FIRST_INTERLUDE=120, RETURNING_GAP=40, FADE_SECONDS=.65;
 const ENDING_DURATION=43.16;
 const SOUNDTRACK_TRACKS=Object.freeze(Object.entries(TRACKS).map(([id,{name}])=>Object.freeze({id,name})));
@@ -30,8 +32,7 @@ function chooseRegular(score,lowLives,history,last,random) {
   const winning=score>=25&&!struggling&&recent.filter(Boolean).length>=3;
   const options=[
     ['hallaway',struggling?9:score<18?3:1],
-    ['chaft',3],
-    ['mellowdy',3],
+    ...NEUTRAL_RUN_TRACKS.map(id=>[id,3]),
     ['golden-goal',winning?(score>=45?10:6):0]
   ];
   const pool=options.filter(([id,weight])=>weight>0&&id!==last);
@@ -294,7 +295,7 @@ class FootballSoundtrack {
         if(!this.heardTracks.has(id)){
           this.heardTracks.add(id);this.save();this.onLibrary();
         }
-        if(['hallaway','chaft','mellowdy','golden-goal'].includes(id))this.lastRegular=id;
+        if(NEUTRAL_RUN_TRACKS.includes(id)||id==='hallaway'||id==='golden-goal')this.lastRegular=id;
         this.begun=true;
       }
       this.announce(TRACKS[id].name);
