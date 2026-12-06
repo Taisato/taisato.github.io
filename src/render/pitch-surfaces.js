@@ -1,7 +1,6 @@
 import {FT} from '../../vendor/three.js';
 
-// field.js is imported after entering VR. Decode the two small repeating maps
-// together, before the first frame; the title screen never requests them.
+// Decode the repeating maps together after entering VR, before the first frame.
 async function decodeSurface(file) {
   if (typeof Image === 'undefined') return null;
   const url = new URL('../../assets/training/' + file, import.meta.url);
@@ -16,8 +15,8 @@ async function decodeSurface(file) {
   }
 }
 
-const [blades, enamel] = await Promise.all([
-  decodeSurface('cut-turf.webp'), decodeSurface('goal-enamel.png')
+const [matchTurf, blades, enamel] = await Promise.all([
+  decodeSurface('match-turf.webp'), decodeSurface('cut-turf.webp'), decodeSurface('goal-enamel.png')
 ]);
 
 function repeatingMap(image, colour, name) {
@@ -35,7 +34,12 @@ function repeatingMap(image, colour, name) {
 }
 
 export function makeTurfMap() {
-  return repeatingMap(blades, [50,111,31], 'Short-cut ryegrass');
+  // Lossless bake of the original seeded canvas, with its original repeat.
+  return repeatingMap(matchTurf, [47,112,26], 'Match turf');
+}
+
+export function makeRunoffMap() {
+  return repeatingMap(blades, [50,111,31], 'Run-off ryegrass');
 }
 
 export function makeGoalMap() {
@@ -44,4 +48,5 @@ export function makeGoalMap() {
   return map;
 }
 
-export const TURF_TILE_METRES = 4.5;
+export const TURF_TILE_METRES = 2.25;
+export const RUNOFF_TILE_METRES = 4.5;

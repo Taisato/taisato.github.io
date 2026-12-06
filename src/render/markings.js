@@ -127,7 +127,7 @@ float pitchPaintCoverage(vec2 point) {
 }
 `;
 
-function applyPitchPaint(material) {
+function applyPitchPaint(material,runoffMap) {
   const paint={value:new FT.Color(0xeaefd7)};
   const flood={value:new FT.Color(0xffffff)};
   const ambient={value:new FT.Color(0x000000)};
@@ -137,6 +137,7 @@ function applyPitchPaint(material) {
   const trainingLamp={value:0};
   const groundPresent={value:0};
   material.onBeforeCompile=shader=>{
+    shader.uniforms.uRunoffMap={value:runoffMap};
     shader.uniforms.uPitchPaint=paint;
     shader.uniforms.uPitchFlood=flood;
     shader.uniforms.uPitchAmbient=ambient;
@@ -147,7 +148,15 @@ function applyPitchPaint(material) {
     shader.uniforms.uGroundPresent=groundPresent;
     shader.vertexShader='varying vec2 vPitchPoint;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nvPitchPoint = position.xz;');
-    shader.fragmentShader=PITCH_PAINT_FRAGMENT+shader.fragmentShader.replace('#include <color_fragment>', `
+    shader.fragmentShader='uniform sampler2D uRunoffMap;\n'+PITCH_PAINT_FRAGMENT+shader.fragmentShader.replace('#include <map_fragment>', `
+      // Cells end at the painted boundary, each with its own metre-to-UV scale.
+      // Capture gradients before choosing a texture so even grazing rays filter cleanly.
+      vec2 turfDx=dFdx(vMapUv),turfDy=dFdy(vMapUv);
+      if(all(lessThanEqual(abs(vPitchPoint),uPitchExtent)))
+        diffuseColor *= textureGrad(map,vMapUv,turfDx,turfDy);
+      else
+        diffuseColor *= textureGrad(uRunoffMap,vMapUv,turfDx,turfDy);
+    `).replace('#include <color_fragment>', `
       #include <color_fragment>
       #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
         float bakedLight = max(.004, vColor.r);
@@ -163,10 +172,10 @@ function applyPitchPaint(material) {
       // Extend the same soft sky fill beneath traversable scenery, then let
       // the far field recede into its usual horizon.
       litGrass += uGroundPresent * grass * (.12 + .5*uPitchAmbient) * skyLight;
-      if (uGroundPresent < .5 && vPitchPoint.x < -32.0) {
+      if (uGroundPresent < .5 && abs(vPitchPoint.x - (${OPEN_OAK.x.toFixed(1)})) < 5.0) {
         // A soft offset crown and a tighter contact shadow keep the roots
         // seated in the same turf, without another draw or a shadow map.
-        vec2 root = vPitchPoint - vec2(${OPEN_OAK.x}, ${OPEN_OAK.z});
+        vec2 root = vPitchPoint - vec2(${OPEN_OAK.x.toFixed(1)}, ${OPEN_OAK.z.toFixed(1)});
         vec2 crown = (root - vec2(0.65,0.8)) * vec2(.26,.177);
         float shade = max(0.0,1.0-dot(crown,crown));
         float contact = max(0.0,1.0-dot(root,root)*.36);

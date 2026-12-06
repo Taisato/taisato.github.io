@@ -1,7 +1,11 @@
 import { SKY_OPTIONS, SURROUNDINGS_OPTIONS } from './config.js';
 
 const SETTINGS_KEY='first-touch.settings.v1';
-const DEFAULT_SETTINGS=Object.freeze({turnSpeed:1,hudHeight:0,vrResolution:1,chromatic:true,noise:true,graphicViolence:true,shotTrace:false,wind:'normal',windStrength:0,musicVolume:70,stadium:SKY_OPTIONS[0].id,surroundings:SURROUNDINGS_OPTIONS[0].id});
+const DEFAULT_SETTINGS=Object.freeze({turnMode:'smooth',turnSpeed:1,hudHeight:0,vrResolution:1,chromatic:true,noise:true,graphicViolence:true,shotTrace:false,wind:'normal',windStrength:0,musicVolume:70,stadium:SKY_OPTIONS[0].id,surroundings:SURROUNDINGS_OPTIONS[0].id});
+export const SNAP_ANGLE=45;
+export const TURN_MODES=Object.freeze([
+ {id:'smooth',label:'Smooth'},{id:'snap',label:`Snap ${SNAP_ANGLE}°`},{id:'off',label:'Off'}
+].map(Object.freeze));
 const TURN_SPEED=Object.freeze({min:.25,max:4,step:.25});
 const HUD_HEIGHT=Object.freeze({min:-2,max:4,step:.5});
 const WIND_STRENGTH=Object.freeze({min:0,max:100,step:10});
@@ -31,6 +35,7 @@ function normalizeSettings(value){
  const speed=typeof source.turnSpeed==='number'&&Number.isFinite(source.turnSpeed)?source.turnSpeed:DEFAULT_SETTINGS.turnSpeed;
  const stadium=source.stadium==='mint'?'lime':source.stadium;
  return {
+  turnMode:TURN_MODES.some(option=>option.id===source.turnMode)?source.turnMode:DEFAULT_SETTINGS.turnMode,
   turnSpeed:Math.max(TURN_SPEED.min,Math.min(TURN_SPEED.max,Math.round(speed/TURN_SPEED.step)*TURN_SPEED.step)),
   hudHeight:normalizeHUDHeight(source.hudHeight),
   vrResolution:VR_RESOLUTION_OPTIONS.some(option=>option.scale===source.vrResolution)?source.vrResolution:DEFAULT_SETTINGS.vrResolution,

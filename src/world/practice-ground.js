@@ -2,6 +2,7 @@ import {FT} from '../../vendor/three.js';
 import {FB} from '../config.js';
 import {perimeterFloodlight,pitchFloodlight} from '../render/markings.js';
 import {finishes,getSceneryMaps} from '../render/scenery-materials.js';
+import {sceneryLightUniforms,sceneryVertexLight} from '../render/scenery-light.js';
 import {buildLoneOak} from './lone-oak.js';
 import {buildGrove} from './training-grove.js';
 import {buildBoundary} from './training-fence.js';
@@ -97,9 +98,7 @@ function makeGround(field,name,build,hasLamps=false) {
   const material=new FT.ShaderMaterial({
     uniforms:{
       grainMap:{value:grainMap},plantMap:{value:plantMap},
-      sky:{value:field.skyLight.color},ground:{value:field.skyLight.groundColor},
-      key:{value:field.keyLight.color},fill:{value:field.fillLight.color},horizon:field.pitchLighting.horizon,
-      runoff:field.pitchLighting.ambient,pitch:field.pitchLighting.flood,trainingLamp:field.pitchLighting.trainingLamp
+      ...sceneryLightUniforms(field),pitch:field.pitchLighting.flood
     },
     vertexShader:`
       attribute vec4 tint;
@@ -107,23 +106,17 @@ function makeGround(field,name,build,hasLamps=false) {
       attribute float bankEdge;
       attribute vec2 grainUV,finishStyle;
       varying vec4 detail;
-      uniform vec3 sky,ground,key,fill,horizon,runoff,pitch;
-      uniform float trainingLamp;
+      uniform vec3 pitch;
+      ${sceneryVertexLight}
       varying vec3 litColour;
       void main(){
         float spill=lightWeights.w;
-        vec3 hemi=mix(ground,sky,lightWeights.x);
-        vec3 fieldLight=hemi*.55+key*(.56*lightWeights.y)+fill*(.20*lightWeights.z);
-        vec3 skylight=hemi*.27+runoff*(.70+.85*lightWeights.x);
-        vec3 lighting=mix(skylight,fieldLight,spill);
-        vec2 beam=(position.xz-vec2(-35.6,-47.0))*vec2(.10,.13);
-        float local=max(0.0,1.0-dot(beam,beam));
-        lighting+=trainingLamp*local*local*vec3(.8,.38,.09);
+        vec3 lighting=sceneryIrradiance(lightWeights,position.xz);
         vec3 solid=tint.rgb*mix(vec3(1.0),lighting,tint.a);
         vec3 turf=vec3(.020,.110,.008)*pitch*spill+vec3(.080)*runoff*(1.0-spill);
         litColour=mix(solid,turf,bankEdge);
         vec4 eye=modelViewMatrix*vec4(position,1.0);
-        float haze=smoothstep(22.0,112.0,length(eye.xyz))*(.15+.34*(1.0-spill))*tint.a;
+        float haze=sceneryHaze(eye.xyz,spill)*tint.a;
         litColour=mix(litColour,horizon,haze);
         detail=vec4(grainUV,finishStyle.x,finishStyle.y*(1.0/255.0)*tint.a*(1.0-haze));
         gl_Position=projectionMatrix*eye;

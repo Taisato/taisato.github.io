@@ -17,19 +17,13 @@ function box(builder,x0,y0,z0,x1,y1,z1,color,slope=0){
 const postWood=[0x605340,0x574c3c,0x625543,0x594e40,0x665848];
 const railWood=[0x665845,0x61513f,0x6a5944,0x5d503e,0x645440];
 
-function fadeTowardHalfway(color,z) {
-  const t=Math.max(0,Math.min(1,(-z-10)/20));
-  const f=.28+.72*t*t*(3-2*t);
-  return Math.round((color>>16)*f)<<16 | Math.round((color>>8&255)*f)<<8 | Math.round((color&255)*f);
-}
-
 function post(builder,x,z,i,terminal){
   const width=terminal ? .26 : .205,half=width/2;
   const height=(terminal ? 1.22 : 1.13)+[0,.045,-.025,.018,-.015,.035][i%6];
   const ring=(y,h)=>[[x-h,y,z+h],[x+h,y,z+h],[x+h,y,z-h],[x-h,y,z-h]];
   const bottom=ring(-.035,half), shoulder=ring(height-.055,half), top=ring(height,half-.027);
-  const side=fadeTowardHalfway(postWood[i%postWood.length],z);
-  const cut=fadeTowardHalfway(0x756854,z);
+  const side=postWood[i%postWood.length];
+  const cut=0x756854;
   for(let j=0;j<4;j++){
     const k=(j+1)%4;
     builder.quad(bottom[j],bottom[k],shoulder[k],shoulder[j],side);
@@ -51,7 +45,7 @@ function fenceRun(builder,x0,z0,x1,z1,bays,seed,omitFirst=false){
     const t=n+(n===bays?0:ply[i%ply.length]);
     const x=x0+t*dx,z=z0+t*dz;
     for(let row=0;row<boards.length;row++){
-      const y=boards[row],color=fadeTowardHalfway(railWood[(i+2*row)%railWood.length],(z+prevZ)*.5);
+      const y=boards[row],color=railWood[(i+2*row)%railWood.length];
       if(endLine){
         box(builder,prevX+.075,y,z+.025,x-.075,y+.12,z+.105,color);
       }else{

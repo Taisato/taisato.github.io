@@ -1,4 +1,6 @@
 import {FT} from '../../vendor/three.js';
+import {pitchFloodlight} from '../render/markings.js';
+import {sceneryLightUniforms,sceneryVertexLight} from '../render/scenery-light.js';
 
 // The open stretch of the west touchline gives access to the bleachers.
 const rails=[
@@ -77,27 +79,48 @@ function diamondWire(){
 }
 
 export function createFenceFabric(field){
-  const position=[],uv=[],colours=[],indices=[];
-  const wire=new FT.Color(0x424f50).toArray();
-  function stretch([x0,z0],[x1,z1],low,high){
-    const i=position.length/3, length=Math.hypot(x1-x0,z1-z0);
-    position.push(x0,low,z0,x1,low,z1,x1,high,z1,x0,high,z0);
-    uv.push(0,0,length/.18,0,length/.18,(high-low)/.22,0,(high-low)/.22);
-    for(let j=0;j<4;j++)colours.push(...wire);
-    indices.push(i,i+1,i+2,i,i+2,i+3);
+  const position=[],uv=[],lightWeights=[],indices=[];
+  const keyDirection=field.keyLight.position.clone().normalize();
+  const fillDirection=field.fillLight.position.clone().normalize();
+  function stretch([x0,z0],[x1,z1],low,high,bays){
+    const dx=x1-x0,dz=z1-z0,length=Math.hypot(dx,dz);
+    // Both sides share the average response of the two rounded diagonal wires.
+    // Interpolate at each post so the lamp and the halfway fade follow the frame.
+    const facing=light=>Math.round(255*(.24+.32*Math.abs((dz*light.x-dx*light.z)/length)));
+    const key=facing(keyDirection),fill=facing(fillDirection);
+    for(let n=0;n<=bays;n++){
+      const t=n/bays,x=x0+dx*t,z=z0+dz*t,i=position.length/3;
+      position.push(x,low,z,x,high,z);
+      uv.push(t*length/.18,0,t*length/.18,(high-low)/.22);
+      const spill=Math.round(255*pitchFloodlight(x,z));
+      lightWeights.push(150,key,fill,spill,150,key,fill,spill);
+      if(n)indices.push(i-2,i,i+1,i-2,i+1,i-1);
+    }
   }
-  for(const {a,b} of rails)stretch(a,b,.055,railHeight);
-  stretch(gate.a,gate.b,.13,1.43);
+  for(const {a,b,bays} of rails)stretch(a,b,.055,railHeight,bays);
+  stretch(gate.a,gate.b,.13,1.43,1);
   const geometry=new FT.BufferGeometry();
   geometry.setAttribute('position',new FT.BufferAttribute(new Float32Array(position),3));
   geometry.setAttribute('uv',new FT.BufferAttribute(new Float32Array(uv),2));
-  geometry.setAttribute('color',new FT.BufferAttribute(new Float32Array(colours),3));
+  geometry.setAttribute('lightWeights',new FT.BufferAttribute(new Uint8Array(lightWeights),4,true));
   geometry.setIndex(indices);geometry.computeBoundingSphere();
   const material=new FT.MeshBasicMaterial({
-    map:diamondWire(),vertexColors:true,transparent:true,opacity:.84,
+    map:diamondWire(),color:0x5c6b6a,transparent:true,opacity:.84,
     side:2,forceSinglePass:true,depthWrite:false,toneMapped:false
   });
-  material.color=field.keyLight.color;
+  material.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,sceneryLightUniforms(field),{wireAlbedo:{value:material.color}});
+    shader.vertexShader=`${sceneryVertexLight}
+      attribute vec4 lightWeights;
+      uniform vec3 wireAlbedo;
+      varying vec3 wireTint;
+    `+shader.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
+      vec3 litWire=wireAlbedo*sceneryIrradiance(lightWeights,position.xz);
+      wireTint=mix(litWire,horizon,sceneryHaze(mvPosition.xyz,lightWeights.w));`);
+    shader.fragmentShader='varying vec3 wireTint;\n'+shader.fragmentShader.replace(
+      '#include <color_fragment>','diffuseColor.rgb=wireTint;');
+  };
+  material.customProgramCacheKey=()=> 'perimeter-wire-lighting';
   const mesh=new FT.Mesh(geometry,material);
   mesh.name='Perimeter chain-link';
   mesh.userData.surface='wire';

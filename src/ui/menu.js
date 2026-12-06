@@ -1,6 +1,6 @@
 import { FT } from "../../vendor/three.js";
 import {SKY_OPTIONS,SURROUNDINGS_OPTIONS} from '../config.js';
-import {DEFAULT_SETTINGS,HUD_HEIGHT,WIND_STRENGTH,MUSIC_VOLUME,VR_RESOLUTION_OPTIONS,formatHUDHeight,normalizeHUDHeight,normalizeWindStrength,normalizeMusicVolume} from '../settings.js';
+import {DEFAULT_SETTINGS,TURN_MODES,HUD_HEIGHT,WIND_STRENGTH,MUSIC_VOLUME,VR_RESOLUTION_OPTIONS,formatHUDHeight,normalizeHUDHeight,normalizeWindStrength,normalizeMusicVolume} from '../settings.js';
 import {UI,panel,label,creditLine,tracked,brand,button,shape} from './theme.js';
 import {createInterfaceMaterial, createOpticalMaterial} from '../render/optics.js';
 import {abilityPages,BASE_TREES,drawAbilitySwitcher,drawUnlockMark,UNLOCK_GOLD} from './ability-switcher.js';
@@ -53,6 +53,7 @@ class FootballInterface {
  }
  setSettings(settings={}){
   const next={turnSpeed:Number.isFinite(settings.turnSpeed)?Math.max(.25,Math.min(4,settings.turnSpeed)):this.settings.turnSpeed,
+   turnMode:TURN_MODES.some(option=>option.id===settings.turnMode)?settings.turnMode:this.settings.turnMode,
    hudHeight:Number.isFinite(settings.hudHeight)?normalizeHUDHeight(settings.hudHeight):this.settings.hudHeight,
    vrResolution:VR_RESOLUTION_OPTIONS.some(option=>option.scale===settings.vrResolution)?settings.vrResolution:this.settings.vrResolution,
    chromatic:typeof settings.chromatic==='boolean'?settings.chromatic:this.settings.chromatic,noise:typeof settings.noise==='boolean'?settings.noise:this.settings.noise,
@@ -63,7 +64,7 @@ class FootballInterface {
    musicVolume:Number.isFinite(settings.musicVolume)?normalizeMusicVolume(settings.musicVolume):this.settings.musicVolume,
    stadium:SKY_OPTIONS.some(option=>option.id===settings.stadium)?settings.stadium:this.settings.stadium,
    surroundings:SURROUNDINGS_OPTIONS.some(option=>option.id===settings.surroundings)?settings.surroundings:this.settings.surroundings};
-  const key=[next.turnSpeed,next.hudHeight,next.vrResolution,next.chromatic,next.noise,next.graphicViolence,next.shotTrace,next.wind,next.windStrength,next.musicVolume,next.stadium,next.surroundings].join('|');if(key===this.settingsKey)return;this.settingsKey=key;this.settings=next;
+  const key=[next.turnMode,next.turnSpeed,next.hudHeight,next.vrResolution,next.chromatic,next.noise,next.graphicViolence,next.shotTrace,next.wind,next.windStrength,next.musicVolume,next.stadium,next.surroundings].join('|');if(key===this.settingsKey)return;this.settingsKey=key;this.settings=next;
   const artworkChanged=setMenuGraphics(next);
   if(this.visible&&(this.page==='settings'||this.page==='main'&&artworkChanged))this.drawMenu();
  }
@@ -154,12 +155,16 @@ class FootballInterface {
    return rows;
   }
   if(this.category==='gameplay'){
-   const rows=[step('Turn speed',s.turnSpeed+'×',
-    {id:'turn-down',label:'−',disabled:s.turnSpeed<=.25},{id:'turn-up',label:'+',disabled:s.turnSpeed>=4}),
-    step('HUD height',formatHUDHeight(s.hudHeight),
+   const i=TURN_MODES.findIndex(option=>option.id===s.turnMode),n=TURN_MODES.length;
+   const rows=[step('Stick turning',TURN_MODES[i].label,
+    {id:'turn-mode-prev',label:'‹',turnMode:TURN_MODES[(i+n-1)%n].id},
+    {id:'turn-mode-next',label:'›',turnMode:TURN_MODES[(i+1)%n].id})];
+   if(s.turnMode==='smooth')rows.push(step('Turn speed',s.turnSpeed+'×',
+    {id:'turn-down',label:'−',disabled:s.turnSpeed<=.25},{id:'turn-up',label:'+',disabled:s.turnSpeed>=4}));
+   rows.push(step('HUD height',formatHUDHeight(s.hudHeight),
      {id:'hud-height-down',label:'−',disabled:s.hudHeight<=HUD_HEIGHT.min},
      {id:'hud-height-up',label:'+',disabled:s.hudHeight>=HUD_HEIGHT.max}),
-    toggle('toggle-shot-trace','Shot Trace',s.shotTrace,'Shows your shot’s path for 2.5 seconds.'),action('calibrate','Calibrate')];
+    toggle('toggle-shot-trace','Shot Trace',s.shotTrace,'Shows your shot’s path for 2.5 seconds.'),action('calibrate','Calibrate'));
    if(freeroam)rows.push(action('abilities','Abilities'),action('obstacles','Obstacles'));
    return rows;
   }
@@ -388,6 +393,7 @@ class FootballInterface {
   }
   if(target?.category){this.callbacks['settings-category']?.(target.category);return;}
   if(target?.scale){this.callbacks['vr-resolution']?.(target.scale);return;}
+  if(target.turnMode){this.callbacks['turn-mode']?.(target.turnMode);return;}
   if(target?.abilityId){this.callbacks['ability-level']?.(target.abilityId,target.level);return;}
   if(target.trackId){this.callbacks['preview-track']?.(target.trackId);return;}
   if(target.obstacle){this.callbacks['spawn-obstacle']?.(target.obstacle);return;}

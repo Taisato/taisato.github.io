@@ -1,8 +1,11 @@
 import { FT } from "../../vendor/three.js";
 import { FB, footballClamp } from "../config.js";
+import { DEFAULT_SETTINGS, SNAP_ANGLE } from "../settings.js";
 import { calibrationProfile, readCalibration, saveCalibration } from "./calibration-storage.js";
 import { PitchWalk } from "./pitch-walk.js";
 import { createInterfaceMaterial } from "../render/optics.js";
+
+const VR_BOOT_DROP=.05;
 
 function xrPose(frame,space,base) {
   if(frame&&space&&base)try{return frame.getPose(space,base);}catch{}
@@ -53,6 +56,7 @@ class FootballControls {
       if(selection)selection.ended=true;
     };
     this.edges={ball:false,menu:false,calibrate:false};this.left={x:0,y:0};this.turn=0;this.turnSpeedMultiplier=1;this.speedMultiplier=1;this.sprint=false;
+    this.turnMode=DEFAULT_SETTINGS.turnMode;this.snapArmed=false;
     this.hands=['left','right'].map((name,index)=>{
       const visual=field.makeFoot(name);scene.add(visual.root);visual.root.visible=false;
       const collider=this.colliderFor(visual);
@@ -180,6 +184,7 @@ class FootballControls {
   readControllerInput(hand,source) {
     const pad=source.gamepad,connected=hand.source!==source;
     if(connected){
+      if(hand.name==='right')this.snapArmed=false;
       if(hand.source)this._xrMenuSelections.delete(hand.source);
       this.requireCalibrationRelease();hand.ready=false;hand.hasPose=false;hand.hasRayGrip=false;hand.poseAge=Infinity;
       // A newly attached controller may already be held. Start from its live
@@ -578,10 +583,20 @@ class FootballControls {
   move(dt,blocked) {
     this.refreshHead();
     this.previousRunBonusTravel.copy(this.runBonusTravel);
-    if(blocked||!this.poseValid||!this.isCalibrated||(!this.desktop&&this.calibration.awaitRelease)){
+    const canMove=!blocked&&this.poseValid&&this.isCalibrated&&(this.desktop||!this.calibration.awaitRelease);
+    const turnMagnitude=Math.abs(this.turn);
+    if(turnMagnitude<=.25)this.snapArmed=true;
+    else if(!canMove||this.turnMode!=='snap')this.snapArmed=false;
+    if(!canMove){
       this.velocity.set(0,0,0);this.runBonusSpeed=0;this.followFloor(dt);return;
     }
-    const yaw=-this.turn*FB.turnSpeed*this.turnSpeedMultiplier*dt;
+    let yaw=0;
+    if(this.turnMode==='smooth')yaw=-this.turn*FB.turnSpeed*this.turnSpeedMultiplier*dt;
+    else if(this.turnMode==='snap'&&this.snapArmed&&turnMagnitude>=.65){
+      this.snapArmed=false;yaw=-Math.sign(this.turn)*SNAP_ANGLE*Math.PI/180;
+      // Rebase both boots at the new heading. The jump must never become a kick.
+      for(const hand of this.hands)hand.ready=false;
+    }
     if(Math.abs(yaw)>1e-6){
       this.temp.copy(this.headWorld);this.rig.rotation.y+=yaw;this.rig.updateWorldMatrix(false,false);
       this.temp2.copy(this.headLocal).applyMatrix4(this.rig.matrixWorld);
@@ -683,10 +698,13 @@ class FootballControls {
       const capsuleClearance=hand.foot.radius+hand.foot.halfLength*Math.abs(this.footAxis.y)-this.contactOffset.y+.005;
       const clearance=hand.foot.contactShape?(hand.visual.groundClearance?.(hand.frameTargetOrientation)||hand.neutralHeight):Math.max(.085,capsuleClearance,hand.visual.groundClearance?.(hand.frameTargetOrientation)||0);
       const minimumAnkle=this.localFloor(this.temp.x,this.temp.z)+clearance-this.floorPenetration-(hand.foot.contactShape ? .002 : 0);
-      this.temp.y=Math.max(minimumAnkle,this.temp.y);
+      // Lower the playable pose in world space after sampling the swing. The
+      // same correction applies to a new stance and a previously saved grip.
+      const drop=this.desktop?0:VR_BOOT_DROP;
+      this.temp.y=Math.max(minimumAnkle,this.temp.y-drop);
       // At the 20 cm limit, keep the ankle inside the same fixed reach.
       // Above that limit, this leaves controller translation and rotation untouched.
-      const rise=this.temp.y-hand.worldPosition.y;
+      const rise=this.temp.y-(hand.worldPosition.y-drop);
       if(Math.abs(rise)>profile.length+.0001){this.resetFootHistory(hand);hand.foot.enabled=false;hand.visual.root.visible=false;hand.ready=false;continue;}
       const dx=this.temp.x-hand.worldPosition.x,dz=this.temp.z-hand.worldPosition.z;
       const horizontalSquared=dx*dx+dz*dz,maxHorizontalSquared=Math.max(0,profile.length*profile.length-rise*rise);

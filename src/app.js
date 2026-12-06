@@ -1,5 +1,5 @@
 import { FT } from "../vendor/three.js";
-import { FB, EXPLORE_LIMITS, footballClamp, BASE_GAME_GOALS, SKY_OPTIONS, CHALLENGE_SKIES, SURROUNDINGS_OPTIONS } from "./config.js";
+import { FB, EXPLORE_LIMITS, footballClamp, openPitchWestLimit, BASE_GAME_GOALS, SKY_OPTIONS, CHALLENGE_SKIES, SURROUNDINGS_OPTIONS } from "./config.js";
 import { FootballField } from "./world/field.js";
 import { FootballSky } from "./world/sky.js";
 import { FootballPhysics, challengeWindStrength } from "./physics/ball.js";
@@ -28,7 +28,7 @@ import { FootballAudio } from "./audio.js";
 import { prepareStartupAudio } from "./audio/startup.js";
 import { FootballSoundtrack, soundtrackStorageKey } from "./music/soundtrack.js";
 import { FootballCreditsRoll } from "./ui/credits-roll.js";
-import { TURN_SPEED, HUD_HEIGHT, WIND_STRENGTH, MUSIC_VOLUME, formatHUDHeight, VR_RESOLUTION_OPTIONS, normalizeSettings, readSettings, saveSettings } from "./settings.js";
+import { TURN_MODES, TURN_SPEED, HUD_HEIGHT, WIND_STRENGTH, MUSIC_VOLUME, formatHUDHeight, VR_RESOLUTION_OPTIONS, normalizeSettings, readSettings, saveSettings } from "./settings.js";
 import { warmImpactRendering } from "./render/impact-warmup.js";
 
 const PRACTICE_STORAGE = 'first-touch.practice-abilities.v1';
@@ -120,6 +120,7 @@ class FootballApp {
       progression:()=>this.setMenuPage('progression'),'progression-back':()=>this.setMenuPage('main'),
       'deck-swap':(outId,inId)=>this.swapDeck(outId,inId),'stat-buy':key=>this.buyStat(key),
       'tree-buy':()=>this.buyRandomTree(),
+      'turn-mode':mode=>this.changeSettings({turnMode:mode}),
       'turn-down':()=>this.changeSettings({turnSpeed:this.settings.turnSpeed-TURN_SPEED.step}),
       'turn-up':()=>this.changeSettings({turnSpeed:this.settings.turnSpeed+TURN_SPEED.step}),
       'hud-height-down':()=>this.changeSettings({hudHeight:this.settings.hudHeight-HUD_HEIGHT.step}),
@@ -165,7 +166,7 @@ class FootballApp {
       modes:document.querySelector('#mode-select'),freeroam:document.querySelector('#mode-freeroam'),challenge:document.querySelector('#mode-challenge'),
       pauseLabel:document.querySelector('#pause-label'),pauseScore:document.querySelector('#pause-score'),
       settings:menuPages.settingsButton,
-      turnSpeed:document.querySelector('#turn-speed'),turnSpeedValue:document.querySelector('#turn-speed-value'),
+      turnMode:document.querySelector('#turn-mode'),turnSpeed:document.querySelector('#turn-speed'),turnSpeedValue:document.querySelector('#turn-speed-value'),
       hudHeight:document.querySelector('#hud-height'),hudHeightValue:document.querySelector('#hud-height-value'),
       chromatic:document.querySelector('#toggle-chromatic'),noise:document.querySelector('#toggle-noise'),wind:document.querySelector('#toggle-wind'),
       windControls:document.querySelector('#freeroam-wind-controls'),windStrength:document.querySelector('#wind-strength'),windValue:document.querySelector('#wind-strength-value'),
@@ -176,6 +177,7 @@ class FootballApp {
       stadium:document.querySelector('#stadium'),stadiumRow:document.querySelector('#freeroam-stadium-row'),
       surroundings:document.querySelector('#surroundings'),surroundingsRow:document.querySelector('#freeroam-surroundings-row')};
     this.ui.stadium.append(...SKY_OPTIONS.map(sky=>new Option(sky.name,sky.id)));
+    this.ui.turnMode.append(...TURN_MODES.map(({id,label})=>new Option(label,id)));
     this.ui.surroundings.append(...SURROUNDINGS_OPTIONS.map(option=>new Option(option.name,option.id)));
     this.ui.vrResolution.append(...VR_RESOLUTION_OPTIONS.map(({scale,label})=>new Option(label,String(scale))));
     this.abilitySwitcher=new FootballAbilitySwitcher(document.querySelector('#abilities-page'),{
@@ -215,6 +217,7 @@ class FootballApp {
     });
     on(this.ui.freeroam,'click',()=>this.selectMode('freeroam'));on(this.ui.challenge,'click',()=>this.selectMode('challenge'));
     on(this.ui.turnSpeed,'input',()=>this.changeSettings({turnSpeed:Number(this.ui.turnSpeed.value)}));
+    on(this.ui.turnMode,'change',()=>this.changeSettings({turnMode:this.ui.turnMode.value}));
     on(this.ui.hudHeight,'input',()=>this.changeSettings({hudHeight:this.ui.hudHeight.valueAsNumber}));
     on(this.ui.chromatic,'click',()=>this.changeSettings({chromatic:!this.settings.chromatic}));
     on(this.ui.noise,'click',()=>this.changeSettings({noise:!this.settings.noise}));
@@ -289,6 +292,7 @@ class FootballApp {
       if(!settings.graphicViolence)this.keeperBlood.clear();
     }
     if(this.mode==='freeroam')this.applyModeSky();
+    this.controls.turnMode=settings.turnMode;
     this.controls.turnSpeedMultiplier=settings.turnSpeed;this.optics.setEffects(settings);this.syncWindSound();
     this.soundtrack.setVolume(settings.musicVolume);
     this.ui.musicVolume.value=String(settings.musicVolume);
@@ -296,6 +300,8 @@ class FootballApp {
     this.ui.musicValue.value=settings.musicVolume+'%';
     for(const material of [this.interface.root.material,this.calibrationPanel.mesh.material,this.hud.mesh.material,this.rewardPicker.root.material])setOpticalEffects(material,settings);
     this.interface.setSettings(settings);
+    this.ui.turnMode.value=settings.turnMode;
+    this.ui.turnSpeed.parentElement.hidden=this.ui.turnSpeed.disabled=settings.turnMode!=='smooth';
     this.ui.turnSpeed.value=String(settings.turnSpeed);
     this.ui.turnSpeed.setAttribute('aria-valuetext',settings.turnSpeed+' times');
     this.ui.turnSpeedValue.value=settings.turnSpeed+'×';this.ui.turnSpeedValue.textContent=settings.turnSpeed+'×';
@@ -321,7 +327,7 @@ class FootballApp {
   }
   changeSettings(patch) {
     const next=normalizeSettings({...this.settings,...patch}),old=this.settings;
-    if(next.turnSpeed===old.turnSpeed&&next.hudHeight===old.hudHeight&&next.chromatic===old.chromatic&&next.noise===old.noise&&next.graphicViolence===old.graphicViolence&&
+    if(next.turnMode===old.turnMode&&next.turnSpeed===old.turnSpeed&&next.hudHeight===old.hudHeight&&next.chromatic===old.chromatic&&next.noise===old.noise&&next.graphicViolence===old.graphicViolence&&
       next.wind===old.wind&&next.windStrength===old.windStrength&&next.musicVolume===old.musicVolume&&next.stadium===old.stadium&&next.surroundings===old.surroundings&&next.shotTrace===old.shotTrace&&next.vrResolution===old.vrResolution)return;
     this.settings=next;this.applySettings();saveSettings(next);
   }
@@ -797,8 +803,9 @@ class FootballApp {
       this.spawnPoint.copy(this.controls.headWorld).addScaledVector(this.controls.forward,.72);
       const extended=scenery&&!scenery.openPitch;
       const side=extended?EXPLORE_LIMITS.halfWidth:(scenery&&Math.abs(this.practicePlayer.x)>FB.halfWidth?FB.halfWidth+5:FB.halfWidth-.5);
-      this.spawnPoint.x=footballClamp(this.spawnPoint.x,-side,side);
       this.spawnPoint.z=footballClamp(this.spawnPoint.z,extended?EXPLORE_LIMITS.backZ:-FB.halfLength+.7,-FB.freeroamSpawnInset);
+      const west=scenery?.openPitch&&this.practicePlayer.x < -FB.halfWidth?openPitchWestLimit(this.spawnPoint.z):-side;
+      this.spawnPoint.x=footballClamp(this.spawnPoint.x,west,side);
       this.spawnPoint.y=FB.ballRadius+.025;
       if(scenery){
         // Keep the ball on the player's side of a fence or shed wall when recalled.
