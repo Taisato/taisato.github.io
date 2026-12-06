@@ -58,23 +58,22 @@ export function buildBeaconTower(builder){
 
 // Camera-facing haloes have a world-space radius so both eyes see the light
 // at the same depth. Opaque roofs and trees can still occlude each light.
-export function createOutpostHalos(){
+export function createSceneryHalos(name,emit){
   const position=[],corners=[],colours=[],aim=[],indices=[];
+  let maxRadius=0;
   function halo(centre,radius,color,strength,direction){
+    maxRadius=Math.max(maxRadius,radius);
     const i=position.length/3,linear=new FT.Color(color).toArray();
     for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
       position.push(...centre);corners.push(u,v,radius);colours.push(...linear,strength);aim.push(...direction);
     }
     indices.push(i,i+1,i+2,i,i+2,i+3);
   }
-  halo(beacon,1.10,0xff2926,.48,[0,0,0]);
-  halo(outpostLamps.flood,3.8,0xffedc4,.22,[1,-.24,0]);
-  halo(outpostLamps.dugout,.90,0xffd186,.22,[1,0,0]);
-  halo(outpostLamps.hut,.83,0xffc674,.33,[0,0,1]);
+  emit(halo);
   const geometry=new FT.BufferGeometry();
   for(const [name,data,size] of [['position',position,3],['corner',corners,3],['tint',colours,4],['aim',aim,3]])
     geometry.setAttribute(name,new FT.BufferAttribute(new Float32Array(data),size));
-  geometry.setIndex(indices);geometry.computeBoundingSphere();geometry.boundingSphere.radius+=3.8;
+  geometry.setIndex(indices);geometry.computeBoundingSphere();geometry.boundingSphere.radius+=maxRadius;
   const material=new FT.ShaderMaterial({
     transparent:true,depthWrite:false,toneMapped:false,
     vertexShader:`
@@ -101,6 +100,15 @@ export function createOutpostHalos(){
       }`
   });
   const mesh=new FT.Mesh(geometry,material);
-  mesh.name='Outpost lamp haloes';mesh.renderOrder=-2;
+  mesh.name=name;mesh.renderOrder=-2;
   return mesh;
+}
+
+export function createOutpostHalos(){
+  return createSceneryHalos('Outpost lamp haloes',halo=>{
+    halo(beacon,1.10,0xff2926,.48,[0,0,0]);
+    halo(outpostLamps.flood,3.8,0xffedc4,.22,[1,-.24,0]);
+    halo(outpostLamps.dugout,.90,0xffd186,.22,[1,0,0]);
+    halo(outpostLamps.hut,.83,0xffc674,.33,[0,0,1]);
+  });
 }

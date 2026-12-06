@@ -12,6 +12,8 @@ import {buildPineFenceFrame,createFenceFabric} from './pine-fence.js';
 import {buildOutpostForest} from './outpost-forest.js';
 import {buildOutpostBuildings} from './outpost-buildings.js';
 import {buildBeaconTower,createOutpostHalos} from './outpost-tower.js';
+import {buildTerraceLayout} from './terrace-layout.js';
+import {buildTerraceVerge,buildTerraceMast,createTerraceHalos} from './terrace-verge.js';
 
 // Each facet stores its response to the fixed pitch lights. A sky change only
 // changes their colours. All opaque finishes share a single draw.
@@ -30,6 +32,14 @@ function makeGround(field,name,build,hasLamps=false) {
     finish(null);
   }
   const palette=new Map();
+  function linearTint(colour){
+    let rgb=palette.get(colour);
+    if(!rgb){
+      rgb=new FT.Color(colour).toArray().map(v=>Math.round(v*65535));
+      palette.set(colour,rgb);
+    }
+    return rgb;
+  }
   const keyDirection=field.keyLight.position.clone().normalize();
   const fillDirection=field.fillLight.position.clone().normalize();
   const sideA=new FT.Vector3(),sideB=new FT.Vector3(),normal=new FT.Vector3();
@@ -57,17 +67,14 @@ function makeGround(field,name,build,hasLamps=false) {
     const sky=Math.round(255*(leafBounce+(1-leafBounce)*(normal.y*.5+.5)));
     const key=Math.round(255*(leafBounce+(1-leafBounce)*Math.max(0,normal.dot(keyDirection))));
     const fill=Math.round(255*(leafBounce+(1-leafBounce)*Math.max(0,normal.dot(fillDirection))));
-    let rgb=palette.get(colour);
-    if(!rgb){
-      rgb=new FT.Color(colour).toArray().map(v=>Math.round(v*65535));
-      palette.set(colour,rgb);
-    }
+    const faceTint=linearTint(colour);
     const start=positions.length/3;
-    for(const [x,y,z,shade=1,selfLit=0] of d?[a,b,c,d]:[a,b,c]){
+    for(const [x,y,z,shade=1,selfLit=0,localTint] of d?[a,b,c,d]:[a,b,c]){
       positions.push(x,y,z);
       uv.push((x*along.x+y*along.y+z*along.z)*style.uScale,
         (x*across.x+y*across.y+z*across.z)*style.vScale);
       styles.push(style.channel,style.gain);
+      const rgb=localTint===undefined?faceTint:linearTint(localTint);
       colours.push(Math.round(rgb[0]*shade),Math.round(rgb[1]*shade),Math.round(rgb[2]*shade));
       if(hasLamps)colours.push(Math.round((1-selfLit)*65535));
       const outside=Math.max(0,Math.abs(x)-FB.halfWidth,-z-FB.halfLength);
@@ -173,5 +180,28 @@ export function createOutpostGround(field,fence) {
     buildPineFenceFrame(builder);
   },true);
   ground.add(fence.clone(false),createOutpostHalos());
+  ground.userData.floodlight=1;
   return ground;
+}
+
+export function createTerraceGrounds(field,options){
+  // The valley and its floodlight are the same place across all three builds.
+  // Share the GPU buffers while keeping each layout's seats and passages distinct.
+  const valley=makeGround(field,'Stadium verge',builder=>{
+    buildTerraceVerge(builder);
+    buildTerraceMast(builder);
+  },true);
+  return options.map(({name,stage})=>{
+    const ground=valley.clone(false);
+    ground.name=name;
+    ground.userData.floodlight=.60;
+    const lamps=[];
+    const stands=makeGround(field,name+' terraces',builder=>{
+      builder.surface('structure');
+      buildTerraceLayout(builder,stage,lamps);
+    },true);
+    stands.userData.surface='scenery';
+    ground.add(stands,createTerraceHalos(lamps));
+    return ground;
+  });
 }

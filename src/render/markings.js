@@ -181,12 +181,12 @@ function applyPitchPaint(material,runoffMap) {
         float contact = max(0.0,1.0-dot(root,root)*.36);
         litGrass *= 1.0 - .29*shade*shade - .20*contact*contact;
       }
-      if (uTrainingLamp > 0.5) {
-        // The outpost floodlights face into the pitch from the west fence.
+      if (uTrainingLamp > 0.0) {
+        // The west-side mast throws a warm pool towards the touchline.
         // Keep the mowing stripes and grass grain visible through the pool.
         vec2 beam = (vPitchPoint - vec2(-35.6, -47.0)) * vec2(0.10, 0.13);
         float spill = max(0.0, 1.0 - dot(beam, beam));
-        litGrass += (diffuseColor.rgb + vec3(0.014,0.008,0.002)) * vec3(0.95,0.43,0.10) * spill * spill;
+        litGrass += (diffuseColor.rgb + vec3(0.014,0.008,0.002)) * vec3(0.95,0.43,0.10) * (spill * spill * uTrainingLamp);
       }
       litGrass = mix(litGrass, uPitchHorizon, smoothstep(18.0, 62.0, distanceOutside));
       vec3 painted = mix(litGrass, uPitchPaint * uPitchFlood, pitchPaintCoverage(vPitchPoint));

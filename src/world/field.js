@@ -1,9 +1,9 @@
 import { FT } from "../../vendor/three.js";
-import { FB, EXPLORE_LIMITS } from "../config.js";
+import { FB, EXPLORE_LIMITS, SURROUNDINGS_OPTIONS } from "../config.js";
 import { FootballPlayerVisuals } from "../player/visuals.js";
 import { applyPitchPaint, PITCH_PAINT, perimeterFloodlight, pitchFloodlight, runoffOpacity } from "../render/markings.js";
 import { makeGoalMap, makeTurfMap, makeRunoffMap, TURF_TILE_METRES, RUNOFF_TILE_METRES } from "../render/pitch-surfaces.js";
-import { createOpenGround, createPracticeGround, createPineGround, createOutpostGround } from "./practice-ground.js";
+import { createOpenGround, createPracticeGround, createPineGround, createOutpostGround, createTerraceGrounds } from "./practice-ground.js";
 import {SurroundingCollisions} from '../physics/surrounding-collisions.js';
 
 /* Floodlit full-size training pitch, reconstructed from the supplied reference. Units: metres. */
@@ -67,7 +67,8 @@ class FootballField {
     this.practiceGround = createPracticeGround(this);
     this.pineGround = createPineGround(this);
     this.outpostGround = createOutpostGround(this,this.pineGround.children[0]);
-    this.stageGrounds = [this.practiceGround,this.pineGround,this.outpostGround];
+    this.terraceGrounds = createTerraceGrounds(this,SURROUNDINGS_OPTIONS.filter(option=>option.stage>=4));
+    this.stageGrounds = [this.practiceGround,this.outpostGround,this.pineGround,...this.terraceGrounds];
     this.activeGround = null;
     this.surroundings = null;
     this.collisionCache = new WeakMap();
@@ -98,7 +99,7 @@ class FootballField {
     }
     this.activeGround = next;
     this.surroundings = next ? this.collisionCache.get(next) : null;
-    this.pitchLighting.trainingLamp.value = next === this.outpostGround ? 1 : 0;
+    this.pitchLighting.trainingLamp.value = next?.userData.floodlight ?? 0;
     const hasPerimeter = !!next && next !== this.openGround;
     this.pitchLighting.groundPresent.value = hasPerimeter ? 1 : 0;
     if(!hasPerimeter)this.player?.material?.color.setScalar(1);
@@ -262,7 +263,7 @@ class FootballField {
     let lamp=0;
     if(this.pitchLighting.trainingLamp.value){
       const beam=Math.max(0,1-((x+35.6)*.10)**2-((z+47)*.13)**2);
-      lamp=beam*beam;
+      lamp=this.pitchLighting.trainingLamp.value*beam*beam;
     }
     return color.setRGB(base+skyAmount*(.12+.92*ambient.r)+lamp*.8,base+skyAmount*(.12+.92*ambient.g)+lamp*.38,
       base+skyAmount*(.12+.92*ambient.b)+lamp*.09);

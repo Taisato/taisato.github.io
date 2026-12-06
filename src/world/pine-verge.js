@@ -181,11 +181,11 @@ function spruce(builder,x,y,z,h,spread,random,palettes=needles) {
   }
 }
 
-function fieldstone(builder,x,y,z,size,random) {
+function fieldstone(builder,x,y,z,size,random,palette=rockFaces) {
   builder.surface?.('stone');
   const angle=tau*random(),sides=6,rx=size*(1.15+.38*random()),rz=size*(.72+.21*random());
   const h=size*(.77+.28*random()),lower=[],upper=[],cap=[x+.14*rx,y+h,z-.08*rz];
-  const color=rockFaces[Math.floor(rockFaces.length*random())];
+  const color=palette[Math.floor(palette.length*random())];
   for(let i=0;i<sides;i++){
     const a=angle+tau*(i+(random()-.5)*.23)/sides;
     const scale=.86+.23*random(),c=Math.cos(a),s=Math.sin(a);

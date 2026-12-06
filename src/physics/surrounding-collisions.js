@@ -14,11 +14,12 @@ export class SurroundingCollisions {
     this.parts=[];
     let count=0,xmin=Infinity,xmax=-Infinity,zmin=Infinity,zmax=-Infinity;
     for(const mesh of [ground,...ground.children]){
-      if(mesh!==ground && mesh.userData.surface!=='wire' && !mesh.material?.map)continue;
+      const wire=mesh.userData.surface==='wire';
+      if(mesh!==ground && !wire && mesh.userData.surface!=='scenery')continue;
       const g=mesh.geometry,p=g.attributes.position;
       const n=(g.index?.count??p.count)/3;
       this.parts.push({p,index:g.index?.array,first:count,end:count+n,
-        ranges:g.userData.surfaceRanges??[],terrain:g.userData.terrainTriangles??0,wire:mesh!==ground});
+        ranges:g.userData.surfaceRanges??[],terrain:g.userData.terrainTriangles??0,wire});
       count+=n;
       for(let i=0;i<p.count;i++){
         xmin=Math.min(xmin,p.getX(i));xmax=Math.max(xmax,p.getX(i));

@@ -40,7 +40,10 @@ const CHALLENGE_SKIES = Object.freeze([
 const SURROUNDINGS_OPTIONS = Object.freeze([
   {id:'open',name:'Open pitch',stage:0},
   {id:'woodland',name:'Woodland',stage:1},
-  {id:'pine',name:'Pine ground',stage:2},
-  {id:'outpost',name:'Forest outpost',stage:3}
+  {id:'outpost',name:'Forest outpost',stage:2},
+  {id:'pine',name:'Pine ground',stage:3},
+  {id:'terrace',name:'Twin stands',stage:4},
+  {id:'pavilions',name:'Pavilion ground',stage:5},
+  {id:'corner-stand',name:'Corner stand',stage:6}
 ].map(Object.freeze));
 export { FB, footballClamp, KEEPER_FREEROAM_LEVEL, FINALE_START_GOALS, BASE_GAME_GOALS, SKY_OPTIONS, CHALLENGE_SKIES, SURROUNDINGS_OPTIONS };
