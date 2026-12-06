@@ -124,22 +124,22 @@ The ten starting trees are listed below.
 
 | Tree | Phase I | Phase II | Phase III |
 | --- | --- | --- | --- |
-| First-Time Finish | Score with a genuine strike on first contact to add one goal. | Your opening strike gains 10% forward pace. | Keep the bonus with an immediate airborne finish after a keeper parry. |
+| First-Time Finish | Score with a genuine strike on first contact to add one goal. | First-touch shots gain 25% shot power. | A first-touch goal banks one same-spot retry without losing a life. You can hold one retry at a time. |
 | Double From Distance | Score from outside the penalty area to add one goal. | Shots struck from outside the penalty area launch with 10% more forward pace. | Score from 23 m or farther to bank a same-spot retry for an outside shot that goes straight out. |
 | Wanna see a right curve? | Add 25% sideways curve to spinning shots. | Increase the curve bonus to 50%. | Low curlers retain their sidespin on the first bounce. |
 | Grass Cutter | Firm ground shots have up to 40% less rolling resistance. | Increase the rolling resistance reduction to 55%. | Drive a knee-high ball downward to activate the bonus on landing. |
 | Volley Boost | Airborne strikes gain 25% shot strength. | Keep the volley bonus for 0.25 s after a bounce. | Downward volleys retain more forward pace. |
 | Woodwork Credit | The first post or bar hit each chance refunds one touch. | A shot out directly off the frame costs a life but carries one touch to the next chance. | A goal scored off a post or the crossbar adds one goal. |
-| Room Runner | Move 10% faster. | Move 25% faster for 2 s after a frame hit or keeper parry. | Your first recovery touch is free once per chance. |
+| Room Runner | Move 10% faster. Extra run-up can add up to 10% shot speed. | Move 25% faster in total. Extra run-up can add up to 15% shot speed. | Keep the 25% movement bonus and transfer the full physical contribution of that extra speed into shots. |
 | Touch Window | Add 0.5 s to the gap needed to count a new touch. | Gentle touches open a 1.5 s window for your next touch or shot. | Shots gain 10% power for each earlier touch in the same window. |
-| Keeper Setback | Lower the keeper difficulty by five goal levels. | The keeper takes 0.12 s longer to reverse after committing. | Once per chance, a wrong-footed keeper parries a ball they would have caught. |
+| Keeper Setback | The keeper plays 5 levels below the current difficulty. | The keeper plays 10 levels below the current difficulty. | The keeper plays 15 levels below the current difficulty. |
 | Last Chance | Once per run, a miss on your last life gives a same-spot retry. | Start a chance or retry on your last life with one extra touch. | Your run can use two retries in total. |
 
 Touch Window counts separate contacts from either foot. At phase III, two quick setup taps give the following shot 20% extra power. Holding a boot against the ball counts as one contact. A gap of 1.5 seconds after gentle control, or 1 second between firm contacts, starts a fresh count.
 
 Kick with either tracked boot and squeeze its trigger past halfway for an instep. An instep volley connects while the ball is airborne.
 
-Room Runner increases movement speed. Its extra run-up speed can add up to 10% to the forward pace of a shot compared with the same swing and contact at ordinary running speed. A stationary swing gets no extra pace from Room Runner.
+Room Runner compares each strike with the same swing and contact at ordinary movement speed. Phases I and II limit the extra run-up's contribution to both forward pace and total launch speed. Phase III removes that limit. The run-up contribution depends on the direction of travel, swing speed and incoming ball.
 
 **Dragshot expert** unlocks at a high score of 70. Carry the ball along the turf with one boot, then accelerate that same boot to launch it. Phase I gives the dragshot 25% more launch speed. Phase II raises that bonus to 50% total. At Phase III a goal from that dragshot earns one additional goal.
 
