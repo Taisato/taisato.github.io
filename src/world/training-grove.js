@@ -179,6 +179,7 @@ function lobedSolid(builder,x,y,z,rx,ry,rz,angle,sides,colors,random,round=false
 }
 
 function limb(builder,from,to,base,tip,angle,color) {
+  builder.surface?.('wood');
   const a=[],b=[];
   for(let i=0;i<5;i++){
     const t=angle+tau*i/5,cos=Math.cos(t),sin=Math.sin(t);
@@ -200,6 +201,7 @@ function broadleaf(builder,x,z,h,spread,random,surfaceHeight) {
   const lead=[x-dx*h*.075,y+h*.69,z-dz*h*.075];
   limb(builder,[x,y,z],fork,h*.052,h*.030,angle,wood);
   limb(builder,fork,lead,h*.030,h*.015,angle,wood);
+  builder.surface?.('foliage');
   lobedSolid(builder,lead[0],y+h*.73,lead[2],radius*.79,h*.28,radius*.73,angle,7,crown,random,h>=5);
   const branches=spread>.36?3:2;
   for(let i=0;i<branches;i++){
@@ -208,6 +210,7 @@ function broadleaf(builder,x,z,h,spread,random,surfaceHeight) {
     const cx=fork[0]+Math.cos(t)*reach,cz=fork[2]+Math.sin(t)*reach;
     const cy=y+h*(.59+.10*random());
     limb(builder,fork,[cx,cy,cz],h*.024,h*.012,t,wood);
+    builder.surface?.('foliage');
     lobedSolid(builder,cx,cy,cz,radius*.57,h*(.18+.035*random()),radius*.56,t,6,crown,random,spread>.38&&i===0);
   }
 }
@@ -233,5 +236,6 @@ export function buildGrove(builder) {
   const random=randomSource(0x84e62b);
   const surfaceHeight=sculptBank(builder);
   for(const [x,z,height,spread] of trees)broadleaf(builder,x,z,height,spread,random,surfaceHeight);
+  builder.surface?.('stone');
   for(const [x,z,size] of outcrops)rockGroup(builder,x,z,size,random,surfaceHeight);
 }

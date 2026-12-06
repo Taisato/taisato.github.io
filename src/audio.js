@@ -406,6 +406,15 @@ class FootballAudio {
     const level=footballClamp(.2+speed*.035,.2,1);
     return this.play(speed<6?'goal_frame_soft_01':'goal_frame_hard_01',level,position,this.variation())||!!this.voice(this.fallbackKick,level*.5,position);
   }
+  sceneryImpact(material,value,position){
+    if(!this.available()||value<1.4)return false;
+    const level=footballClamp(.07+value*.017,.09,.55);
+    if(material==='wire')return this.play('goal_net_01',level,position,.73*this.variation());
+    if(material==='metal')return this.play('goal_frame_soft_01',level,position,.86*this.variation());
+    if(material==='foliage')return this.voice(this.fallbackNet,level*.46,position,.72);
+    const rate=(material==='stone'?1.04:.75)*this.variation();
+    return this.play('ball_touch_soft_01',level,position,rate)||this.voice(this.fallbackKick,level*.65,position,rate);
+  }
   obstacleImpact(material,action,value,position){
     if(!this.available())return false;
     const speed=this.speed(value);

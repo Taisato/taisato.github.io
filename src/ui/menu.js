@@ -1,5 +1,5 @@
 import { FT } from "../../vendor/three.js";
-import {SKY_OPTIONS} from '../config.js';
+import {SKY_OPTIONS,SURROUNDINGS_OPTIONS} from '../config.js';
 import {DEFAULT_SETTINGS,HUD_HEIGHT,WIND_STRENGTH,MUSIC_VOLUME,VR_RESOLUTION_OPTIONS,formatHUDHeight,normalizeHUDHeight,normalizeWindStrength,normalizeMusicVolume} from '../settings.js';
 import {UI,panel,label,creditLine,tracked,brand,button,shape} from './theme.js';
 import {createInterfaceMaterial, createOpticalMaterial} from '../render/optics.js';
@@ -61,8 +61,9 @@ class FootballInterface {
    wind:settings.wind==='normal'||settings.wind==='heavy'?settings.wind:this.settings.wind,
    windStrength:Number.isFinite(settings.windStrength)?normalizeWindStrength(settings.windStrength):this.settings.windStrength,
    musicVolume:Number.isFinite(settings.musicVolume)?normalizeMusicVolume(settings.musicVolume):this.settings.musicVolume,
-   stadium:SKY_OPTIONS.some(option=>option.id===settings.stadium)?settings.stadium:this.settings.stadium};
-  const key=[next.turnSpeed,next.hudHeight,next.vrResolution,next.chromatic,next.noise,next.graphicViolence,next.shotTrace,next.wind,next.windStrength,next.musicVolume,next.stadium].join('|');if(key===this.settingsKey)return;this.settingsKey=key;this.settings=next;
+   stadium:SKY_OPTIONS.some(option=>option.id===settings.stadium)?settings.stadium:this.settings.stadium,
+   surroundings:SURROUNDINGS_OPTIONS.some(option=>option.id===settings.surroundings)?settings.surroundings:this.settings.surroundings};
+  const key=[next.turnSpeed,next.hudHeight,next.vrResolution,next.chromatic,next.noise,next.graphicViolence,next.shotTrace,next.wind,next.windStrength,next.musicVolume,next.stadium,next.surroundings].join('|');if(key===this.settingsKey)return;this.settingsKey=key;this.settings=next;
   const artworkChanged=setMenuGraphics(next);
   if(this.visible&&(this.page==='settings'||this.page==='main'&&artworkChanged))this.drawMenu();
  }
@@ -145,8 +146,11 @@ class FootballInterface {
     toggle('toggle-chromatic','Chromatic aberration',s.chromatic),toggle('toggle-noise','Noise',s.noise),
     toggle('toggle-graphic-violence','Graphic violence toggle',s.graphicViolence)];
    rows[0].secondLine=this.outputSizeLabel;
-   if(freeroam)rows.push(step('Stadium',SKY_OPTIONS.find(option=>option.id===s.stadium).name,
-    {id:'stadium-prev',label:'‹'},{id:'stadium-next',label:'›'}));
+   if(freeroam)rows.splice(1,0,
+    step('Sky',SKY_OPTIONS.find(option=>option.id===s.stadium).name,
+     {id:'stadium-prev',label:'‹'},{id:'stadium-next',label:'›'}),
+    step('Surroundings',SURROUNDINGS_OPTIONS.find(option=>option.id===s.surroundings).name,
+     {id:'surroundings-prev',label:'‹'},{id:'surroundings-next',label:'›'}));
    return rows;
   }
   if(this.category==='gameplay'){
@@ -201,6 +205,7 @@ class FootballInterface {
    const first=Math.min(this.settingsOffsets[this.category],this.settingsMaxOffset);
    this.settingsOffsets[this.category]=first;
    const right=this.settingsMaxOffset?818:912;
+   const stepWidth=this.category==='graphics'&&this.snapshot.mode==='freeroam'?360:314;
    for(let index=first;index<Math.min(rows.length,first+visible);index++){
     const row=rows[index],y=top+(index-first)*height,cy=y+height/2;
     if(index>first){c.fillStyle=UI.line;c.fillRect(48,y,right-48,1);}
@@ -221,8 +226,8 @@ class FootballInterface {
     if(row.switch){
      add({...row.switch,x:right-143,y:cy-28,w:143,h:56},{selected:row.switch.on});
     }else{
-     add({...row.down,x:right-314,y:cy-28,w:68,h:56});
-     label(c,row.value,right-157,cy,25,UI.mint,'center',700);
+     add({...row.down,x:right-stepWidth,y:cy-28,w:68,h:56});
+     label(c,row.value,right-stepWidth/2,cy,25,UI.mint,'center',700);
      add({...row.up,x:right-68,y:cy-28,w:68,h:56});
     }
    }

@@ -38,7 +38,8 @@ To recalibrate your floor and playing stance, open **Settings → Gameplay → C
 | Music volume | 0%–100% in steps of 10% | 70% |
 | Wind strength (Freeroam) | 0%–100% in steps of 10% | 0% |
 | Wind sound (Freeroam) | Normal / Heavy | Normal |
-| Stadium (Freeroam) | Blue, Amber, Violet, Jade, Crimson, Turquoise, Gold, Indigo, Rose, Lime | Blue |
+| Sky (Freeroam) | Blue, Amber, Violet, Jade, Crimson, Turquoise, Gold, Indigo, Rose, Lime | Blue |
+| Surroundings (Freeroam) | Open pitch, Woodland, Pine ground, Forest outpost | Open pitch |
 
 **Graphics → VR resolution** applies immediately, including during a run. On Quest 3, Full requests an eye buffer large enough to cover the panel in both dimensions while preserving the browser’s eye aspect ratio. A 1680 × 1760 recommendation gives a target of approximately 2108 × 2208 per eye. A larger native size reported by the browser takes priority. If the browser limits its output, the game renders at the higher scene resolution and scales it to the granted buffer. Graphics shows the measured scene dimensions and adds an **XR output** line when those sizes differ. At 70%, the scene uses 70% of the full width and height. The browser saves your preferences when local storage is available.
 
@@ -58,7 +59,9 @@ In 3 Touch, listen to the wind when lining up a shot. The crosswind grows over t
 
 In Freeroam, open **Settings → Audio** to choose the wind strength and either stereo recording. At 0% you can hear the wind and practise a calm shot. Higher settings let you practise in gusts. Both preferences are saved. Wind audio continues through new chances and follows menu slow motion.
 
-In Freeroam, **Graphics → Stadium** changes the sky and its lighting immediately. In VR, use the arrows beside the current name. Your choice is saved for Freeroam.
+In Freeroam, **Settings → Graphics → Sky** changes the sky and its lighting. Use **Surroundings** on the same screen to choose the ground. Both controls take effect immediately, and each choice is saved for your next visit.
+
+To explore Woodland, use the fence opening behind the goal near the dugout. Pine ground and Forest outpost have an open service gate to the right of the goal. You can follow the bank or take the ball outside with you. Press **A** to recall it on your side of the fence. Changing grounds while out among the trees brings you back to the pitch apron.
 
 Turn on **Shot Trace** to see the path the ball takes after each strike for up to 2.5 seconds. The setting applies in both Freeroam and 3 Touch.
 
@@ -120,7 +123,7 @@ Bonus goals add together. For example, a first-touch goal from outside the box c
 
 Each run mixes the order of its cooler skies. The sky and pitch lighting change every ten goals, after the ability pick or when the next chance begins if the build is complete. The opening pick at one goal leaves the sky as it was. From 50 goals, the colors grow warmer, reaching Crimson at 90. Beyond 100 goals, the skies continue rotating through the warmest colors.
 
-The 10-goal ability pick takes you to a fenced training ground with trees and a timber dugout. You play there until you choose your 20-goal ability.
+The 10-goal ability pick takes you to a fenced training ground with trees and a timber dugout. The 20-goal pick opens a pine-lined ground with wire fencing and metal bleachers. From the 30-goal pick to the 40-goal pick, you play at a forest outpost with a lit dugout, a utility hut and a red beacon above the trees.
 
 The ten starting trees are listed below.
 

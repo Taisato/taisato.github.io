@@ -10,6 +10,13 @@ const PLAYER_SHOT_POWER = .85;
 const MAX_CURL_PACE_BONUS = .08;
 const MAX_HIGH_SHOT_PACE_BONUS = .12;
 const MAX_CROSSWIND_SPEED = 17; // metres per second at full exposure
+const SCENERY_RESPONSE={
+  earth:{restitution:.38,friction:.48,rolling:.48},
+  foliage:{restitution:.12,friction:.53,rolling:.48},
+  wood:{restitution:.48,friction:.25,rolling:.34},
+  wire:{restitution:.32,friction:.25,rolling:.34},
+  rigid:{restitution:.58,friction:.25,rolling:.34}
+};
 
 function challengeWindStrength(score = 0) {
   const early = Math.max(0, Math.min(1, (score - 9) / 41));
@@ -69,6 +76,10 @@ class FootballPhysics {
       );
     }
     this._previous = new V(); this._axis = new V(); this._normal = new V();
+    this.surroundings=null;
+    this._sceneryStart=new V();this._sceneryEnd=new V();
+    this._groundNormal=new V();
+    this._sceneryEventTime=-10;
     this._point = new V(); this._segment = new V(); this._relative = new V();
     this._tangent = new V(); this._impulse = new V(); this._cross = new V();
     this._surface = new V(); this._footCenter = new V(); this._a = new V(); this._b = new V();
@@ -188,10 +199,11 @@ class FootballPhysics {
     b.spin.set(0, 0, 0); b.orientation.identity();
     b.shotSurface.reset();
     this.resetShotHistory();
-    this._sawFlight = b.position.y > b.radius + .032;
+    this._sawFlight = this.heightAboveGround() > b.radius + .032;
     this.events.length = 0;
     this.footStates.clear();
     this._frameEventTime = -10;
+    this._sceneryEventTime=-10;
     this._shotSpeedLimit = 0;
     this._launchedFoot = null;
   }
@@ -329,7 +341,8 @@ class FootballPhysics {
       if (goalkeeper) goalkeeper.collide(this, alpha, h);
       if (possession?.active) break;
       if (nets) nets.substep(this, alpha, h);
-      this.collideGround(h);
+      const onScenery=this.surroundings && this.collideSurroundings(h);
+      if(!onScenery || b.position.y<=b.radius+.00015)this.collideGround(h);
       // Rules observe the resolved path, including crossings within a fixed
       // step. The optional observer never changes the contact simulation.
       if(observeMotion)observeMotion(this._previous,b.position,b.radius,this.events,b.offWoodwork);
@@ -383,7 +396,7 @@ class FootballPhysics {
       // A strike aimed high gets there sooner along the same arc. Estimate
       // its height from the released ball, after lift and contact have settled.
       const rise = Math.max(0, b.velocity.y);
-      const apex = b.position.y + rise * rise / (2 * Math.max(.001, this.config.gravity));
+      const apex = this.heightAboveGround() + rise * rise / (2 * Math.max(.001, this.config.gravity));
       const height = this.smoothContactBlend((apex - .9) / 1.2);
       const drive = this.smoothContactBlend((Math.hypot(b.velocity.x, b.velocity.z) - 3) / 4);
       b.curvePace = (1 + MAX_CURL_PACE_BONUS * bend) * (1 + MAX_HIGH_SHOT_PACE_BONUS * height * drive);
@@ -393,13 +406,23 @@ class FootballPhysics {
     }
   }
 
+  heightAboveGround() {
+    const p=this.ball.position;
+    if(!this.surroundings || (Math.abs(p.x)<=FB.halfWidth && p.z>=-FB.halfLength))return p.y;
+    // Measure against the supporting plane. On a slope, a resting sphere's
+    // vertical gap is larger than its radius even though its contact gap is zero.
+    const floor=this.surroundings.floorHeight(p.x,p.z,p.y+.02,this._groundNormal);
+    return (p.y-floor)*this._groundNormal.y;
+  }
+
   integrate(dt) {
     const b = this.ball;
+    const height=b.windX||b.shotSurface.curveOnGrass?this.heightAboveGround():0;
     let flow = b.velocity, windX = 0;
     if (b.windX) {
       // The turf shelters low finishes and stationary balls. Higher shots
       // meet the full crosswind and spend longer exposed to it.
-      const clearance = Math.max(0, Math.min(1, (b.position.y - b.radius) / .70));
+      const clearance = Math.max(0, Math.min(1, (height - b.radius) / .70));
       const turf = .12 * Math.min(1, (b.velocity.x*b.velocity.x + b.velocity.z*b.velocity.z) / 36);
       windX = b.windX * (turf + (1 - turf) * clearance);
       flow = this._relative.copy(b.velocity);
@@ -417,7 +440,7 @@ class FootballPhysics {
     const sideCurve=cfg.magnus*(cfg.sideCurveMultiplier-1)*b.spin.y;
     this._cross.x+=sideCurve*flow.z;
     this._cross.z-=sideCurve*flow.x;
-    const curve = b.curveMultiplier + (b.shotSurface.curveOnGrass && b.position.y <= b.radius + .00015 ? .40 : 0);
+    const curve = b.curveMultiplier + (b.shotSurface.curveOnGrass && height <= b.radius + .00015 ? .40 : 0);
     const curveMagnitude = curve > 1 ? this._cross.length() : 0;
     const maxCurve = cfg.maxCurveAcceleration * accelerationScale;
     this._cross.clampLength(0, maxCurve);
@@ -535,7 +558,7 @@ class FootballPhysics {
     return t*t*(3-2*t);
   }
 
-  controlledPunt(f,surface=this._surface,motion=f.foot.locomotionVelocity,clearance=this.ball.position.y-this.ball.radius) {
+  controlledPunt(f,surface=this._surface,motion=f.foot.locomotionVelocity,clearance=this.heightAboveGround()-this.ball.radius) {
     if(!motion||!Number.isFinite(motion.x+motion.y+motion.z))return 0;
     const bodyDrive=this._normal.dot(motion);
     if(bodyDrive<=.1)return 0;
@@ -553,14 +576,14 @@ class FootballPhysics {
     return low*moving*(1-deliberate)*(1-rising);
   }
 
-  liftRestoration() {
+  liftRestoration(clearance=this.heightAboveGround()-this.ball.radius) {
     // A rising boot under the ball, or a genuinely airborne descending ball,
     // needs some rebound for keep-ups. Sample before penetration correction:
     // a rolling side contact must not manufacture its own airborne condition.
     if(this._normal.y<=.35)return 0;
     const b=this.ball,below=this.smoothContactBlend((this._normal.y-.35)/.5);
     const rising=this.smoothContactBlend((this._surface.y-.15)/1.1);
-    const descending=this.smoothContactBlend((b.position.y-b.radius-.03)/.10)*
+    const descending=this.smoothContactBlend((clearance-.03)/.10)*
       this.smoothContactBlend((-b.velocity.y-.35)/1.65);
     return this.config.footLiftRestoration*below*(1-(1-rising)*(1-descending));
   }
@@ -710,7 +733,7 @@ class FootballPhysics {
     this._followThroughUntil=this.time+SHOT_FOLLOW_THROUGH_SECONDS;
     this._launchDirection.copy(b.velocity).normalize();
     this._curlBoot=state;
-    b.shotSurface.launch(b,downward);
+    b.shotSurface.launch(b,downward,this.heightAboveGround()-b.radius);
   }
 
   releaseHeldDrag() {
@@ -762,11 +785,11 @@ class FootballPhysics {
     this._relative.subVectors(b.velocity, this._surface);
     const approach = -this._relative.dot(this._normal);
     const penetration = radius - distance;
-    const liftRestore=this.liftRestoration();
-    const clearance = b.position.y - b.radius;
+    const height=this.heightAboveGround(),clearance=height-b.radius;
+    const liftRestore=this.liftRestoration(clearance);
     const grounded=1-this.smoothContactBlend((clearance-.004)/.03);
-    const airborne = b.position.y > b.radius + .05;
-    const controlPunt=this.controlledPunt(f);
+    const airborne = height > b.radius + .05;
+    const controlPunt=this.controlledPunt(f,this._surface,foot.locomotionVelocity,clearance);
     const newTouch=!state.contact&&(approach>.045||(penetration>.008&&f.velocity.lengthSq()>.003));
     const firstContact=newTouch&&this._untouched;
     const drive=this._surface.dot(this._normal),movement=foot.locomotionVelocity;
@@ -915,10 +938,56 @@ class FootballPhysics {
     b.spin.add(this._tangent);
   }
 
+  collideSurroundings(dt) {
+    const b=this.ball,collider=this.surroundings;
+    let start=this._previous,end=b.position,remaining=dt,supported=false;
+    // Resolve a second face when an unusually fast shot reaches a wall and
+    // its footing in one substep. Keep the last safe contact in a tight corner.
+    for(let i=0;i<3;i++){
+      const hit=collider.sweepSphere(start,end,b.radius);
+      if(!hit){if(i)b.position.copy(end);break;}
+      const {normal,material,t,depth}=hit;
+      b.position.lerpVectors(start,end,t).addScaledVector(normal,depth+.000025);
+      const incoming=Math.max(0,-b.velocity.dot(normal));
+      const upwards=normal.y>=.70,pace=b.curvePace;
+      const response=SCENERY_RESPONSE[material]??SCENERY_RESPONSE.rigid;
+      const restitution=incoming<.65*pace?0:response.restitution;
+      if(incoming>0){
+        if(material!=='earth' && (incoming>.5||this.heldDrag))this.redirectPlayerShot('scenery');
+        const impulse=incoming*(1+restitution);
+        b.velocity.addScaledVector(normal,impulse);
+        this._surface.set(0,0,0);
+        this.surfaceFriction(normal,this._surface,response.friction*impulse);
+        if(incoming>1.1&&this.time-this._sceneryEventTime>.075){
+          this.events.push({type:'scenery',material,speed:incoming,time:this.time,position:b.position.clone()});
+          this._sceneryEventTime=this.time;
+        }
+      }
+      if(upwards){
+        supported=true;
+        b.shotSurface.land();this._sawFlight=false;
+        if(incoming>.65*pace)this._lastBounceTime=this.time;
+        if(!restitution){
+          const speed=b.velocity.length();
+          if(speed>0){
+            const rolling=material==='earth'?b.shotSurface.rollingFactor(speed/pace):1;
+            const damping=Math.max(0,1-response.rolling*rolling*dt*pace/speed);
+            b.velocity.multiplyScalar(damping);b.spin.multiplyScalar(damping);
+          }
+        }
+      }
+      remaining*=1-t;
+      if(remaining<=1e-8||b.velocity.lengthSq()<1e-12)break;
+      start=this._sceneryStart.copy(b.position);
+      end=this._sceneryEnd.copy(start).addScaledVector(b.velocity,remaining);
+    }
+    return supported;
+  }
+
   collideGround(dt, trackImpact = true) {
     const b = this.ball, r = b.radius;
     if (b.position.y > r + .00015) {
-      const clearance = b.position.y - r;
+      const clearance = this.heightAboveGround() - r;
       if (trackImpact && clearance > .032) this._sawFlight = true;
       b.shotSurface.observeAir(clearance);
       return;

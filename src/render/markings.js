@@ -37,6 +37,8 @@ uniform vec3 uPitchAmbient;
 uniform vec3 uPitchHorizon;
 uniform vec2 uPitchExtent;
 uniform float uPitchGoalHalf;
+uniform float uTrainingLamp;
+uniform float uGroundPresent;
 const float pitchHalfWidth = .0575;
 const float pitchMinimumPixels = .45;
 
@@ -132,6 +134,8 @@ function applyPitchPaint(material) {
   const horizon={value:new FT.Color(0x000000)};
   const extent={value:new FT.Vector2(FB.halfWidth, FB.halfLength)};
   const goalHalf={value:FB.goalWidth*.5};
+  const trainingLamp={value:0};
+  const groundPresent={value:0};
   material.onBeforeCompile=shader=>{
     shader.uniforms.uPitchPaint=paint;
     shader.uniforms.uPitchFlood=flood;
@@ -139,6 +143,8 @@ function applyPitchPaint(material) {
     shader.uniforms.uPitchHorizon=horizon;
     shader.uniforms.uPitchExtent=extent;
     shader.uniforms.uPitchGoalHalf=goalHalf;
+    shader.uniforms.uTrainingLamp=trainingLamp;
+    shader.uniforms.uGroundPresent=groundPresent;
     shader.vertexShader='varying vec2 vPitchPoint;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nvPitchPoint = position.xz;');
     shader.fragmentShader=PITCH_PAINT_FRAGMENT+shader.fragmentShader.replace('#include <color_fragment>', `
@@ -154,6 +160,16 @@ function applyPitchPaint(material) {
       vec3 grass = diffuseColor.rgb / bakedLight;
       vec3 reflection = mix(grass, vec3(dot(grass, vec3(.2126, .7152, .0722))), .78);
       vec3 litGrass = diffuseColor.rgb * uPitchFlood + reflection * uPitchAmbient * skyLight;
+      // Extend the same soft sky fill beneath traversable scenery, then let
+      // the far field recede into its usual horizon.
+      litGrass += uGroundPresent * grass * (.12 + .5*uPitchAmbient) * skyLight;
+      if (uTrainingLamp > 0.5) {
+        // The outpost floodlights face into the pitch from the west fence.
+        // Keep the mowing stripes and grass grain visible through the pool.
+        vec2 beam = (vPitchPoint - vec2(-35.6, -47.0)) * vec2(0.10, 0.13);
+        float spill = max(0.0, 1.0 - dot(beam, beam));
+        litGrass += (diffuseColor.rgb + vec3(0.014,0.008,0.002)) * vec3(0.95,0.43,0.10) * spill * spill;
+      }
       litGrass = mix(litGrass, uPitchHorizon, smoothstep(18.0, 62.0, distanceOutside));
       vec3 painted = mix(litGrass, uPitchPaint * uPitchFlood, pitchPaintCoverage(vPitchPoint));
       // Apply after the paint so the centre circle and touchlines fade with the grass.
@@ -163,7 +179,7 @@ function applyPitchPaint(material) {
   };
   material.customProgramCacheKey=()=> 'football-half-pitch-paint-lighting';
   material.userData.pitchPaint=PITCH_PAINT;
-  material.userData.pitchLighting={flood,ambient,horizon};
+  material.userData.pitchLighting={flood,ambient,horizon,trainingLamp,groundPresent};
   return material;
 }
 

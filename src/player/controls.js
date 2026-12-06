@@ -1,6 +1,7 @@
 import { FT } from "../../vendor/three.js";
 import { FB, footballClamp } from "../config.js";
 import { calibrationProfile, readCalibration, saveCalibration } from "./calibration-storage.js";
+import { PitchWalk } from "./pitch-walk.js";
 import { createInterfaceMaterial } from "../render/optics.js";
 
 function xrPose(frame,space,base) {
@@ -11,6 +12,7 @@ function xrPose(frame,space,base) {
 class FootballControls {
   constructor(scene,rig,camera,field) {
     this.scene=scene;this.rig=rig;this.camera=camera;this.field=field;
+    this.walk=new PitchWalk();
     this.headLocal=new FT.Vector3(0,1.7,0);this.headOrientation=new FT.Quaternion();
     this.headWorld=new FT.Vector3();this.viewOrientation=new FT.Quaternion();
     this.forward=new FT.Vector3(0,0,-1);this.right=new FT.Vector3(1,0,0);
@@ -120,11 +122,25 @@ class FootballControls {
     }
     this.invalidate();
     // The input pass only needs the rig matrix. The scene render updates its camera and HUD children.
-    this.rig.position.y=-this.floorY;this.resetCalibrationWindow();
+    this.rig.position.y=this.groundLevel-this.floorY;this.resetCalibrationWindow();
     if(enabled){this.headLocal.set(0,1.7,0);this.headOrientation.setFromAxisAngle(new FT.Vector3(1,0,0),this.desktopPitch);}
   }
   get isCalibrated(){return this.desktop||(this.calibration.stage==='ready'&&!!this.calibrationRecord);}
   get floorY(){return this.desktop?0:(this.calibration.stage==='stance'?this.calibration.floorY:(this.calibrationRecord?.floorY||0));}
+  get groundLevel(){return this.walk.level;}
+  localFloor(x,z){return this.walk.floorAt(x,z);}
+  setSurroundings(collider){
+    if(this.walk.collider===collider)return false;
+    this.refreshHead();
+    const level=this.groundLevel;
+    this.walk.switchTo(collider,this.headWorld.x,this.headWorld.z);
+    const dx=this.walk.x-this.headWorld.x,dz=this.walk.z-this.headWorld.z;
+    this.rig.position.x+=dx;this.rig.position.z+=dz;
+    this.refreshHead();
+    const moved=Math.abs(dx)+Math.abs(dz)+Math.abs(level-this.groundLevel)>.001;
+    if(moved)this.invalidate();
+    return moved;
+  }
   stick(x,y) {
     if(!Number.isFinite(x+y))return [0,0];
     const length=Math.hypot(x,y);if(length<=.16)return [0,0];
@@ -292,7 +308,7 @@ class FootballControls {
   beginCalibration() {
     if(this.desktop)return false;
     this.calibration.stage='floor';this.calibration.progress=0;this.calibration.stable=false;
-    this._floorHeadHeight=null;this.calibration.floorY=0;this.rig.position.y=-this.floorY;
+    this._floorHeadHeight=null;this.calibration.floorY=0;this.rig.position.y=this.groundLevel-this.floorY;
     this.calibration.reason='Touch both controllers to the floor.';
     for(const hand of this.hands){hand.instepInput=0;hand.instepAmount=0;hand.foot.instep=false;hand.foot.instepAmount=0;}
     this.requireCalibrationRelease();this.invalidate();
@@ -327,7 +343,7 @@ class FootballControls {
   beginStance(floorY,floorHeadHeight) {
     this.calibration.floorY=floorY;this._floorHeadHeight=floorHeadHeight;
     this.calibration.stage='stance';this.calibration.reason='Stand up; hold your normal playing grip.';
-    this.rig.position.y=-floorY;
+    this.rig.position.y=this.groundLevel-floorY;
     this.requireCalibrationRelease();
     this.pulse('left',.3);this.pulse('right',.3);
   }
@@ -478,7 +494,7 @@ class FootballControls {
     this.calibrationRecord=Object.freeze({floorY,headHeight,revision:cal.revision,profiles:Object.freeze(profiles)});
     cal.stage='ready';cal.floorY=floorY;cal.stable=true;cal.progress=1;
     cal.awaitRelease=true;cal.reason='Release both triggers.';
-    this.rig.position.y=-floorY;
+    this.rig.position.y=this.groundLevel-floorY;
     for(const hand of this.hands){
       hand.profile=profiles[hand.index];hand.length=hand.profile.length;hand.calibrated=true;
       hand.instepInput=0;hand.instepAmount=0;hand.foot.instep=false;hand.foot.instepAmount=0;
@@ -524,9 +540,18 @@ class FootballControls {
   }
   refreshHead() {
     // The input pass only needs the rig matrix. The scene render updates its camera and HUD children.
-    this.rig.position.y=-this.floorY;
+    this.rig.position.y=this.groundLevel-this.floorY;
     this.rig.updateWorldMatrix(false,false);
     this.headWorld.copy(this.headLocal).applyMatrix4(this.rig.matrixWorld);
+    if(this.walk.collider){
+      this.walk.visit(this.headWorld.x,this.headWorld.z,this.headLocal.y-this.floorY);
+      const dx=this.walk.x-this.headWorld.x,dz=this.walk.z-this.headWorld.z;
+      if(Math.abs(dx)+Math.abs(dz)>1e-9){
+        this.rig.position.x+=dx;this.rig.position.z+=dz;
+        this.rig.updateWorldMatrix(false,false);
+        this.headWorld.x=this.walk.x;this.headWorld.z=this.walk.z;
+      }
+    }
     this.viewOrientation.copy(this.rig.quaternion).multiply(this.headOrientation);
     this.horizontalForward(this.viewOrientation,this.forward);
     this.right.crossVectors(this.forward,this.up).normalize();
@@ -553,7 +578,9 @@ class FootballControls {
   move(dt,blocked) {
     this.refreshHead();
     this.previousRunBonusTravel.copy(this.runBonusTravel);
-    if(blocked||!this.poseValid||!this.isCalibrated||(!this.desktop&&this.calibration.awaitRelease)){this.velocity.set(0,0,0);this.runBonusSpeed=0;return;}
+    if(blocked||!this.poseValid||!this.isCalibrated||(!this.desktop&&this.calibration.awaitRelease)){
+      this.velocity.set(0,0,0);this.runBonusSpeed=0;this.followFloor(dt);return;
+    }
     const yaw=-this.turn*FB.turnSpeed*this.turnSpeedMultiplier*dt;
     if(Math.abs(yaw)>1e-6){
       this.temp.copy(this.headWorld);this.rig.rotation.y+=yaw;this.rig.updateWorldMatrix(false,false);
@@ -579,24 +606,34 @@ class FootballControls {
       if(this.velocity.lengthSq()<1e-8)this.velocity.set(0,0,0);
     }
     const startX=this.rig.position.x,startZ=this.rig.position.z;
-    this.rig.position.addScaledVector(this.velocity,dt);this.rig.updateWorldMatrix(false,false);
-    this.temp.copy(this.headLocal).applyMatrix4(this.rig.matrixWorld);
-    const bx=FB.halfWidth+5,bz=FB.halfLength+5;
-    this.rig.position.x+=footballClamp(this.temp.x,-bx,bx)-this.temp.x;
-    this.rig.position.z+=footballClamp(this.temp.z,-bz,bz)-this.temp.z;
+    this.rig.position.addScaledVector(this.velocity,dt);
+    if(!this.walk.collider){
+      this.rig.updateWorldMatrix(false,false);
+      this.temp.copy(this.headLocal).applyMatrix4(this.rig.matrixWorld);
+      const bx=FB.halfWidth+5,bz=FB.halfLength+5;
+      this.rig.position.x+=footballClamp(this.temp.x,-bx,bx)-this.temp.x;
+      this.rig.position.z+=footballClamp(this.temp.z,-bz,bz)-this.temp.z;
+    }
+    this.refreshHead();
+    this.followFloor(dt);
     // Only the perk's actual stick translation contributes extra run-up power.
     // Exclude turning, controller swings, and travel blocked by the pitch bounds.
     const fraction=this.runBonusSpeed/Math.max(.000001,this.velocity.length());
     this.runBonusTravel.x+=(this.rig.position.x-startX)*fraction;
     this.runBonusTravel.z+=(this.rig.position.z-startZ)*fraction;
-    this.refreshHead();
+  }
+  followFloor(dt){
+    if(this.walk.level!==this.walk.floor){
+      this.walk.advanceLevel(dt);this.refreshHead();
+    }
   }
   place(position,yaw=0) {
+    this.walk.reset(position.x,position.z,position.y);
     this.horizontalForward(this.headOrientation,this.temp);
     const localYaw=Math.atan2(-this.temp.x,-this.temp.z);
-    this.rig.rotation.set(0,yaw-localYaw,0);this.rig.position.set(0,-this.floorY,0);this.rig.updateWorldMatrix(false,false);
+    this.rig.rotation.set(0,yaw-localYaw,0);this.rig.position.set(0,this.groundLevel-this.floorY,0);this.rig.updateWorldMatrix(false,false);
     this.temp.copy(this.headLocal).applyMatrix4(this.rig.matrixWorld);
-    this.rig.position.set(position.x-this.temp.x,-this.floorY,position.z-this.temp.z);
+    this.rig.position.set(position.x-this.temp.x,this.groundLevel-this.floorY,position.z-this.temp.z);
     this.velocity.set(0,0,0);this.invalidate();this.refreshHead();
   }
   prepareFeet(dt,blocked) {
@@ -645,7 +682,7 @@ class FootballControls {
       // Only the lower penetration limit may constrain the calibrated reach.
       const capsuleClearance=hand.foot.radius+hand.foot.halfLength*Math.abs(this.footAxis.y)-this.contactOffset.y+.005;
       const clearance=hand.foot.contactShape?(hand.visual.groundClearance?.(hand.frameTargetOrientation)||hand.neutralHeight):Math.max(.085,capsuleClearance,hand.visual.groundClearance?.(hand.frameTargetOrientation)||0);
-      const minimumAnkle=clearance-this.floorPenetration-(hand.foot.contactShape ? .002 : 0);
+      const minimumAnkle=this.localFloor(this.temp.x,this.temp.z)+clearance-this.floorPenetration-(hand.foot.contactShape ? .002 : 0);
       this.temp.y=Math.max(minimumAnkle,this.temp.y);
       // At the 20 cm limit, keep the ankle inside the same fixed reach.
       // Above that limit, this leaves controller translation and rotation untouched.

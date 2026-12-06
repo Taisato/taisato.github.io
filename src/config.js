@@ -8,6 +8,7 @@ const FB = Object.freeze({
   walkSpeed:4.3, sprintSpeed:5.8, turnSpeed:1.8
 });
 const footballClamp = (value,min,max)=>Math.max(min,Math.min(max,value));
+export const EXPLORE_LIMITS=Object.freeze({halfWidth:61,backZ:-85});
 const KEEPER_FREEROAM_LEVEL = 75;
 const FINALE_START_GOALS = 80;
 const BASE_GAME_GOALS = 100;
@@ -28,4 +29,10 @@ const CHALLENGE_SKIES = Object.freeze([
   'violet-hour', 'indigo', 'quiet-orbit', 'turquoise', 'jade',
   'lime', 'gold', 'solar-edge', 'rose', 'crimson'
 ]);
-export { FB, footballClamp, KEEPER_FREEROAM_LEVEL, FINALE_START_GOALS, BASE_GAME_GOALS, SKY_OPTIONS, CHALLENGE_SKIES };
+const SURROUNDINGS_OPTIONS = Object.freeze([
+  {id:'open',name:'Open pitch',stage:0},
+  {id:'woodland',name:'Woodland',stage:1},
+  {id:'pine',name:'Pine ground',stage:2},
+  {id:'outpost',name:'Forest outpost',stage:3}
+].map(Object.freeze));
+export { FB, footballClamp, KEEPER_FREEROAM_LEVEL, FINALE_START_GOALS, BASE_GAME_GOALS, SKY_OPTIONS, CHALLENGE_SKIES, SURROUNDINGS_OPTIONS };

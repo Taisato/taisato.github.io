@@ -1,8 +1,9 @@
 import { FT } from "../../vendor/three.js";
-import { FB } from "../config.js";
+import { FB, EXPLORE_LIMITS } from "../config.js";
 import { FootballPlayerVisuals } from "../player/visuals.js";
 import { applyPitchPaint, PITCH_PAINT, perimeterFloodlight, pitchFloodlight, runoffOpacity } from "../render/markings.js";
-import { createPracticeGround } from "./practice-ground.js";
+import { createPracticeGround, createPineGround, createOutpostGround } from "./practice-ground.js";
+import {SurroundingCollisions} from '../physics/surrounding-collisions.js';
 
 /* Floodlit full-size training pitch, reconstructed from the supplied reference. Units: metres. */
 class FootballField {
@@ -21,7 +22,7 @@ class FootballField {
     this.quaternion = new FT.Quaternion();
     this._makeLighting();
     this._makePitch();
-    this._makePracticeGround();
+    this._makePracticeGrounds();
     this._makeGoals();
     this._makeBall();
     this.player=new FootballPlayerVisuals(this);
@@ -59,22 +60,43 @@ class FootballField {
     this.pitchLighting.horizon.value.copy(horizon);
   }
 
-  _makePracticeGround() {
-    // Build the CPU buffers during VR entry. Keep them out of the renderer
-    // until the first run reaches this stadium.
-    const mesh = createPracticeGround(this);
-    this.geometry(mesh.geometry);
-    this.material(mesh.material);
-    mesh.visible = false;
-    this.practiceGround = mesh;
+  _makePracticeGrounds() {
+    // Prepare scenery on VR entry. Only the current ground enters the scene.
+    this.practiceGround = createPracticeGround(this);
+    this.pineGround = createPineGround(this);
+    this.outpostGround = createOutpostGround(this,this.pineGround.children[0]);
+    this.stageGrounds = [this.practiceGround,this.pineGround,this.outpostGround];
+    this.activeGround = null;
+    this.surroundings = null;
+    this.collisionCache = new WeakMap();
+    for (const ground of this.stageGrounds) {
+      ground.visible = false;
+      this.collisionCache.set(ground,new SurroundingCollisions(ground));
+      ground.traverse(mesh => {
+        if (!mesh.isMesh) return;
+        this.geometry(mesh.geometry);
+        this.material(mesh.material);
+        if (mesh.material.map) this.textures.add(mesh.material.map);
+      });
+    }
   }
 
-  setPracticeGroundVisible(visible) {
-    const mesh = this.practiceGround;
-    if (visible === mesh.visible) return false;
-    mesh.visible = visible;
-    if (visible) this.root.add(mesh);
-    else mesh.removeFromParent();
+  setPracticeGroundStage(stage) {
+    const next = this.stageGrounds[stage-1] ?? null;
+    if (this.activeGround === next) return false;
+    if (this.activeGround) {
+      this.activeGround.visible = false;
+      this.activeGround.removeFromParent();
+    }
+    if (next) {
+      next.visible = true;
+      this.root.add(next);
+    }
+    this.activeGround = next;
+    this.surroundings = next ? this.collisionCache.get(next) : null;
+    this.pitchLighting.trainingLamp.value = next === this.outpostGround ? 1 : 0;
+    this.pitchLighting.groundPresent.value = next ? 1 : 0;
+    if(!next)this.player?.material?.color.setScalar(1);
     return true;
   }
 
@@ -233,8 +255,21 @@ class FootballField {
     sc.fillStyle=gradient;sc.fillRect(0,0,128,128);const shadowMap=new FT.CanvasTexture(shadowCanvas);this.textures.add(shadowMap);
     this.ballShadowMaterial=this.material(new FT.MeshBasicMaterial({map:shadowMap,color:0x0b1806,transparent:true,opacity:.72,depthWrite:false,side:2,forceSinglePass:true}));
     this.ballShadow=new FT.Mesh(this.geometry(new FT.PlaneGeometry(2,2)),this.ballShadowMaterial);
+    this.shadowNormal=new FT.Vector3(0,1,0);this.shadowAxis=new FT.Vector3(0,0,1);
     this.ballShadow.rotation.x=-Math.PI/2;this.ballShadow.scale.set(.19,.19,1);this.ballShadow.position.y=.014;this.root.add(this.ballShadow);
     this.ballPanelCounts = {pentagons: 12, hexagons: 20};
+  }
+
+  exteriorLight(color,x,z,perimeter) {
+    const halfLight=pitchFloodlight(x,z,1),base=halfLight*perimeter,skyAmount=(1-perimeter)*halfLight;
+    const ambient=this.pitchLighting.ambient.value;
+    let lamp=0;
+    if(this.pitchLighting.trainingLamp.value){
+      const beam=Math.max(0,1-((x+35.6)*.10)**2-((z+47)*.13)**2);
+      lamp=beam*beam;
+    }
+    return color.setRGB(base+skyAmount*(.12+.92*ambient.r)+lamp*.8,base+skyAmount*(.12+.92*ambient.g)+lamp*.38,
+      base+skyAmount*(.12+.92*ambient.b)+lamp*.09);
   }
 
   updateBall(ball) {
@@ -242,18 +277,33 @@ class FootballField {
     this.ballMesh.quaternion.copy(ball.orientation);
     const {x,z} = ball.position, perimeter = perimeterFloodlight(x,z);
     const light = pitchFloodlight(x,z,perimeter);
-    const opacity = runoffOpacity(perimeter,z);
+    const exterior=this.surroundings&&(Math.abs(x)>FB.halfWidth||z<-FB.halfLength);
+    const outerDistance=Math.max(0,Math.abs(x)-EXPLORE_LIMITS.halfWidth,EXPLORE_LIMITS.backZ-z);
+    const opacity = runoffOpacity(exterior ? Math.max(perimeter,Math.max(0,1-outerDistance/8)) : perimeter,z);
     // Keep the opaque depth pass for play. In deep shade let the turf or sky
     // show through the ball, including the specular highlights on its panels.
     const material = opacity < 1 ? this.fadingBallMaterial : this.ballMaterial;
-    material.color.setScalar(light); material.opacity = opacity;
+    material.color.setScalar(light);
+    if(this.surroundings){
+      this.exteriorLight(material.color,x,z,perimeter);
+      const foot=this.player.feet[0]?.root.position;
+      if(foot){
+        if(Math.abs(foot.x)>FB.halfWidth||foot.z<-FB.halfLength||this.pitchLighting.trainingLamp.value&&foot.x< -25&&foot.z<-34)
+          this.exteriorLight(this.player.material.color,foot.x,foot.z,perimeterFloodlight(foot.x,foot.z));
+        else this.player.material.color.setScalar(1);
+      }
+    }
+    material.opacity = opacity;
     this.ballMesh.material = material;
     this.ballMesh.visible = this.ballShadow.visible = opacity > 0;
-    const height = Math.max(0,ball.position.y-FB.ballRadius);
+    this.shadowNormal.set(0,1,0);
+    const floor=exterior ? this.surroundings.floorHeight(x,z,ball.position.y+.02,this.shadowNormal) : 0;
+    const height = Math.max(0,ball.position.y-FB.ballRadius-floor);
     const scale = .19 + Math.sqrt(Math.min(height,12))*.038;
-    this.ballShadow.position.set(ball.position.x,.014,ball.position.z);
+    this.ballShadow.position.set(x,floor,z).addScaledVector(this.shadowNormal,.014);
+    this.ballShadow.quaternion.setFromUnitVectors(this.shadowAxis,this.shadowNormal);
     this.ballShadow.scale.set(scale,scale,1);
-    this.ballShadowMaterial.opacity = .72 * light * opacity / (1+height*.28);
+    this.ballShadowMaterial.opacity = .72 * (exterior?Math.max(light,.16):light) * opacity / (1+height*.28);
   }
 
   makeFoot(hand) { return this.player.makeFoot(hand); }
@@ -266,6 +316,7 @@ class FootballField {
     for(const material of this.materials)material.dispose();
     for(const texture of this.textures)texture.dispose();
     this.geometries.clear();this.materials.clear();this.textures.clear();
+    this.surroundings=null;this.collisionCache=new WeakMap();
   }
 }
 

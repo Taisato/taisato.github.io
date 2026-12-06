@@ -1,5 +1,5 @@
 import { FT } from "../vendor/three.js";
-import { FB, footballClamp, BASE_GAME_GOALS, SKY_OPTIONS, CHALLENGE_SKIES } from "./config.js";
+import { FB, EXPLORE_LIMITS, footballClamp, BASE_GAME_GOALS, SKY_OPTIONS, CHALLENGE_SKIES, SURROUNDINGS_OPTIONS } from "./config.js";
 import { FootballField } from "./world/field.js";
 import { FootballSky } from "./world/sky.js";
 import { FootballPhysics, challengeWindStrength } from "./physics/ball.js";
@@ -134,7 +134,9 @@ class FootballApp {
       'toggle-wind':()=>this.togglePracticeWind(),
       'wind-down':()=>this.setPracticeWindStrength(this.settings.windStrength-WIND_STRENGTH.step),
       'wind-up':()=>this.setPracticeWindStrength(this.settings.windStrength+WIND_STRENGTH.step),
-      'stadium-prev':()=>this.cycleStadium(-1),'stadium-next':()=>this.cycleStadium(1)
+      'stadium-prev':()=>this.cycleStadium(-1),'stadium-next':()=>this.cycleStadium(1),
+      'surroundings-prev':()=>this.cyclePracticeOption('surroundings',SURROUNDINGS_OPTIONS,-1),
+      'surroundings-next':()=>this.cyclePracticeOption('surroundings',SURROUNDINGS_OPTIONS,1)
     },credits);
     this.calibrationPanel=new FootballCalibrationPanel(this.camera);
     this.hud=new FootballHUD(this.camera);
@@ -171,8 +173,10 @@ class FootballApp {
       shotTrace:document.querySelector('#toggle-shot-trace'),
       graphicViolence:document.querySelector('#toggle-graphic-violence'),
       vrResolution:document.querySelector('#vr-resolution'),
-      stadium:document.querySelector('#stadium'),stadiumRow:document.querySelector('#freeroam-stadium-row')};
+      stadium:document.querySelector('#stadium'),stadiumRow:document.querySelector('#freeroam-stadium-row'),
+      surroundings:document.querySelector('#surroundings'),surroundingsRow:document.querySelector('#freeroam-surroundings-row')};
     this.ui.stadium.append(...SKY_OPTIONS.map(sky=>new Option(sky.name,sky.id)));
+    this.ui.surroundings.append(...SURROUNDINGS_OPTIONS.map(option=>new Option(option.name,option.id)));
     this.ui.vrResolution.append(...VR_RESOLUTION_OPTIONS.map(({scale,label})=>new Option(label,String(scale))));
     this.abilitySwitcher=new FootballAbilitySwitcher(document.querySelector('#abilities-page'),{
       change:(id,level)=>this.setPracticeLevels({...this.practiceLevels,[id]:level}),
@@ -222,6 +226,9 @@ class FootballApp {
     on(this.ui.musicVolume,'input',()=>this.changeSettings({musicVolume:this.ui.musicVolume.valueAsNumber}));
     on(this.ui.stadium,'change',()=>{
       if(this.mode==='freeroam')this.changeSettings({stadium:this.ui.stadium.value});
+    });
+    on(this.ui.surroundings,'change',()=>{
+      if(this.mode==='freeroam')this.changeSettings({surroundings:this.ui.surroundings.value});
     });
     on(window,'keydown',event=>{
       if(event.code==='Escape'&&this.menuPage!=='main'){
@@ -309,12 +316,13 @@ class FootballApp {
     this.ui.windStrength.setAttribute('aria-valuetext',settings.windStrength+' percent');
     this.ui.windValue.value=settings.windStrength+'%';
     this.ui.stadium.value=settings.stadium;
+    this.ui.surroundings.value=settings.surroundings;
     this.ui.vrResolution.value=String(settings.vrResolution);
   }
   changeSettings(patch) {
     const next=normalizeSettings({...this.settings,...patch}),old=this.settings;
     if(next.turnSpeed===old.turnSpeed&&next.hudHeight===old.hudHeight&&next.chromatic===old.chromatic&&next.noise===old.noise&&next.graphicViolence===old.graphicViolence&&
-      next.wind===old.wind&&next.windStrength===old.windStrength&&next.musicVolume===old.musicVolume&&next.stadium===old.stadium&&next.shotTrace===old.shotTrace&&next.vrResolution===old.vrResolution)return;
+      next.wind===old.wind&&next.windStrength===old.windStrength&&next.musicVolume===old.musicVolume&&next.stadium===old.stadium&&next.surroundings===old.surroundings&&next.shotTrace===old.shotTrace&&next.vrResolution===old.vrResolution)return;
     this.settings=next;this.applySettings();saveSettings(next);
   }
   togglePracticeWind(){
@@ -334,9 +342,17 @@ class FootballApp {
     const id=this.mode==='freeroam'?this.settings.stadium
       :this.active?this.challenge.skyId:CHALLENGE_SKIES[0];
     const index=SKY_OPTIONS.findIndex(sky=>sky.id===id);
-    const groundChanged=this.field.setPracticeGroundVisible(
-      this.mode==='challenge'&&this.active&&this.challenge.active&&this.challenge.completedMilestones===1
-    );
+    const groundStage=this.mode==='freeroam'?(SURROUNDINGS_OPTIONS.find(option=>option.id===this.settings.surroundings)?.stage??0)
+      :this.active&&this.challenge.active?this.challenge.completedMilestones:0;
+    const groundChanged=this.field.setPracticeGroundStage(groundStage);
+    if(groundChanged){
+      this.physics.surroundings=this.field.surroundings;
+      const relocated=this.controls.setSurroundings(this.field.surroundings);
+      if(relocated&&this.menu&&this.interface.visible)this.interface.show(true,this.controls);
+      const p=this.physics.ball.position;
+      if(this.mode==='freeroam'&&this.active&&!this.pendingInitialPlacement&&
+        (relocated||Math.abs(p.x)>FB.halfWidth||p.z< -FB.halfLength))this.spawnBall(false);
+    }
     if(reveal&&this.sky.currentIndex===index&&!groundChanged)return;
     this.sky.set(index);
     this.field.setSkyLighting(this.sky.lighting,this.sky.horizonLight);
@@ -344,10 +360,13 @@ class FootballApp {
     if(reveal)this.optics.revealSky();
   }
   cycleStadium(direction) {
+    this.cyclePracticeOption('stadium',SKY_OPTIONS,direction);
+  }
+  cyclePracticeOption(key,options,direction) {
     if(this.mode!=='freeroam')return;
-    const current=SKY_OPTIONS.findIndex(sky=>sky.id===this.settings.stadium);
-    const index=(current+direction+SKY_OPTIONS.length)%SKY_OPTIONS.length;
-    this.changeSettings({stadium:SKY_OPTIONS[index].id});
+    const current=options.findIndex(option=>option.id===this.settings[key]);
+    const index=(current+direction+options.length)%options.length;
+    this.changeSettings({[key]:options[index].id});
   }
   setMenuPage(page,focus=true,category) {
     if((page==='abilities'||page==='obstacles')&&this.mode!=='freeroam')return;
@@ -489,6 +508,7 @@ class FootballApp {
     this.menuPages.setObstacleAccess(this.mode==='freeroam');
     this.menuPages.setCalibrationAccess(this.active&&!this.creditsRoll.active);
     this.ui.stadiumRow.hidden=this.ui.stadium.disabled=this.mode!=='freeroam';
+    this.ui.surroundingsRow.hidden=this.ui.surroundings.disabled=this.mode!=='freeroam';
     this.ui.windControls.hidden=this.ui.wind.disabled=this.ui.windStrength.disabled=this.mode!=='freeroam';
     this.syncWindSound();
     this.ui.resume.hidden=!this.active||over;this.ui.exit.hidden=!this.active;
@@ -609,7 +629,8 @@ class FootballApp {
     this.setMenuPage('main',false);
     this.calibrationFromGameover=false;
     this.pendingChance=null;this.soundtrack.leaveRun();this.soundtrack.setSuspended(true);
-    this.challenge.stop();this.practice.stop();this.field.setPracticeGroundVisible(false);
+    this.challenge.stop();this.practice.stop();this.field.setPracticeGroundStage(0);
+    this.physics.surroundings=null;this.controls.setSurroundings(null);
     this.motion.reset();this.clearChallengePresentation();
     this.interface.show(false,this.controls);this.calibrationPanel.hide();this.controls.invalidate();
     this.physics.clearContacts();this.nets.clearContacts();this.accumulator=0;this.audio.pause(true);
@@ -658,8 +679,9 @@ class FootballApp {
     // Only advance a freely rolling ball. A hard strike, loft or bounce uses
     // the resolved trajectory. The blends keep the timing continuous on release.
     const pace=ball.velocity.length();
+    const height=this.physics.surroundings?this.physics.heightAboveGround():p.y;
     lead*=footballClamp(8-pace,0,1)*footballClamp(1-Math.abs(ball.velocity.y)*5,0,1)*
-      footballClamp(1-(Math.max(p.y,this.ballBefore.y)-ball.radius)*40,0,1);
+      footballClamp(1-(height+Math.max(0,this.ballBefore.y-p.y)-ball.radius)*40,0,1);
     if(!lead||pace<.001)return alpha;
     let clearance=this.goalkeeper.contactClearance(ball)-ball.radius-this.goalkeeper.maxTravel;
     if(this.trainingProps.props.length)clearance=Math.min(clearance,this.trainingProps.contactClearance(p)-ball.radius);
@@ -756,25 +778,39 @@ class FootballApp {
     this.netVisual.render(1);
     this.syncPage();
   }
-  spawnBall() {
+  spawnBall(allowRetry=true) {
     this.freeroamBallInVoid=false;
     this.motion.reset();
     this.audio.resetBall();
     this.shotTrail.clear();
     if(this.practice.phase==='gameover')this.hud.resetScore();
-    const retry=this.hasPracticeAbilities&&this.practice.active&&this.practice.outcome==='retry';
+    const retry=allowRetry&&this.hasPracticeAbilities&&this.practice.active&&this.practice.outcome==='retry';
     if(retry){
       this.controls.place(this.practicePlayer,this.practiceYaw);
       this.spawnPoint.copy(this.practiceSpawn);
     }else{
       this.controls.refreshHead();
-      this.practicePlayer.copy(this.controls.headWorld);this.practicePlayer.y=0;
+      this.practicePlayer.copy(this.controls.headWorld);
+      const scenery=this.field.surroundings;
+      this.practicePlayer.y=scenery?this.controls.localFloor(this.practicePlayer.x,this.practicePlayer.z):0;
       this.practiceYaw=Math.atan2(-this.controls.forward.x,-this.controls.forward.z);
       this.spawnPoint.copy(this.controls.headWorld).addScaledVector(this.controls.forward,.72);
-      this.spawnPoint.x=footballClamp(this.spawnPoint.x,-FB.halfWidth+.5,FB.halfWidth-.5);
-      // Even if the player walked into the unlit half, return a visible ball.
-      this.spawnPoint.z=footballClamp(this.spawnPoint.z,-FB.halfLength+.7,-FB.freeroamSpawnInset);
-      this.spawnPoint.y=FB.ballRadius+.025;this.practiceSpawn.copy(this.spawnPoint);
+      const side=scenery?EXPLORE_LIMITS.halfWidth:FB.halfWidth-.5;
+      this.spawnPoint.x=footballClamp(this.spawnPoint.x,-side,side);
+      this.spawnPoint.z=footballClamp(this.spawnPoint.z,scenery?EXPLORE_LIMITS.backZ:-FB.halfLength+.7,-FB.freeroamSpawnInset);
+      this.spawnPoint.y=FB.ballRadius+.025;
+      if(scenery){
+        // Keep the ball on the player's side of a fence or shed wall when recalled.
+        this.spawnPoint.y+=this.controls.localFloor(this.spawnPoint.x,this.spawnPoint.z);
+        const from=this.spawnSweepStart??=new FT.Vector3();
+        from.copy(this.practicePlayer);from.y+=FB.ballRadius+.025;
+        if(from.z<=-FB.freeroamSpawnInset){
+          const hit=scenery.sweepSphere(from,this.spawnPoint,FB.ballRadius,true);
+          if(hit)this.spawnPoint.lerpVectors(from,this.spawnPoint,Math.max(0,hit.t-.025));
+        }
+        this.spawnPoint.y=this.controls.localFloor(this.spawnPoint.x,this.spawnPoint.z)+FB.ballRadius+.025;
+      }
+      this.practiceSpawn.copy(this.spawnPoint);
     }
     if(this.hasPracticeAbilities||this.practice.active){
       this.practice.practiceBall(this.practiceLevels);this.applyChallengeEffects();
@@ -855,7 +891,8 @@ class FootballApp {
         const strength=metal?.09+.48*impact:.05+.28*impact;
         this.controls.pulse(event.footId,strength,metal?30+15*impact:16+9*impact);
       }
-    }else if(event.type==='frame')this.audio.frame(speed??2,position);
+    }else if(event.type==='scenery')this.audio.sceneryImpact(event.material,speed??0,position);
+    else if(event.type==='frame')this.audio.frame(speed??2,position);
     else if(event.type==='save'){
       this.audio.save(speed??4,position,event.surface);
       if(event.caught)this.shotTrail.finish(position);
@@ -1052,7 +1089,12 @@ class FootballApp {
             !roundResult&&!this.rewardActive?observeMotion:null,props);
           for(const event of this.physics.events)this.handleEvent(event);
           this.shotTrail.record(this.physics.ball.position);
-          if(!rules&&(this.freeroamBallInVoid||this.physics.ball.position.z>=FB.voidEdgeZ))this.spawnBall();
+          if(!rules){
+            const p=this.physics.ball.position;
+            const beyondScenery=this.physics.surroundings&&
+              (Math.abs(p.x)>EXPLORE_LIMITS.halfWidth+8||p.z<EXPLORE_LIMITS.backZ-8);
+            if(this.freeroamBallInVoid||p.z>=FB.voidEdgeZ||beyondScenery)this.spawnBall(false);
+          }
           if(rules){
             this.modeInput.previous=this.ballBefore;
             const result=rules.update(FB.fixedStep,this.modeInput);
