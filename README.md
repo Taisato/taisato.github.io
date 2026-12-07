@@ -117,36 +117,49 @@ Picking Phase I pins that tree in the same slot. Its next phase stays available 
 
 Lilac outlines identify pinned upgrades. Rare upgrades have a gold outline with a soft glow.
 
-Each draft with an open slot and an eligible rare starts at a 20% chance to offer one rare. Each point of Luck raises this by one percentage point, up to 100%. The starting choices are **1 Life Slot**, **Extra Touch** and **Power Strike**. Three more rares unlock at personal bests of 25, 50 and 75. Picking a rare leaves its slot open. A rare that grants a once-per-draft action or a multiplier can be equipped once. Other rares stack.
+Each draft with an open slot and an eligible rare starts at a 20% chance to offer one rare. Each point of Luck raises this by one percentage point, up to 100%. The starting choices are **1 Life Slot**, **Extra Touch** and **Power Strike**. Three more rares unlock at personal bests of 25, 50 and 75. Each copy of Power Strike adds 25% shot power. Picking a rare leaves its slot open. A rare that grants a once-per-draft action or a multiplier can be equipped once. Other rares stack.
 
-Bonus goals add together. For example, a first-touch goal from outside the box counts for three with First-Time Finish I and Double From Distance I. Up to two bonus touches from a goal can carry into the next chance.
+Add the base goal and all qualifying extra goals first. Volley Boost and Half Volley share one extra goal if a shot qualifies for both. Then apply each earned multiplier. For example, a top-corner finish with Top Bins III earns four goals (one for scoring, one for the upper third, then double for the corner). The Double Goals rare takes that finish to eight. Top corners are the intersections of the upper third and the outer thirds of the goal. Healing from a finish is capped at your current life slots. Up to two bonus touches from a goal can carry into the next chance.
 
 Each run mixes the order of its cooler skies. The sky and pitch lighting change every ten goals, after the ability pick or when the next chance begins if the build is complete. The opening pick at one goal leaves the sky as it was. From 50 goals, the colors grow warmer, reaching Crimson at 90. Beyond 100 goals, the skies continue rotating through the warmest colors.
 
 The 10-goal ability pick takes you to a fenced training ground with trees and a timber dugout. The 20-goal pick opens a pine-lined ground with wire fencing and metal bleachers. From the 30-goal pick to the 40-goal pick, you play at a forest outpost with a lit dugout, a utility hut and a red beacon above the trees.
 
-The ten starting trees are listed below.
+**Starting trees**
 
 | Tree | Phase I | Phase II | Phase III |
 | --- | --- | --- | --- |
-| First-Time Finish | Score with a genuine strike on first contact to add one goal. | First-touch shots gain 25% shot power. | A first-touch goal banks one same-spot retry without losing a life. You can hold one retry at a time. |
-| Double From Distance | Score from outside the penalty area to add one goal. | Shots struck from outside the penalty area launch with 25% more forward pace. | Score from 23 m or farther to bank a same-spot retry for an outside shot that goes straight out. |
-| Wanna see a right curve? | Amplify the natural sideways bend of every shot by 25%. | Increase the bonus to 50% in total. | Score with a shot that bends even slightly in either direction to add one goal. |
-| Grass Cutter | Firm ground shots have up to 40% less rolling resistance. | Increase the rolling resistance reduction to 55%. | Drive a knee-high ball downward to activate the bonus on landing. |
-| Volley Boost | Airborne strikes gain 25% shot strength. | Keep the volley bonus for 0.25 s after a bounce. | Downward volleys retain more forward pace. |
-| Woodwork Credit | The first post or bar hit each chance refunds one touch. | A shot out directly off the frame costs a life but carries one touch to the next chance. | A goal scored off a post or the crossbar adds one goal. |
-| Room Runner | Move 10% faster. Extra run-up can add up to 10% shot speed. | Move 25% faster in total. Extra run-up can add up to 15% shot speed. | Keep the 25% movement bonus and transfer the full physical contribution of that extra speed into shots. |
+| First-Time Finish | Score straight from your first touch for +1 goal. | Shoot first time for 15% more shot power. | A first-touch goal banks one retry. Replay a missed chance from the same spot. Holds one. |
+| Double From Distance | Score from outside the penalty area to add one goal. | Shoot from outside the penalty area for 15% more shot power. | Score from outside the box at 23 m or more. Bank a retry for an outside shot that goes straight out. |
+| Wanna see a right curve? | Amplify the natural sideways bend of every shot by 25%. | Amplify the natural sideways bend of every shot by 50% in total. | Score with a shot that bends even slightly in either direction to add one goal. |
+| Grass Cutter | Drive the ball low along the turf for 15% more shot power. | Firm ground shots gain 25% more sideways bend. | Keep shots flatter. Every shot launches with 50% less vertical speed. |
+| Volley Boost | Airborne strikes gain 25% shot strength. | Keep the volley bonus for 0.25 s after a bounce. | Score with a volley for +1 goal. Shares this bonus with Half Volley. |
+| Woodwork Credit | The first post or bar hit each chance refunds one touch. | Hit the post or bar and go straight out to replay the chance from the same spot. | Score off a post or the crossbar to add one goal. |
+| Room Runner | Move 10% faster. The extra run-up can add up to 10% shot speed. | Move 25% faster in total. The extra run-up can add up to 15% shot speed. | Your run-up can now add shot speed beyond the 15% cap. |
 | Touch Window | Add 0.5 s to the gap needed to count a new touch. | Gentle touches open a 1.5 s window for your next touch or shot. | Shots gain 10% power for each earlier touch in the same window. |
 | Keeper Setback | The keeper plays 5 levels below the current difficulty. | The keeper plays 10 levels below the current difficulty. | The keeper plays 15 levels below the current difficulty. |
 | Last Chance | Once per run, a miss on your last life gives a same-spot retry. | Start a chance or retry on your last life with one extra touch. | Your run can use two retries in total. |
+
+**Unlockable trees**
+
+| High score | Tree | Phase I | Phase II | Phase III |
+| --- | --- | --- | --- | --- |
+| 10 | Instep Specialist | Strike with your instep for 15% more shot power. | Instep volleys gain 10% forward pace. | Score with an instep volley to add one goal. |
+| 20 | Left foot maestro | Left-foot strikes gain 25% shot power. | Left-foot shots gain 25% sideways curve. | Score with your left foot to add one goal. |
+| 30 | Switch Hitter | Control with one foot, then shoot with the other within 2 s for 15% more forward pace. | That opposite-foot shot gains 25% more sideways bend. | Score with the opposite-foot shot for +1 goal. |
+| 40 | Box Raider | Control outside the box, then control inside to refund one touch. Once per chance. | Your first shot after that entry gains 10% forward pace if struck inside the box. | Score with that inside-box shot to add one goal. |
+| 50 | Second Ball | Your first shot within 2 s of a keeper parry or a live frame rebound gains 15% forward pace. | You have 4 s to reach the rebound and take that shot. | Score with that follow-up to add one goal. |
+| 60 | Far Post | Shoot across goal from at least 4 m off centre for 25% more sideways bend. | That cross-goal shot gains 15% more forward pace. | Put that shot into the far outer third of the goal to add one goal. |
+| 70 | Dragshot expert | Drag the ball with one boot, then launch it with the same boot for 25% more speed. | Your dragshots launch 50% faster in total. | Score with a dragshot to add one goal. |
+| 80 | Half Volley | Shoot within 0.30 s of a bounce, before another control touch, for 12.5% more power. | You have 0.60 s after the bounce to strike a half-volley. | Score with a half-volley for +1 goal. Shares this bonus with Volley Boost. |
+| 90 | Top Bins | Score in the upper third for +1 goal and one extra life. | Find either top corner to start the next chance with an extra touch. | Find either top corner to double the full value of the goal. |
+| 100 | Clutch Captain | Score on your last life for +1 goal and one extra life. | Score with the strike that spends your final touch to carry one touch into the next chance. | On your last life, score with your final touch to double the full value of the goal. |
 
 Touch Window counts separate contacts from either foot. At phase III, two quick setup taps give the following shot 20% extra power. Holding a boot against the ball counts as one contact. A gap of 1.5 seconds after gentle control, or 1 second between firm contacts, starts a fresh count.
 
 Kick with either tracked boot and squeeze its trigger past halfway for an instep. An instep volley connects while the ball is airborne.
 
 Room Runner compares each strike with the same swing and contact at ordinary movement speed. Phases I and II limit the extra run-up's contribution to both forward pace and total launch speed. Phase III removes that limit. The run-up contribution depends on the direction of travel, swing speed and incoming ball.
-
-**Dragshot expert** unlocks at a high score of 70. Carry the ball along the turf with one boot, then accelerate that same boot to launch it. Phase I gives the dragshot 25% more launch speed. Phase II raises that bonus to 50% total. At Phase III a goal from that dragshot earns one additional goal.
 
 ### Freeroam ability switcher
 

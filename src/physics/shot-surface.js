@@ -8,63 +8,12 @@ function outsidePenaltyArea(position) {
     (position.z > -FB.halfLength + FB.penaltyDepth || Math.abs(position.x) > FB.goalWidth * .5 + FB.penaltyDepth));
 }
 
-class FootballShotSurface {
-  constructor() {
-    this.configure(null);
-    this.reset();
-  }
-
-  configure(effects) {
-    const grassRank = effects?.grassCutter;
-    this.grassFactor = grassRank >= 2 ? .45 : grassRank >= 1 ? .6 : 1;
-    this.grassAirLanding = effects?.grassAirLanding > 0;
-    this.reset();
-  }
-
-  reset() {
-    this.cutGrass = false;
-    this.grassFromAir = false;
-    this.grassOnNextLanding = false;
-  }
-
-  copy(source) {
-    this.grassFactor = source?.grassFactor ?? 1;
-    this.cutGrass = source?.cutGrass ?? false;
-    this.grassFromAir = source?.grassFromAir ?? false;
-    this.grassOnNextLanding = source?.grassOnNextLanding ?? false;
-  }
-
-  launch(ball, downward, clearance=ball.position.y-ball.radius) {
-    const firm = Math.hypot(ball.velocity.x, ball.velocity.z) >= FIRM_GROUND_SPEED;
-    this.cutGrass = this.grassFactor < 1 && firm && clearance <= .045;
-    this.grassOnNextLanding = this.grassFactor < 1 && this.grassAirLanding && firm && downward &&
-      clearance > .045 && clearance <= .54 && ball.velocity.y < .9;
-  }
-
-  redirect() {
-    this.reset();
-  }
-
-  observeAir(clearance) {
-    // Use the resolved flight height. A driven shot may point into the turf at
-    // contact, while a chip from the same spot will rise past this clearance.
-    if (this.cutGrass && !this.grassFromAir && clearance > LOW_SHOT_CLEARANCE) this.cutGrass = false;
-  }
-
-  land() {
-    if (this.grassOnNextLanding) {
-      this.cutGrass = true;
-      this.grassFromAir = true;
-      this.grassOnNextLanding = false;
-    }
-  }
-
-  rollingFactor(speed) {
-    if (!this.cutGrass || speed <= 3.2) return 1;
-    // Fade the benefit out as the drive settles into an ordinary slow roll.
-    const t = Math.min(1, (speed - 3.2) / 3.8);
-    return 1 - (1 - this.grassFactor) * t * t * (3 - 2 * t);
-  }
+function firmGroundShot(velocity, clearance, config) {
+  // Classify the original strike, so equipping more power cannot make a
+  // control touch qualify or push an otherwise qualifying shot over the limit.
+  const rise=Math.max(velocity.y,-velocity.y*config.restitution);
+  return clearance<=.045 && velocity.x*velocity.x+velocity.z*velocity.z>=FIRM_GROUND_SPEED**2 &&
+    rise*rise<=2*config.gravity*(LOW_SHOT_CLEARANCE-clearance);
 }
 
-export { FootballShotSurface, outsidePenaltyArea };
+export { firmGroundShot, outsidePenaltyArea };

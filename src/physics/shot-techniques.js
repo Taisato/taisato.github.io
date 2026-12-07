@@ -6,11 +6,11 @@ import { outsidePenaltyArea } from './shot-surface.js';
 class ShotTechniques {
   configure(effects) {
     this.effects = effects;
-    this.switchEnabled = !!(effects?.switchPace || effects?.switchCurve || effects?.switchFree);
+    this.switchEnabled = !!(effects?.switchPace || effects?.switchCurve || effects?.switchGoal);
     this.boxEnabled = !!(effects?.boxRefund || effects?.boxPace || effects?.boxGoal);
     this.reboundEnabled = !!(effects?.reboundPace || effects?.reboundWindow || effects?.reboundGoal);
     this.farEnabled = !!(effects?.farCurve || effects?.farPace || effects?.farGoal);
-    this.halfEnabled = !!(effects?.halfVolleyStrength || effects?.halfVolleyWindow || effects?.halfVolleyFree);
+    this.halfEnabled = !!(effects?.halfVolleyStrength || effects?.halfVolleyWindow || effects?.halfVolleyGoal);
     this.active = this.switchEnabled || this.boxEnabled || this.reboundEnabled || this.farEnabled || this.halfEnabled;
     if (!this.switchEnabled) this.setupFoot = null;
     if (!this.boxEnabled) this.outsideControl = this.enteredBox = this.boxShotPending = false;

@@ -1,6 +1,6 @@
 import { FT } from "../../vendor/three.js";
 import { FB } from "../config.js";
-import { FootballShotSurface, outsidePenaltyArea } from './shot-surface.js';
+import { firmGroundShot, outsidePenaltyArea } from './shot-surface.js';
 import { ShotTechniques } from './shot-techniques.js';
 import { BootDrag } from './dragshot.js';
 import { continuesTouchWindow } from '../game/abilities.js';
@@ -59,7 +59,7 @@ class FootballPhysics {
     this.ball = {
       position: new V(0, this.config.radius, 0), velocity: new V(), spin: new V(),
       orientation: new FT.Quaternion(), radius: this.config.radius,
-      mass: this.config.mass, curveMultiplier: 1, curvePace: 1, windX: 0, shotSurface: new FootballShotSurface()
+      mass: this.config.mass, curveMultiplier: 1, curvePace: 1, windX: 0
     };
     this.events = [];
     this.time = 0;
@@ -111,6 +111,7 @@ class FootballPhysics {
     const multiplier = value => Number.isFinite(value) && value >= 1 ? value : 1;
     const bonus = value => Number.isFinite(value) && value > 0 ? value : 0;
     this.shotStrength = multiplier(effects?.shotStrength);
+    this.flatShotPower = Math.min(this.shotStrength-1,bonus(effects?.flatShotPower));
     this.airShotStrength = multiplier(effects?.airShotStrength);
     this.instepShotStrength = bonus(effects?.instepShotStrength);
     this.instepVolleyPace = bonus(effects?.instepVolleyPace);
@@ -122,32 +123,34 @@ class FootballPhysics {
     this.leftFootShotPace = bonus(effects?.leftFootShotPace);
     this.leftFootCurve = bonus(effects?.leftFootCurve);
     this.firstTouchStrength = bonus(effects?.firstTouchStrength);
-    this.outsideShotPace = bonus(effects?.outsideShotPace);
+    this.outsideShotStrength = bonus(effects?.outsideShotStrength);
+    this.groundShotStrength = bonus(effects?.groundShotStrength);
+    this.groundShotCurve = bonus(effects?.groundShotCurve);
+    this.shotLiftReduction = Math.min(1,bonus(effects?.shotLiftReduction));
     this.volleyBounceGrace = bonus(effects?.volleyBounceGrace);
-    this.volleyDriven = effects?.volleyDriven > 0;
     this.baseCurve = multiplier(effects?.curve);
     this.shotCurveBonus = bonus(effects?.shotCurveBonus);
     this.curveGoal = effects?.curveGoal > 0;
     if (!this.curveGoal) this._curveShot = null;
     this.techniques.configure(effects);
-    this.setShotFoot(this.shotFoot, this.switchShot, this.farPostShot);
-    this.ball.shotSurface.configure(effects);
+    this.setShotFoot(this.shotFoot, this.switchShot, this.farPostShot, this.groundStrike);
     if (this.shotStrength === 1 && this.airShotStrength === 1 && !this.leftFootShotPace &&
         !this.instepShotStrength && !this.instepVolleyPace && !this.touchWindowStrength && !this.dragshotPace &&
-        !this.firstTouchStrength && !this.outsideShotPace &&
+        !this.firstTouchStrength && !this.outsideShotStrength && !this.groundShotStrength &&
         !(effects?.switchPace || effects?.boxPace || effects?.reboundPace || effects?.farPace || effects?.halfVolleyStrength)) {
       this._shotSpeedLimit = 0; this._launchedFoot = null;
     }
   }
 
-  setShotFoot(footId, switchShot = false, farPostShot = false) {
+  setShotFoot(footId, switchShot = false, farPostShot = false, groundStrike = false) {
     this.shotFoot = footId;
     this.switchShot = switchShot;
     this.farPostShot = farPostShot;
+    this.groundStrike = groundStrike;
     const effects = this.techniques.effects;
-    this.ball.shotCurveScale = footId == null ? 1 : 1 + this.shotCurveBonus;
-    this.ball.curveMultiplier = this.baseCurve + (footId === 'left' ? this.leftFootCurve : 0) +
+    this.ball.shotCurveScale = footId == null ? 1 : 1 + this.shotCurveBonus + (groundStrike ? this.groundShotCurve : 0) +
       (switchShot ? effects?.switchCurve || 0 : 0) + (farPostShot ? effects?.farCurve || 0 : 0);
+    this.ball.curveMultiplier = this.baseCurve + (footId === 'left' ? this.leftFootCurve : 0);
   }
 
   resetShotHistory() {
@@ -185,7 +188,6 @@ class FootballPhysics {
     this._curveShot = null;
     this._curlBoot = null;
     this.ball.curvePace = 1;
-    this.ball.shotSurface.redirect();
     // A foot contact is classified after resolving its impulse. A continuing
     // follow-through retains the shot's curve until a fresh touch or deflection.
     if (surface !== 'foot') {
@@ -205,7 +207,6 @@ class FootballPhysics {
     b.position.y = Math.max(b.radius, b.position.y);
     velocity ? b.velocity.copy(velocity) : b.velocity.set(0, 0, 0);
     b.spin.set(0, 0, 0); b.orientation.identity();
-    b.shotSurface.reset();
     this.resetShotHistory();
     this._sawFlight = this.heightAboveGround() > b.radius + .032;
     this.events.length = 0;
@@ -521,7 +522,6 @@ class FootballPhysics {
     b.windX = source.windX ?? 0;
     b.fromPlayerShot = source.fromPlayerShot === true;
     b.shotOrigin = source.shotOrigin ?? null;
-    b.shotSurface.copy(source.shotSurface);
   }
 
   closestPoint(point, a, c, target) {
@@ -837,14 +837,16 @@ class FootballPhysics {
     return impulse;
   }
 
-  shapeLaunch(velocity,strengthScale,paceScale,driven,foot,clearance,subtractRun=null) {
+  shapeLaunch(velocity,strengthScale,paceScale,flatPower,foot,clearance,subtractRun=null) {
     velocity.multiplyScalar(strengthScale);
-    if(driven)velocity.y=Math.min(velocity.y,.42);
     if(foot)this.moderateShotLift(foot,clearance,velocity,subtractRun);
+    // Power Strike adds its share to the launch after loft shaping. Stacked
+    // copies add equal increments while the original kick keeps its angle.
+    if(flatPower)velocity.multiplyScalar(1+flatPower/strengthScale);
     velocity.x*=paceScale;velocity.z*=paceScale;
   }
 
-  finishLaunch(state,downward,ceiling,scale,regular=null) {
+  finishLaunch(state,ceiling,scale,regular=null) {
     const b=this.ball;
     b.velocity.clampLength(0,ceiling);
     if(regular){
@@ -856,12 +858,12 @@ class FootballPhysics {
       if(b.velocity.lengthSq()>maxSpeed*maxSpeed)b.velocity.clampLength(0,maxSpeed);
     }
     b.velocity.multiplyScalar(scale);
+    b.velocity.y*=1-this.shotLiftReduction;
     this._shotSpeedLimit=b.velocity.lengthSq()>this.config.maxSpeed**2?ceiling*scale:0;
     this._launchedFoot=state;
     this._followThroughUntil=this.time+SHOT_FOLLOW_THROUGH_SECONDS;
     this._launchDirection.copy(b.velocity).normalize();
     this._curlBoot=state;
-    b.shotSurface.launch(b,downward,this.heightAboveGround()-b.radius);
   }
 
   releaseHeldDrag() {
@@ -871,10 +873,10 @@ class FootballPhysics {
     let regular=null;
     if(held.compareRun){
       regular=this._regularRunBall.velocity.subVectors(b.velocity,this._heldRunVelocity);
-      this.shapeLaunch(regular,held.regularStrength,held.paceScale,held.driven);
+      this.shapeLaunch(regular,held.regularStrength,held.paceScale,held.flatPower);
     }
-    this.shapeLaunch(b.velocity,held.strengthScale,held.paceScale,held.driven);
-    this.finishLaunch(held.state,held.downward,held.ceiling,held.scale,regular);
+    this.shapeLaunch(b.velocity,held.strengthScale,held.paceScale,held.flatPower);
+    this.finishLaunch(held.state,held.ceiling,held.scale,regular);
   }
 
   collideFoot(f, alpha, dt) {
@@ -1010,33 +1012,33 @@ class FootballPhysics {
       this._curveShot = this.curveGoal ? event : null;
       this._shotTurn = 0;
       event.openingStrike = firstContact && !dragLaunch;
-      const volley = airborne || this.time - this._lastBounceTime <= this.volleyBounceGrace + 1e-9;
+      event.volley = airborne || (this.volleyBounceGrace>0 && this.time-this._lastBounceTime<=this.volleyBounceGrace+1e-9);
+      event.groundShot = firmGroundShot(b.velocity,clearance,cfg);
       const priorWindowTouches = this.recordWindowContact(false,event.continuedContact);
       if (this.techniques.active) this.techniques.recordStrike(event, b.velocity);
-      const strength = this.shotStrength + (volley ? this.airShotStrength - 1 : 0) +
+      const strength = this.shotStrength + (event.volley ? this.airShotStrength - 1 : 0) +
+        (event.groundShot ? this.groundShotStrength : 0) + (outsidePenaltyArea(event.position) ? this.outsideShotStrength : 0) +
         (f.id === 'left' ? this.leftFootShotPace : 0) + (event.instep ? this.instepShotStrength : 0) +
         (event.openingStrike ? this.firstTouchStrength : 0) +
         priorWindowTouches * this.touchWindowStrength +
         (event.halfVolley ? this.techniques.effects.halfVolleyStrength || 0 : 0);
-      const paceScale = 1 + (outsidePenaltyArea(event.position) ? this.outsideShotPace : 0) +
-        (event.instep && airborne ? this.instepVolleyPace : 0) +
+      const paceScale = 1 + (event.instep && airborne ? this.instepVolleyPace : 0) +
         (this.techniques.active ? this.techniques.paceBonus(event) : 0);
-      const downward = this._surface.y - (movement?.y ?? 0) < -.65;
-      const strengthScale=shotStrengthScale(strength,launchSpeed,impulse,drive,approach);
+      const activeStrength=strength-this.flatShotPower;
+      const strengthScale=shotStrengthScale(activeStrength,launchSpeed,impulse,drive,approach);
       const regular=compareRun?this._regularRunBall.velocity:null;
-      const regularStrength=regular?shotStrengthScale(strength,regular.length(),regularImpulse,regularDrive,regularApproach):strengthScale;
-      const driven=volley&&downward&&this.volleyDriven;
+      const regularStrength=regular?shotStrengthScale(activeStrength,regular.length(),regularImpulse,regularDrive,regularApproach):strengthScale;
       const ceiling=cfg.maxSpeed*strength*paceScale;
       const dragScale=dragLaunch?1+this.dragshotPace:1;
       if(event.continuedContact){
         // A held ball can still be accelerating with the boot. Tag the shot
         // now for scoring, but let the solver finish that physical sweep.
-        this.heldDrag={state,downward,driven,strengthScale,paceScale,regularStrength,compareRun:!!compareRun,
+        this.heldDrag={state,strengthScale,paceScale,flatPower:this.flatShotPower,regularStrength,compareRun:!!compareRun,
           ceiling:ceiling*PLAYER_SHOT_POWER,scale:dragScale};
       }else{
-        if(regular)this.shapeLaunch(regular,regularStrength,paceScale,driven,f,clearance,runBonus);
-        this.shapeLaunch(b.velocity,strengthScale,paceScale,driven,f,clearance);
-        this.finishLaunch(state,downward,ceiling,PLAYER_SHOT_POWER*dragScale,regular);
+        if(regular)this.shapeLaunch(regular,regularStrength,paceScale,this.flatShotPower,f,clearance,runBonus);
+        this.shapeLaunch(b.velocity,strengthScale,paceScale,this.flatShotPower,f,clearance);
+        this.finishLaunch(state,ceiling,PLAYER_SHOT_POWER*dragScale,regular);
       }
     }
     if(!strike&&held?.state===state)this.recordWrap(f);
@@ -1050,7 +1052,7 @@ class FootballPhysics {
     if (event && !continuing) {
       b.fromPlayerShot = event.shot === true;
       b.shotOrigin = event.shot ? event.position : null;
-      this.setShotFoot(b.fromPlayerShot ? f.id : null, !!event.switchShot, !!event.farSide);
+      this.setShotFoot(b.fromPlayerShot ? f.id : null, !!event.switchShot, !!event.farSide, !!event.groundShot);
     }
     if (event && !event.shot) {
       event.control = speedSq <= 3.2 ** 2 || drive <= 2.2 || controlPunt > .60;
@@ -1111,13 +1113,12 @@ class FootballPhysics {
       }
       if(upwards){
         supported=true;
-        b.shotSurface.land();this._sawFlight=false;
+        this._sawFlight=false;
         if(incoming>.65*pace)this._lastBounceTime=this.time;
         if(!restitution){
           const speed=b.velocity.length();
           if(speed>0){
-            const rolling=material==='earth'?b.shotSurface.rollingFactor(speed/pace):1;
-            const damping=Math.max(0,1-response.rolling*rolling*dt*pace/speed);
+            const damping=Math.max(0,1-response.rolling*dt*pace/speed);
             b.velocity.multiplyScalar(damping);b.spin.multiplyScalar(damping);
           }
         }
@@ -1133,9 +1134,7 @@ class FootballPhysics {
   collideGround(dt, trackImpact = true) {
     const b = this.ball, r = b.radius;
     if (b.position.y > r + .00015) {
-      const clearance = this.heightAboveGround() - r;
-      if (trackImpact && clearance > .032) this._sawFlight = true;
-      b.shotSurface.observeAir(clearance);
+      if (trackImpact && this.heightAboveGround() - r > .032) this._sawFlight = true;
       return;
     }
     b.position.y = r;
@@ -1149,7 +1148,6 @@ class FootballPhysics {
         if (this.techniques.halfEnabled) this.techniques.bounceAt = this.time;
       }
     }
-    b.shotSurface.land();
     let normalImpulse = this.config.gravity * pace * pace * dt;
     if (b.velocity.y < 0) {
       if (incoming > .65 * pace) {
@@ -1184,7 +1182,7 @@ class FootballPhysics {
       const resistance=this.config.rollingResistance+this.config.slowRollingResistance*slowBand+
         this.config.controlRollingResistance*controlBand+this.config.puntRollingResistance*puntBand+
         this.config.dribbleRollingResistance*dribbleBand;
-      const factor = Math.max(0, 1 - resistance * b.shotSurface.rollingFactor(planarSpeed) * (dt * pace) / planarSpeed);
+      const factor = Math.max(0, 1 - resistance * (dt * pace) / planarSpeed);
       b.velocity.x *= factor; b.velocity.z *= factor;
       // Rolling resistance removes both translational and rolling energy.
       b.spin.x *= factor; b.spin.z *= factor;
@@ -1209,15 +1207,19 @@ class FootballPhysics {
     const speed = -b.velocity.dot(this._normal);
     b.position.addScaledVector(this._normal, total - distance + .0001);
     if (speed > 0) {
+      const newAttackingHit=frame.a.z<0&&!b.offWoodwork;
       this.redirectPlayerShot('frame');
       b.velocity.addScaledVector(this._normal, speed * 1.72);
       this._surface.set(0, 0, 0);
       this.surfaceFriction(this._normal, this._surface, speed * .16);
-      if (this.time - this._frameEventTime > .06 && speed > .15) {
+      const audible=this.time-this._frameEventTime>.06&&speed>.15;
+      if (audible) {
         this.events.push({type: 'frame', time: this.time, speed, position: b.position.clone()});
-        if (this.techniques.reboundEnabled) this.techniques.recordRebound(this.time, frame.a.z < 0);
         this._frameEventTime = this.time;
+      }else if(newAttackingHit&&this.techniques.effects?.woodworkCredit){
+        this.events.push({type:'frame-graze',time:this.time,position:b.position.clone()});
       }
+      if(this.techniques.reboundEnabled&&(newAttackingHit||audible))this.techniques.recordRebound(this.time,frame.a.z<0);
     }
   }
 

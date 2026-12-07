@@ -132,7 +132,7 @@ class FootballChallenge {
       this.skyOrder=rollSkyOrder(()=>this._random());
     }
     this.rewardSlots=emptyAbilitySlots();this.rewardChoices=EMPTY_REWARDS;this._acceptedRewards=0;this.rerollsLeft=0;
-    this._chanceBonusTouches=0;this._nextWoodworkTouches=0;
+    this._chanceBonusTouches=0;
     this._goalCarry=null;
     this._lastChanceRetries=0;this._distanceProtected=false;this._firstTouchRetryBanked=false;
     this._practiceLifeCredit=this.maxLives;
@@ -219,8 +219,6 @@ class FootballChallenge {
 
   _prepareChance() {
     this.round++;
-    this._chanceWoodworkTouches=this.effects.woodworkCarry?this._nextWoodworkTouches:0;
-    this._nextWoodworkTouches=0;
     const carry=this._goalCarry,e=this.effects;
     this._chanceGoalTouches=carry?Math.min(MAX_GOAL_CARRY_TOUCHES,
       (carry.corner?e.cornerTouch:0)+(carry.lastShot?e.lastShotCarry:0)):0;
@@ -236,7 +234,7 @@ class FootballChallenge {
       else rows.push({from:level,to:level,attempts:1});
     }
     const lastLifeTouch=this.lives===1?this.effects.lastLifeTouch:0;
-    this._chanceBonusTouches=this._chanceWoodworkTouches+this._chanceGoalTouches+lastLifeTouch;
+    this._chanceBonusTouches=this._chanceGoalTouches+lastLifeTouch;
     this._practiceTouchCredit=this.effects.maxTouches;
     this.touches=this.maxTouches;this.phase='ready';this.outcome=null;this.resultAge=0;
     this.goalValue=0;
@@ -244,7 +242,7 @@ class FootballChallenge {
     this._physicalTouches=0;this._lastTouchLeft=false;this._woodworkUsed=false;this._lastTouchOutsideBox=false;this._shotDistance=0;
     this._lastTouchInstepVolley=false;
     this._lastShot=null;this._lastTouchSpentFinal=false;
-    this._switchFreeUsed=false;this._halfVolleyFreeUsed=false;this._boxRefundUsed=false;
+    this._boxRefundUsed=false;
     this._lastFrameEnd=0;this._directOutsideShot=false;
     this._firstTimeQualified=false;
     this._lastPhysicalTouchTime=-Infinity;this._lastTouchGentle=false;this._motion=null;this._motionObserved=false;
@@ -318,15 +316,9 @@ class FootballChallenge {
     this._directOutsideShot=this._lastTouchOutsideBox&&!!event.shot;
     this._lastFrameEnd=0;
     if(!inWindow){
-      if(this.effects.switchFree&&!this._switchFreeUsed&&this._lastShot?.switchShot){
-        this._switchFreeUsed=true;
-      }else if(this.effects.halfVolleyFree&&!this._halfVolleyFreeUsed&&this._lastShot?.halfVolley){
-        this._halfVolleyFreeUsed=true;
-      }else{
-        if(this.touches===0)return true;
-        this.touches--;
-        this._lastTouchSpentFinal=this.touches===0;
-      }
+      if(this.touches===0)return true;
+      this.touches--;
+      this._lastTouchSpentFinal=this.touches===0;
     }
     if(gentle&&event.boxEntry&&this.effects.boxRefund&&!this._boxRefundUsed){
       this._boxRefundUsed=true;
@@ -346,11 +338,6 @@ class FootballChallenge {
     }
   }
 
-  _keeperSave() {
-    this._lastFrameEnd=0;
-    this._directOutsideShot=false;
-  }
-
   _scoreGoal(offWoodwork,x,y) {
     const e=this.effects,shot=this._lastShot;
     const high=y>=FB.goalHeight*2/3,outer=Math.abs(x)>=FB.goalWidth/6,corner=high&&outer;
@@ -363,12 +350,17 @@ class FootballChallenge {
     if(e.woodworkGoal&&offWoodwork)points++;
     if(e.leftFootGoalBonus&&this._lastTouchLeft)points++;
     if(e.instepVolleyGoal&&this._lastTouchInstepVolley)points++;
+    // Both volley trees can qualify on the same bounce, for one shared goal.
+    if((e.volleyGoal&&shot?.volley)||(e.halfVolleyGoal&&shot?.halfVolley))points++;
+    if(e.switchGoal&&shot?.switchShot)points++;
     if(e.boxGoal&&shot?.boxShot)points++;
     if(e.reboundGoal&&shot?.reboundShot)points++;
     if(e.farGoal&&outer&&shot?.farSide===Math.sign(x))points++;
     if(e.dragshotGoal&&shot?.dragshot)points++;
-    if(e.cornerGoal&&corner)points++;
-    if(e.clutchGoal&&lastLife&&finalStrike)points++;
+    if(e.highGoal&&high)points++;
+    if(e.clutchGoalOnLastLife&&lastLife)points++;
+    if(e.cornerDouble&&corner)points*=2;
+    if(e.clutchDouble&&lastLife&&finalStrike)points*=2;
     if(e.doubleGoals)points*=2;
     this.goalValue=points;this.score+=points;
     if(this.drafts){
@@ -390,14 +382,15 @@ class FootballChallenge {
     if(this.phase!=='ready'&&this.phase!=='live')return null;
     if(outcome==='goal'){
       this._scoreGoal(offWoodwork,x,y);
-    }else if(outcome==='out'&&this._directOutsideShot&&this.effects.distanceProtection&&this._distanceProtected){
+    }else if(outcome==='out'&&offWoodwork&&this.phase==='live'&&this.effects.woodworkRetry){
+      outcome='retry';
+    }else if(outcome==='out'&&!offWoodwork&&this._directOutsideShot&&this.effects.distanceProtection&&this._distanceProtected){
       this._distanceProtected=false;outcome='retry';
     }else if(this._firstTouchRetryBanked){
       this._firstTouchRetryBanked=false;outcome='retry';
     }else if(this.lives===1&&this._lastChanceRetries<this.effects.lastChance){
       this._lastChanceRetries++;outcome='retry';
     }else{
-      if(outcome==='out'&&this._lastFrameEnd)this._nextWoodworkTouches=this.effects.woodworkCarry;
       this.lives=Math.max(0,this.lives-1);
     }
     if(outcome!=='goal')this._goalCarry=null;
@@ -426,12 +419,11 @@ class FootballChallenge {
       else if(event.type==='shot-curve'&&this._lastShot&&event.shot===this._lastShot){
         this._lastShot.curved=true;
       }
-      else if(event.type==='save'){
+      else if(event.type==='frame'||event.type==='frame-graze')this._frameHit(event);
+      else if(event.type==='save'||event.type==='obstacle-deflection'||
+        (event.type==='net'&&event.footId==null)||(event.type==='scenery'&&event.material!=='earth')||
+        (event.type==='keeper-contact'&&event.loosePart)){
         if(event.caught&&this.phase==='live')return this._resolve('saved');
-        this._keeperSave();
-      }
-      else if(event.type==='frame')this._frameHit(event);
-      else if(event.type==='obstacle-deflection'){
         this._directOutsideShot=false;
         this._lastFrameEnd=0;
       }
@@ -442,7 +434,9 @@ class FootballChallenge {
     }
     // Also handle a boundary state after a pause/relocalization without assuming
     // that a ball placed behind the goal entered through the mouth.
-    if(Math.abs(p.x)>FB.halfWidth+r||p.z< -FB.halfLength-r||p.z>=FB.voidEdgeZ)return this._resolve('out');
+    if(Math.abs(p.x)>FB.halfWidth+r||p.z< -FB.halfLength-r||p.z>=FB.voidEdgeZ){
+      return this._resolve('out',ball.offWoodwork??(this._lastFrameEnd===-1));
+    }
     if(this.phase==='ready')return null;
     const speed=Math.hypot(v.x,v.y,v.z),grounded=p.y<=r+.045;
     this.settledAge=this.touches===0&&grounded&&speed<.16?this.settledAge+dt:0;
