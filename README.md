@@ -131,7 +131,7 @@ The ten starting trees are listed below.
 | --- | --- | --- | --- |
 | First-Time Finish | Score with a genuine strike on first contact to add one goal. | First-touch shots gain 25% shot power. | A first-touch goal banks one same-spot retry without losing a life. You can hold one retry at a time. |
 | Double From Distance | Score from outside the penalty area to add one goal. | Shots struck from outside the penalty area launch with 25% more forward pace. | Score from 23 m or farther to bank a same-spot retry for an outside shot that goes straight out. |
-| Wanna see a right curve? | Amplify the natural sideways bend of every shot by 25%. | Increase the bonus to 50% in total. | Low curlers retain their sidespin on the first bounce. |
+| Wanna see a right curve? | Amplify the natural sideways bend of every shot by 25%. | Increase the bonus to 50% in total. | Score with a shot that bends even slightly in either direction to add one goal. |
 | Grass Cutter | Firm ground shots have up to 40% less rolling resistance. | Increase the rolling resistance reduction to 55%. | Drive a knee-high ball downward to activate the bonus on landing. |
 | Volley Boost | Airborne strikes gain 25% shot strength. | Keep the volley bonus for 0.25 s after a bounce. | Downward volleys retain more forward pace. |
 | Woodwork Credit | The first post or bar hit each chance refunds one touch. | A shot out directly off the frame costs a life but carries one touch to the next chance. | A goal scored off a post or the crossbar adds one goal. |

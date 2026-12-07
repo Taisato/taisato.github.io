@@ -1,5 +1,4 @@
 import {tube} from './pine-facilities.js';
-import {towerDimensions} from './grandstand-corners.js';
 
 // Coordinates follow the terrace cross-section. The diagonal chord pitches
 // back over the seats so the truss can be read from either the pitch or the aisle.
@@ -7,16 +6,39 @@ const EAVE=-1.05, REAR=13.38;
 const crown=d=>10.08-.042*(d-EAVE);
 const topChord=crown(EAVE)-.32, lowChord=8.57;
 
+// A steel web is sawn level to meet the chords. Bound its two ends at the
+// joint centre lines so adjacent mitres meet cleanly without coplanar skins.
+function web(builder,lower,upper,lowCut,highCut,gauge,colour){
+  const [x,y,z]=lower,dx=upper[0]-x,dz=upper[2]-z,dy=upper[1]-y;
+  const length=Math.hypot(dx,dz),ux=dx/length,uz=dz/length;
+  const half=gauge*.5,spread=half*Math.hypot(length,dy)/dy;
+  function ring(height){
+    const along=length*(height-y)/dy;
+    const point=(edge,side)=>{
+      const u=Math.max(0,Math.min(length,along+edge*spread));
+      return [x+ux*u-uz*side*half,height,z+uz*u+ux*side*half];
+    };
+    return [point(-1,-1),point(1,-1),point(1,1),point(-1,1)];
+  }
+  const base=ring(lowCut),top=ring(highCut);
+  for(let i=0;i<4;i++){
+    const j=(i+1)%4;
+    builder.quad(base[i],top[i],top[j],base[j],colour);
+  }
+}
+
 export function buildGrandstandRoof(builder,{width,point,leftEnd,rightEnd,cornerAtRight},lamps){
   const half=width/2;
   const corner=cornerAtRight!==undefined;
   const beam=(a,b,gauge,colour)=>tube(builder,point(...a),point(...b),gauge,colour);
+  const brace=(a,b,low,high,gauge,colour)=>web(builder,point(...a),point(...b),low,high,gauge,colour);
   const q=(a,b,c,d,colour)=>builder.quad(a,b,c,d,colour);
   const p=(u,y,d,shade=1,glow=0)=>[...point(u,y,d),shade,glow];
   const roof=(u,d,drop=0)=>p(u,crown(d)-drop,d);
   const tip=EAVE+.15, heel=.37, spanCount=corner?1:Math.max(2,Math.round(width/2.5));
 
   builder.surface('metal');
+  builder.finish('metal');
   // The roof is closed at both end stands. Its rake, drip edge and sheet
   // divisions continue through the mitered corners into the next canopy.
   for(let i=0;i<spanCount;i++){
@@ -54,13 +76,23 @@ export function buildGrandstandRoof(builder,{width,point,leftEnd,rightEnd,corner
 
   // The front Warren truss has a broad lower chord and alternating diagonal
   // webs. The darker rear chord and ties give the girder real depth up close.
-  beam([-half,lowChord,tip],[half,lowChord,tip],.19,0x6e7c80);
-  beam([-half,lowChord,heel],[half,lowChord,heel],.135,0x5f7074);
-  beam([-half,topChord-.10,tip],[half,topChord-.10,tip],.125,0x78858b);
+  function chord(y,d,gauge,colour){
+    const r=gauge/2;
+    const end=u=>[p(u,y-r,d-r),p(u,y+r,d-r),p(u,y+r,d+r),p(u,y-r,d+r)];
+    const a=end(-half),b=end(half);
+    for(let i=0;i<4;i++){
+      const j=(i+1)%4;q(a[i],a[j],b[j],b[i],colour);
+    }
+    if(leftEnd)q(a[3],a[2],a[1],a[0],colour);
+    if(rightEnd)q(...b,colour);
+  }
+  chord(lowChord,tip,.19,0x6e7c80);
+  chord(lowChord,heel,.135,0x5f7074);
+  chord(topChord-.10,tip,.125,0x78858b);
   for(let i=0;i<spanCount;i++){
     const u0=-half+width*i/spanCount,u1=-half+width*(i+1)/spanCount,mid=(u0+u1)/2;
-    beam([u0,topChord-.10,tip],[mid,lowChord,tip],.113,0x8c9492);
-    beam([mid,lowChord,tip],[u1,topChord-.10,tip],.113,0x7f8e93);
+    brace([mid,lowChord,tip],[u0,topChord-.10,tip],lowChord+.093,topChord-.160,.113,0x8c9492);
+    brace([mid,lowChord,tip],[u1,topChord-.10,tip],lowChord+.093,topChord-.160,.113,0x7f8e93);
     beam([mid,lowChord,tip],[mid,lowChord,heel],.090,0x5f6e70);
   }
   // Each shared transverse girder and column is built by its following bay.
@@ -75,33 +107,27 @@ export function buildGrandstandRoof(builder,{width,point,leftEnd,rightEnd,corner
     for(let i=0;i<bays;i++){
       const d0=heel+(12.88-heel)*i/bays,d1=heel+(12.88-heel)*(i+1)/bays;
       const mid=(d0+d1)*.5;
-      beam([u,crown(d0)-.36,d0],[u,8.55,mid],.118,0x758281);
-      beam([u,8.55,mid],[u,crown(d1)-.36,d1],.118,0x687777);
+      brace([u,8.55,mid],[u,crown(d0)-.31,d0],8.608,crown(d0)-.31,.118,0x758281);
+      brace([u,8.55,mid],[u,crown(d1)-.31,d1],8.608,crown(d1)-.31,.118,0x687777);
     }
     // Narrow amber downlights pick out the braced portals between banks.
     if(!corner){
-      const lens=(du,dd)=>p(u+du,8.453,2.1+dd,1,.97);
-      q(lens(-.082,-.30),lens(.082,-.30),lens(.082,.30),lens(-.082,.30),0xffbd5d);
+      // The top of the casting enters the pitched lower chord. The glass is
+      // its actual underside, so a side view cannot reveal a floating lens.
+      const base=8.453,top=8.50,f=(du,y,dd,glow=0)=>p(u+du,y,2.1+dd,1,glow);
+      const corners=[[-.082,-.30],[.082,-.30],[.082,.30],[-.082,.30]];
+      for(let i=0;i<4;i++){
+        const [u0,d0]=corners[i],[u1,d1]=corners[(i+1)%4];
+        q(f(u0,base,d0),f(u0,top,d0),f(u1,top,d1),f(u1,base,d1),0x6a665b);
+      }
+      builder.finish('none');
+      q(...corners.map(([du,dd])=>f(du,base,dd,.97)),0xffbd5d);
+      builder.finish('metal');
     }
   }
 
-  if(corner){
-    // Both halves of this bearing follow the square tower below. Its folded
-    // amber band turns the corner without a second flood head or halo.
-    const front=towerDimensions.front-.07,back=towerDimensions.back+.01;
-    const bottom=towerDimensions.height,top=bottom+.26;
-    q(p(-half,bottom,front),p(-half,top,front),p(half,top,front),p(half,bottom,front),0x6a7779);
-    q(p(-half,top,back),p(half,top,back),p(half,top,front),p(-half,top,front),0x67767c);
-    q(p(-half,bottom,front),p(half,bottom,front),p(half,bottom,back),p(-half,bottom,back),0x4d565b);
-    q(p(-half,bottom,back),p(half,bottom,back),p(half,top,back),p(-half,top,back),0x52636c);
-    const edge=cornerAtRight?-half:half;
-    const a=p(edge,bottom,front),b=p(edge,top,front),c=p(edge,top,back),d=p(edge,bottom,back);
-    if(cornerAtRight)q(a,d,c,b,0x697579);else q(a,b,c,d,0x697579);
-    const l=cornerAtRight?-half+.16:-half,r=cornerAtRight?half:half-.16;
-    const amber=(u,y)=>p(u,y,front-.004,1,.76);
-    q(amber(l,bottom+.026),amber(l,bottom+.074),amber(r,bottom+.074),amber(r,bottom+.026),0xf3b65d);
-    return;
-  }
+  // The concrete pier meets the underside of the hip truss directly.
+  if(corner)return;
 
   // One yoke per bank holds twelve individually framed lenses. They angle
   // down at the playing half; sighting along the catwalk shows the housing.
@@ -112,22 +138,28 @@ export function buildGrandstandRoof(builder,{width,point,leftEnd,rightEnd,corner
     p(u,lensY+v*upY+offset*upD,lensD+v*upD-offset*upY,1,glow);
   const a=face(-w,-h,0),b=face(w,-h,0),c=face(w,h,0),d=face(-w,h,0);
   const e=face(-w,-h,-.26),f=face(w,-h,-.26),g=face(w,h,-.26),k=face(-w,h,-.26);
-  q(a,d,c,b,0x485058);q(e,f,g,k,0x52636c);
+  q(e,f,g,k,0x52636c);
   q(a,e,k,d,0x636e74);q(b,c,g,f,0x636e74);
   q(a,b,f,e,0x404c53);q(d,k,g,c,0x79878a);
   for(const sign of [-1,1]){
     const x=sign*(w-.24);
     beam([x,lowChord,heel],[x,lensY+.10,lensD+.17],.12,0x545e62);
   }
-  builder.finish('none');
   const rim=.103,gap=.084,cell=(2*w-2*rim-5*gap)/6;
-  for(let row=0;row<2;row++){
-    const bottom=row===0?-h+rim:gap/2,top=row===0?-gap/2:h-rim;
-    for(let col=0;col<6;col++){
-      const l=-w+rim+col*(gap+cell),r=l+cell;
-      q(face(l,bottom,.009,1),face(l,top,.009,1),face(r,top,.009,1),face(r,bottom,.009,1),
-        (col+row)%3?0xfff3d9:0xfff7e5);
-    }
+  // Metal grid and lenses tile one continuous face. The emitting surface is
+  // the same plane the ball strikes, including between adjoining cells.
+  const tile=(l,r,bottom,top,colour=0x485058,glow=0)=>
+    q(face(l,bottom,0,glow),face(l,top,0,glow),face(r,top,0,glow),face(r,bottom,0,glow),colour);
+  tile(-w,w,-h,-h+rim);tile(-w,w,h-rim,h);
+  tile(-w,-w+rim,-h+rim,h-rim);tile(w-rim,w,-h+rim,h-rim);
+  for(let col=0;col<6;col++){
+    const l=-w+rim+col*(gap+cell),r=l+cell;
+    tile(l,r,-gap/2,gap/2);
+    if(col<5)tile(r,r+gap,-h+rim,h-rim);
+    builder.finish('none');
+    tile(l,r,-h+rim,-gap/2,col%3?0xfff3d9:0xfff7e5,1);
+    tile(l,r,gap/2,h-rim,(col+1)%3?0xfff3d9:0xfff7e5,1);
+    builder.finish('metal');
   }
   if(lamps){
     const origin=point(0,lensY,lensD);

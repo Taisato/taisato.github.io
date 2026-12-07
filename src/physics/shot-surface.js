@@ -18,7 +18,6 @@ class FootballShotSurface {
     const grassRank = effects?.grassCutter;
     this.grassFactor = grassRank >= 2 ? .45 : grassRank >= 1 ? .6 : 1;
     this.grassAirLanding = effects?.grassAirLanding > 0;
-    this.lowCurveBounce = effects?.lowCurveBounce > 0;
     this.reset();
   }
 
@@ -26,8 +25,6 @@ class FootballShotSurface {
     this.cutGrass = false;
     this.grassFromAir = false;
     this.grassOnNextLanding = false;
-    this.lowCurveShot = false;
-    this.curveOnGrass = false;
   }
 
   copy(source) {
@@ -35,8 +32,6 @@ class FootballShotSurface {
     this.cutGrass = source?.cutGrass ?? false;
     this.grassFromAir = source?.grassFromAir ?? false;
     this.grassOnNextLanding = source?.grassOnNextLanding ?? false;
-    this.lowCurveShot = source?.lowCurveShot ?? false;
-    this.curveOnGrass = source?.curveOnGrass ?? false;
   }
 
   launch(ball, downward, clearance=ball.position.y-ball.radius) {
@@ -44,8 +39,6 @@ class FootballShotSurface {
     this.cutGrass = this.grassFactor < 1 && firm && clearance <= .045;
     this.grassOnNextLanding = this.grassFactor < 1 && this.grassAirLanding && firm && downward &&
       clearance > .045 && clearance <= .54 && ball.velocity.y < .9;
-    this.lowCurveShot = this.lowCurveBounce && firm && clearance <= .20 &&
-      ball.velocity.y <= 2.25 && Math.abs(ball.spin.y) >= 4;
   }
 
   redirect() {
@@ -56,10 +49,6 @@ class FootballShotSurface {
     // Use the resolved flight height. A driven shot may point into the turf at
     // contact, while a chip from the same spot will rise past this clearance.
     if (this.cutGrass && !this.grassFromAir && clearance > LOW_SHOT_CLEARANCE) this.cutGrass = false;
-    if (this.lowCurveShot && clearance > .34) {
-      this.lowCurveShot = false;
-      this.curveOnGrass = false;
-    }
   }
 
   land() {
@@ -68,11 +57,6 @@ class FootballShotSurface {
       this.grassFromAir = true;
       this.grassOnNextLanding = false;
     }
-    if (this.lowCurveShot) this.curveOnGrass = true;
-  }
-
-  yawSpinDecay() {
-    return this.curveOnGrass ? .36 : 1.7;
   }
 
   rollingFactor(speed) {

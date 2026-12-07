@@ -14,7 +14,7 @@ const THREE_TOUCH_TREES = Object.freeze([
   ['bend-it', 'Wanna see a right curve?', [
     ['Amplify the natural sideways bend of every shot by 25%.', {shotCurveBonus: .25}],
     ['Amplify the natural sideways bend of every shot by 50% in total.', {shotCurveBonus: .25}],
-    ['Low curlers retain their sidespin on the first bounce.', {lowCurveBounce: 1}]
+    ['Score with a shot that bends even slightly in either direction to add one goal.', {curveGoal: 1}]
   ]],
   ['grass-cutter', 'Grass Cutter', [
     ['Firm ground shots have up to 40% less rolling resistance.', {grassCutter: 1}],
@@ -134,7 +134,7 @@ const THREE_TOUCH_BASE_EFFECTS = Object.freeze({
   maxLives: 3, maxTouches: 3, keeperLevelOffset: 0, touchCooldown: .5,
   firstTimeFinish: 0, firstTouchStrength: 0, firstTouchRetry: 0,
   doubleFromDistance: 0, outsideShotPace: 0, distanceProtection: 0,
-  shotCurveBonus: 0, lowCurveBounce: 0, grassCutter: 0, grassAirLanding: 0, volleyBounceGrace: 0, volleyDriven: 0,
+  shotCurveBonus: 0, curveGoal: 0, grassCutter: 0, grassAirLanding: 0, volleyBounceGrace: 0, volleyDriven: 0,
   woodworkCredit: 0, woodworkCarry: 0, woodworkGoal: 0, runUpCapBonus: 0, uncappedRunUp: 0,
   gentleTouchCooldown: 0, touchWindowStrength: 0,
   instepShotStrength: 0, instepVolleyPace: 0, instepVolleyGoal: 0,

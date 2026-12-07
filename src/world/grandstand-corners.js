@@ -1,12 +1,47 @@
-// The seating cutback, tower cladding and roof bearing use one footprint.
-export const towerDimensions={width:2.4,front:.52,back:3.24,height:8.40};
+import {buildGrandstandSeats} from './grandstand-decks.js';
 
-// Each half is a mitred slice of the same square stair tower. The three
-// galleries cross the joint at their neighbouring stand's actual floor height.
-export function buildGrandstandCorner(builder,{point,width,cornerAtRight}){
+// This width sets both the square pier and the seating cutback on its two wings.
+export const towerDimensions={width:2.4,height:8.57};
+
+function buildCornerPier(builder,x,z){
+  const half=towerDimensions.width/2,top=towerDimensions.height,base=-.055;
+  const left=x-half,right=x+half,front=z+half,back=z-half;
+  const outline=[[left,front],[right,front],[right,back],[left,back]];
+  const concrete=[0x5c6870,.20],wash=[0xa48760,.36];
+  const trim=[0x514b43,.22],amber=[0xffcd78,.98];
+  builder.surface('structure');
+  // The lens, frame and concrete share edges on the actual column face.
+  // The vertex colour on the concrete fades the reflected light into the wall.
+  function ring(low,high,finish,lower,upper=lower){
+    builder.finish(finish);
+    for(let i=0;i<4;i++){
+      const a=outline[i],b=outline[(i+1)%4],side=i%2===1;
+      function vertex([x,z],y,[colour,emission]){
+        const bounce=side?.80:1;
+        const shade=finish==='none'?1:bounce*(.81+.19*(y-base)/(top-base));
+        return [x,y,z,shade,emission,colour];
+      }
+      builder.quad(vertex(a,low,lower),vertex(b,low,lower),
+        vertex(b,high,upper),vertex(a,high,upper),lower[0]);
+    }
+  }
+  let start=base;
+  for(const height of [3.35,6.85]){
+    ring(start,height-.38,'concrete',concrete);
+    ring(height-.38,height-.078,'concrete',concrete,wash);
+    ring(height-.078,height-.050,'metal',trim);
+    ring(height-.050,height+.050,'none',amber);
+    ring(height+.050,height+.078,'metal',trim);
+    ring(height+.078,height+.23,'concrete',wash,concrete);
+    start=height+.23;
+  }
+  ring(start,top,'concrete',concrete);
+  builder.quad(...outline.map(([x,z])=>[x,top,z,1,.20]),0x6a7579);
+}
+
+export function buildGrandstandCorner(builder,{point,width,color,cornerAtRight}){
   const left=-width/2,right=width/2,end=cornerAtRight?left:right;
-  const {front:nose,back,height:top}=towerDimensions,rear=12.96;
-  const facade=0x46525c,shadow=0x35434d;
+  const rear=12.96,wallTop=8.40;
   const set=(surface,finish)=>{builder.surface(surface);builder.finish(finish);};
   const p=(u,y,d,shade=1,fill=.14)=>[...point(u,y,d),shade,fill];
   const q=(a,b,c,d,tint)=>builder.quad(a,b,c,d,tint);
@@ -16,91 +51,109 @@ export function buildGrandstandCorner(builder,{point,width,cornerAtRight}){
   function floor(l,r,y,d,e,tint){
     q(p(l,y,e),p(r,y,e),p(r,y,d),p(l,y,d),tint);
   }
-  // Only the cap against the straight seating wing is exposed. The other
-  // end meets the matching half across a 45-degree seam with no internal wall.
-  function side(y,h,d,e,tint,shade=.86,fill=.14){
-    const a=p(end,y,d,shade,fill),b=p(end,h,d,1,fill);
-    const c=p(end,h,e,1,fill),f=p(end,y,e,shade,fill);
-    if(cornerAtRight)q(f,c,b,a,tint);else q(a,b,c,f,tint);
+  // The straight edge of this half is fixed. The diagonal seam moves out
+  // one metre per metre of depth. Measure seats and the aisle in world space.
+  const origin=point(end,0,0),rearward=point(end,0,1),startPoint=point(left,0,0),endPoint=point(right,0,0);
+  const ux=(endPoint[0]-startPoint[0])/width,uz=(endPoint[2]-startPoint[2])/width;
+  const dx=rearward[0]-origin[0],dz=rearward[2]-origin[2];
+  const metric=(u,y,d)=>[origin[0]+u*ux+d*dx,y,origin[2]+u*uz+d*dz];
+  const sign=cornerAtRight?1:-1,rows=[];
+  // 1.14 m measured parallel to a row leaves an aisle 1.61 m wide
+  // perpendicular to the diagonal where the red and blue stands meet.
+  const bankEdge=d=>sign*(width+d-1.14);
+  const seam=d=>sign*(width+d);
+  const fixed=()=>0;
+  function treadStrip(from,to,d,e,y,c,shade0=1,shade1=1){
+    const sample=(u,z,shade)=>[...metric(u,y,z),shade,.14];
+    const a=sample(from(e),e,shade1),b=sample(to(e),e,shade1);
+    const f=sample(to(d),d,shade0),g=sample(from(d),d,shade0);
+    if(cornerAtRight)q(a,b,f,g,c);else q(g,f,b,a,c);
   }
-  set('structure','concrete');
-  // Hard plinth, lower passage and a cantilevered gallery to match the
-  // adjoining fascia. All three routes remain open through both wing joints.
-  floor(left,right,.08,0,nose,0x899392);
-  wall(left,right,-.04,.08,0,0x616d74);
-  side(-.04,.08,0,nose,0x637079);
-  floor(left,right,1.88,back,7.62,0x7d8177);
-  side(-.035,1.88,back,7.62,0x626e74);
-  wall(left,right,1.88,3.85,7.62,shadow);
-  floor(right,left,3.85,4.92,7.62,0x334049);
-  wall(left,right,3.70,4.14,4.92,0x495760);
-  floor(left,right,4.14,4.92,5.015,0x818e94);
-  floor(right,left,3.70,4.92,5.015,0x657077);
-  floor(left,right,4.04,5.015,9.25,0x909795);
-  side(3.85,4.04,4.92,9.25,0x647078);
-  wall(left,right,4.04,5.84,9.25,0x647078);
-  floor(left,right,5.84,9.25,rear+.035,0x939794);
-  side(4.04,5.84,9.25,12.20,0x657177);
-  wall(left,right,5.84,top,rear-.16,facade);
-  wall(right,left,-.035,top,rear+.065,0x43515b);
-  floor(left,right,top,rear-.16,rear+.065,0x61717a);
+  function riser(from,to,low,high,d,colour){
+    const a=Math.min(from(d),to(d)),b=Math.max(from(d),to(d));
+    q(metric(a,low,d),metric(a,high,d),metric(b,high,d),metric(b,low,d),colour);
+  }
+  function stair(start,finish,bottom,top,approach=false){
+    const tread=(finish-start)/5,rise=(top-bottom)/5;
+    for(let i=0;i<5;i++){
+      const d=start+i*tread,m=d+tread/2,e=d+tread,y=bottom+i*rise,h=y+rise;
+      const crossAisle=approach&&i<2,inner=crossAisle?fixed:bankEdge;
+      if(!crossAisle){
+        riser(fixed,bankEdge,y,h,d,0x667277);
+        for(const [a,b,s,t] of [[0,.40,1,.97],[.40,.71,.97,.44],[.71,1,.44,.60]])
+          treadStrip(fixed,bankEdge,d+a*tread,d+b*tread,h,0x959b98,s,t);
+      }
+      if(!(approach&&i===0)){
+        const depth=d+.73*tread,limit=bankEdge(depth);
+        rows.push({depth,height:h,index:i,left:Math.min(0,limit),right:Math.max(0,limit)});
+      }
+      riser(inner,seam,y,y+rise/2,d,0x879293);
+      riser(inner,seam,y+rise/2,h,m,0x879293);
+      for(const [a,b,height] of [[d,m,y+rise/2],[m,e,h]]){
+        treadStrip(inner,seam,a,a+.045,height,0xd4caae);
+        treadStrip(inner,seam,a+.045,b,height,0xa3a5a0);
+      }
+      // The open base gives either side of the pillar access to the aisle.
+      // Its outside neighbour is the last full-height seating riser.
+      const edge=crossAisle?fixed:bankEdge,low=y+rise/2;
+      const a=metric(edge(d),low,d),b=metric(edge(d),h,d);
+      const c=metric(edge(m),h,m),f=metric(edge(m),low,m);
+      if(cornerAtRight)q(a,b,c,f,0x737e80);else q(f,c,b,a,0x737e80);
+    }
+  }
 
-  // Tower cladding is broken into stacked cassettes with shallow recessed
-  // joints. Flush construction preserves the sharp square corner on both faces.
-  set('structure','metal');
-  wall(right,left,1.88,top,back,facade);
-  const bands=[3.35,6.85],joints=[.40,1.61,2.77,4.67,5.85,7.74];
-  const edges=[-.035,top,...joints.flatMap(y=>[y-.009,y+.009]),
-    ...bands.flatMap(y=>[y-.72,y-.14,y-.075,y+.028,y+.085])].sort((a,b)=>a-b);
-  const palette=[0x3b474f,0x495661,0x46535d,0x46545d,0x48555f,0x46525c];
-  for(let i=1;i<edges.length;i++){
-    const y=edges[i-1],h=edges[i],mid=(y+h)/2;
-    if(bands.some(b=>mid>=b-.14&&mid<b+.085))continue;
-    const joint=joints.some(j=>Math.abs(mid-j)<.009);
-    const tint=joint?shadow:palette[joints.filter(j=>mid>j).length%palette.length];
-    const spill=v=>joint?0:Math.max(...bands.map(b=>Math.max(0,1-Math.abs(v-(b-.14))/.58)));
-    const facePoint=(u,v,d)=>{
-      const warmth=spill(v),c=k=>Math.round((tint>>k&255)*(1-warmth)+([0x9c,0x81,0x56][(16-k)/8])*warmth);
-      return [...p(u,v,d,.89+.1*warmth,.13+.24*warmth),c(16)<<16|c(8)<<8|c(0)];
-    };
-    q(facePoint(left,y,nose),facePoint(left,h,nose),facePoint(right,h,nose),facePoint(right,y,nose),tint);
-    const a=facePoint(end,y,nose),b=facePoint(end,h,nose),c=facePoint(end,h,back),f=facePoint(end,y,back);
-    if(cornerAtRight)q(f,c,b,a,tint);else q(a,b,c,f,tint);
-  }
-  floor(left,right,top,nose,back,0x59666e);
-  // Amber fittings wrap the inside right angle. The warm grazes on the
-  // cladding are local vertex lighting, with no transparent planes or new lamps.
-  for(const height of bands){
-    set('metal','metal');
-    const front=nose-.055;
-    for(const [low,high] of [[-.14,-.075],[.028,.085]]){
-      wall(left,right,height+low,height+high,front,0x554d40);
-      side(height+low,height+high,front,back,0x554d40);
-    }
-    floor(left,right,height+.085,front,nose,0x9b8968);
-    floor(right,left,height-.14,front,nose,0x493f33);
-    set('metal','none');
-    wall(left,right,height-.075,height+.028,front,0xffcb70,1,.97);
-    side(height-.075,height+.028,front,back,0xffcb70,1,.94);
-  }
-  // Balustrades across the open balcony and wider upper walkway, away from
-  // the lower route running beneath them. Neither gallery has a crossbar.
+  set('structure','concrete');
+  wall(left,right,-.04,.08,0,0x616d74);
+  floor(left,right,.08,0,.62,0x899392);
+  stair(.62,4.72,.08,1.88,true);
+  floor(left,right,1.88,4.72,7.62,0x7d8177);
+  wall(left,right,1.88,3.85,7.62,0x35434d);
+  floor(right,left,3.85,5.015,7.62,0x334049);
+  wall(left,right,3.70,4.14,4.92,0x495760,.86,.24);
+  wall(right,left,3.70,3.85,5.015,0x55616a);
+  wall(right,left,4.04,4.14,5.015,0x55616a);
+  floor(left,right,4.14,4.92,5.015,0x829094);
+  floor(right,left,3.70,4.92,5.015,0x637177);
+  floor(left,right,4.04,5.015,8.20,0x909795);
+  stair(8.20,12.20,4.04,5.84);
+  floor(left,right,5.84,12.20,rear-.22,0x939794);
+  wall(left,right,5.84,wallTop,rear-.22,0x46525c);
+  wall(right,left,-.035,wallTop,rear+.065,0x43515b);
+  floor(left,right,wallTop,rear-.22,rear+.065,0x61717a);
+  buildGrandstandSeats(builder,metric,color,rows);
+
+  // The straight-standing banks and corner balcony share the same gallery lip.
   set('metal','metal');
-  for(const [d,y,h] of [[4.985,4.14,.84],[9.32,5.84,.88]]){
+  const d=4.98,y=4.14,h=.84;
+  const a=point(left,0,d),b=point(right,0,d);
+  const length=Math.hypot(b[0]-a[0],b[2]-a[2]),count=Math.ceil(length/1.85);
+  const scale=width/length,gauge=.027*scale;
+  // At the straight ends the bars reach the face of the neighboring
+  // bank's terminal post. At the miter the other half supplies the return.
+  const start=cornerAtRight?left-.043*scale:left,finish=cornerAtRight?right:right+.043*scale;
+  function bars(l,r){
     for(const dy of [.27,h*.67,h]){
-      wall(left,right,y+dy-.019,y+dy+.019,d-.019,0x9aa8a6);
-      wall(right,left,y+dy-.019,y+dy+.019,d+.019,0x869596);
-      floor(left,right,y+dy+.019,d-.019,d+.019,0xa0aeab);
+      const low=y+dy-.022,high=y+dy+.022;
+      wall(l,r,low,high,d-.022,0x9aa8a6);
+      wall(r,l,low,high,d+.022,0x9aa8a6);
+      floor(l,r,high,d-.022,d+.022,0x9aa8a6);
+      floor(r,l,low,d-.022,d+.022,0x8c9a98);
     }
-    // At the miter the front edge grows with depth, so space the posts in
-    // world metres rather than bunching them near the stand end.
-    const a=point(left,0,d),b=point(right,0,d);
-    const count=Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/1.85);
-    const gauge=.027*width/Math.hypot(b[0]-a[0],b[2]-a[2]);
-    for(let i=0;i<count;i++){
-      const u=left+width*(i+.50)/count;
-      wall(u-gauge,u+gauge,y,y+h,d-.021,0x849294);
-      wall(u+gauge,u-gauge,y,y+h,d+.021,0x849294);
-    }
+  }
+  let spanStart=start;
+  for(let i=0;i<count;i++){
+    const u=left+width*(i+.50)/count,l=u-gauge,r=u+gauge,top=y+h+.041;
+    bars(spanStart,l);
+    wall(l,r,y,top,d-.027,0x828f90);
+    wall(r,l,y,top,d+.027,0x828f90);
+    q(p(l,y,d+.027),p(l,top,d+.027),p(l,top,d-.027),p(l,y,d-.027),0x828f90);
+    q(p(r,y,d-.027),p(r,top,d-.027),p(r,top,d+.027),p(r,y,d+.027),0x828f90);
+    floor(l,r,top,d-.027,d+.027,0x98a3a1);
+    spanStart=r;
+  }
+  bars(spanStart,finish);
+  if(cornerAtRight){
+    const [x,,z]=point(right,0,0);
+    buildCornerPier(builder,x,z);
   }
 }

@@ -359,6 +359,7 @@ class FootballChallenge {
     let points=1+e.bonusGoal;
     if(e.firstTimeFinish&&this._firstTimeQualified)points++;
     if(e.doubleFromDistance&&this._lastTouchOutsideBox)points++;
+    if(e.curveGoal&&shot?.curved)points++;
     if(e.woodworkGoal&&offWoodwork)points++;
     if(e.leftFootGoalBonus&&this._lastTouchLeft)points++;
     if(e.instepVolleyGoal&&this._lastTouchInstepVolley)points++;
@@ -421,6 +422,9 @@ class FootballChallenge {
       const event=events[i];
       if(event.type==='touch'){
         if(this._touch(event))return this._resolve('touches');
+      }
+      else if(event.type==='shot-curve'&&this._lastShot&&event.shot===this._lastShot){
+        this._lastShot.curved=true;
       }
       else if(event.type==='save'){
         if(event.caught&&this.phase==='live')return this._resolve('saved');

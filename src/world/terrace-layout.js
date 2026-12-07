@@ -45,23 +45,22 @@ function stands(stage){
   return joints.slice(1).map((b,i)=>stand(joints[i],b,4,i<5?'red':'blue',joints[i-1],joints[i+2]));
 }
 
-export function apron(builder,module,back=standDepth(module.rows)){
+export function apron(builder,module,{back=standDepth(module.rows),pitchside=true}={}){
   const {point:p,width:w}=module;
   builder.surface('structure');builder.finish('concrete');
   // Flat outside concourses have the same finish as the cast treads. Cross
   // joints run across each strip; their tops are the actual walkable surface.
-  function pave(u0,u1,d0,d1,y0,y1,colour,joints){
-    const count=Math.max(1,Math.round((u1-u0)/joints));
+  function pave(d0,d1,y0,y1,colour,joints){
+    const count=Math.max(1,Math.round(w/joints));
     for(let i=0;i<count;i++){
-      const a=u0+(u1-u0)*i/count,b=u0+(u1-u0)*(i+1)/count;
+      const a=-w/2+w*i/count,b=-w/2+w*(i+1)/count;
       const seam=i===count-1?b:b-.021;
       builder.quad(p(a,y1,d1),p(seam,y1,d1),p(seam,y0,d0),p(a,y0,d0),colour);
       if(seam<b)builder.quad(p(seam,y1,d1),p(b,y1,d1),p(b,y0,d0),p(seam,y0,d0),0x52615d);
     }
   }
-  pave(-w/2,w/2,-1.45,.005,.023,.064,0x737b70,2.4);
-  pave(-w/2,w/2,back+.015,back+1.12,.041,.018,0x5a655d,2.6);
-  if(module.cornerAtRight===undefined)pave(-.76,.76,-2.96,-1.45,.012,.023,0x777e70,2.0);
+  if(pitchside)pave(-1.45,.005,.023,.064,0x737b70,2.4);
+  pave(back+.015,back+1.12,.041,.018,0x5a655d,2.6);
 }
 
 // Mesh rails, removable kickboards and gates are built into the same opaque
@@ -140,8 +139,8 @@ export function buildTerraceLayout(builder,stage,lamps=[]){
   perimeter(builder,modules);
 }
 
-// The seating banks stay rectangular through their full depth. Only the two
-// faces of a square corner tower share a mitre, hidden inside the tower.
+// The seating banks stay rectangular. Only the corner galleries and roof
+// share a mitre where the two straight wings meet.
 export function grandstandWings(){
   const side=40.8,endZ=-59.5,tower=towerDimensions.width,endBank=side-tower;
   const sideEnds=[-8,-21.8,-35.6,-46,endZ+tower];

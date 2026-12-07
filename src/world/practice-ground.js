@@ -259,7 +259,7 @@ export function createGrandstand(field){
   const lamps=[];
   const wings=grandstandWings().map((modules,i)=>makeGround(field,'Grandstand wing '+i,builder=>{
     for(const section of modules){
-      apron(builder,section,13);
+      apron(builder,section,{back:13,pitchside:false});
       if(section.cornerAtRight===undefined)buildGrandstandDecks(builder,section);
       else buildGrandstandCorner(builder,section);
       buildGrandstandRoof(builder,section,lamps);

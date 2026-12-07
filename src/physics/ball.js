@@ -8,6 +8,7 @@ import { continuesTouchWindow } from '../game/abilities.js';
 const SHOT_FOLLOW_THROUGH_SECONDS = .22;
 const PLAYER_SHOT_POWER = .85;
 const MAX_CURL_PACE_BONUS = .08;
+const CURVE_GOAL_TURN = .35 * Math.PI / 180;
 const MAX_HIGH_SHOT_PACE_BONUS = .12;
 const MAX_CROSSWIND_SPEED = 17; // metres per second at full exposure
 const SCENERY_RESPONSE={
@@ -126,6 +127,8 @@ class FootballPhysics {
     this.volleyDriven = effects?.volleyDriven > 0;
     this.baseCurve = multiplier(effects?.curve);
     this.shotCurveBonus = bonus(effects?.shotCurveBonus);
+    this.curveGoal = effects?.curveGoal > 0;
+    if (!this.curveGoal) this._curveShot = null;
     this.techniques.configure(effects);
     this.setShotFoot(this.shotFoot, this.switchShot, this.farPostShot);
     this.ball.shotSurface.configure(effects);
@@ -148,6 +151,7 @@ class FootballPhysics {
   }
 
   resetShotHistory() {
+    this._curveShot = null;
     this.drag.reset();
     this.heldDrag=null;
     this.setShotFoot(null);
@@ -178,6 +182,7 @@ class FootballPhysics {
   }
 
   redirectPlayerShot(surface) {
+    this._curveShot = null;
     this._curlBoot = null;
     this.ball.curvePace = 1;
     this.ball.shotSurface.redirect();
@@ -435,12 +440,11 @@ class FootballPhysics {
 
   integrate(dt) {
     const b = this.ball;
-    const height=b.windX||b.shotSurface.curveOnGrass?this.heightAboveGround():0;
     let flow = b.velocity, windX = 0;
     if (b.windX) {
       // The turf shelters low finishes and stationary balls. Higher shots
       // meet the full crosswind and spend longer exposed to it.
-      const clearance = Math.max(0, Math.min(1, (height - b.radius) / .70));
+      const clearance = Math.max(0, Math.min(1, (this.heightAboveGround() - b.radius) / .70));
       const turf = .12 * Math.min(1, (b.velocity.x*b.velocity.x + b.velocity.z*b.velocity.z) / 36);
       windX = b.windX * (turf + (1 - turf) * clearance);
       flow = this._relative.copy(b.velocity);
@@ -458,7 +462,7 @@ class FootballPhysics {
     const sideCurve=cfg.magnus*(cfg.sideCurveMultiplier-1)*b.spin.y;
     this._cross.x+=sideCurve*flow.z;
     this._cross.z-=sideCurve*flow.x;
-    const curve = b.curveMultiplier + (b.shotSurface.curveOnGrass && height <= b.radius + .00015 ? .40 : 0);
+    const curve = b.curveMultiplier;
     const curveMagnitude = curve > 1 ? this._cross.length() : 0;
     const maxCurve = cfg.maxCurveAcceleration * accelerationScale;
     this._cross.clampLength(0, maxCurve);
@@ -470,16 +474,26 @@ class FootballPhysics {
       this._cross.x += boost * flow.z;
       this._cross.z -= boost * flow.x;
     }
-    if (b.shotCurveScale > 1) {
+    if (b.shotCurveScale > 1 || this._curveShot) {
       // Isolate the signed Magnus force across the shot's horizontal heading.
       // A tilted spin axis can bend a climbing or dipping shot even with no yaw spin.
       const {x,z} = b.velocity;
       const planarSpeedSq = x*x + z*z;
       const extra = b.shotCurveScale - 1;
       if (planarSpeedSq > 1e-12) {
-        const side = extra * (this._cross.x*z - this._cross.z*x) / planarSpeedSq;
+        const turnRate = (this._cross.x*z - this._cross.z*x) / planarSpeedSq;
+        const side = extra * turnRate;
         this._cross.x += side*z;
         this._cross.z -= side*x;
+        // Only spin-driven horizontal turn belongs to this strike. Wind drift
+        // and a ricochet can both move a straight ball sideways.
+        if (this._curveShot && planarSpeedSq > .25) {
+          this._shotTurn += turnRate * b.shotCurveScale * dt;
+          if (Math.abs(this._shotTurn) >= CURVE_GOAL_TURN) {
+            this.events.push({type:'shot-curve', shot:this._curveShot});
+            this._curveShot = null;
+          }
+        }
       } else {
         // For a vertical strike any horizontal Magnus force is sideways.
         this._cross.x *= b.shotCurveScale;
@@ -496,6 +510,7 @@ class FootballPhysics {
   }
 
   copyFlight(source) {
+    this._curveShot = null;
     const b = this.ball;
     b.position.copy(source.position);
     b.velocity.copy(source.velocity);
@@ -992,6 +1007,8 @@ class FootballPhysics {
       if(dragLaunch)event.dragshot=true;
       this.drag.reset();
       event.shot = true;
+      this._curveShot = this.curveGoal ? event : null;
+      this._shotTurn = 0;
       event.openingStrike = firstContact && !dragLaunch;
       const volley = airborne || this.time - this._lastBounceTime <= this.volleyBounceGrace + 1e-9;
       const priorWindowTouches = this.recordWindowContact(false,event.continuedContact);
@@ -1172,7 +1189,7 @@ class FootballPhysics {
       // Rolling resistance removes both translational and rolling energy.
       b.spin.x *= factor; b.spin.z *= factor;
     }
-    b.spin.y *= Math.exp(-b.shotSurface.yawSpinDecay() * dt * pace);
+    b.spin.y *= Math.exp(-1.7 * dt * pace);
     if (Math.hypot(b.velocity.x, b.velocity.z) < .025 * pace && Math.hypot(b.spin.x, b.spin.z) < .3 * pace) {
       b.velocity.x = 0; b.velocity.z = 0; b.spin.x = 0; b.spin.z = 0;
     }
