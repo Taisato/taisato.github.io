@@ -1,7 +1,7 @@
 import { FT } from '../../vendor/three.js';
 import { FB } from '../config.js';
 import { UI } from '../ui/theme.js';
-import { pitchFloodlight, runoffOpacity } from './markings.js';
+import { perimeterFloodlight, pitchFloodlight, runoffOpacity } from './markings.js';
 
 const POINTS = 192;
 const MIN_DISTANCE_SQ = .10 ** 2;
@@ -60,7 +60,8 @@ class FootballShotTrail {
     const uz = horizontal > 1e-6 ? dx / horizontal : 0;
     const vx = dy * uz / length, vy = (dz * ux - dx * uz) / length, vz = -dy * ux / length;
     const base = index * 3;
-    const light = pitchFloodlight(x, z), opacity = light * runoffOpacity(light);
+    const perimeter = perimeterFloodlight(x,z);
+    const opacity = pitchFloodlight(x,z,perimeter) * runoffOpacity(perimeter,z);
     for (let side = 0; side < 3; side++) this.colours.setW(base + side, opacity);
     this.attribute.setXYZ(base, x + WIDTH * ux, y, z + WIDTH * uz);
     this.attribute.setXYZ(base + 1, x + WIDTH * (-.5 * ux + TRIANGLE_HEIGHT * vx), y + WIDTH * TRIANGLE_HEIGHT * vy, z + WIDTH * (-.5 * uz + TRIANGLE_HEIGHT * vz));
@@ -68,7 +69,7 @@ class FootballShotTrail {
   }
 
   record(position) {
-    if (this.remaining <= 0 || !Number.isFinite(position.x + position.y + position.z)) return;
+    if (!this.samples || this.remaining <= 0 || !Number.isFinite(position.x + position.y + position.z)) return;
     const last = (this.samples - 1) * 3;
     const dx = position.x - this.points[last], dy = position.y - this.points[last + 1], dz = position.z - this.points[last + 2];
     this.steps++;
@@ -85,6 +86,11 @@ class FootballShotTrail {
       this.samples++;
       this.steps = 0;
     }
+  }
+
+  finish(position) {
+    this.record(position);
+    this.samples = 0;
   }
 
   update(seconds) {

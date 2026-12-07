@@ -1,18 +1,29 @@
 import { FT } from '../../vendor/three.js';
-import { FB } from '../config.js';
+import { FB, OPEN_OAK } from '../config.js';
 
 const PITCH_PAINT = Object.freeze({lineWidth:.115, minimumPixels:.45, centreRadius:9.15,
   penaltyDepth:FB.penaltyDepth, goalAreaDepth:FB.goalAreaDepth, penaltySpot:11, cornerRadius:1});
+const GOAL_TURF_MARGIN = 1; // metres of match turf around the posts and back net
 
-// The first seven metres past the lines, including the goal nets, are fully lit.
-function pitchFloodlight(x, z) {
+// The first seven metres past the touchlines and the attacking goal stay fully lit.
+function perimeterFloodlight(x, z) {
   const outside = Math.max(Math.abs(x) - FB.halfWidth, Math.abs(z) - FB.halfLength);
   return outside <= 7 ? 1 : Math.exp(-Math.pow((outside - 7) / 11, 1.55));
 }
 
-function runoffOpacity(light) {
-  const t = Math.max(0, Math.min(1, (light - .025) / (.4 - .025)));
-  return t * t * (3 - 2 * t);
+function pitchFloodlight(x, z, perimeter = perimeterFloodlight(x, z)) {
+  if (z >= 0) return 0;
+  if (z <= -FB.halfwayFadeMetres) return perimeter;
+  const t = -z / FB.halfwayFadeMetres;
+  return perimeter * t * t * (3 - 2 * t);
+}
+
+// The ball shades with the turf across the whole gradient. Its silhouette
+// dissolves between the nearest Freeroam spawn and the out-of-play plane.
+function runoffOpacity(perimeter, z) {
+  const side = Math.max(0, Math.min(1, (perimeter - .025) / (.4 - .025)));
+  const rear = Math.max(0, Math.min(1, (FB.voidEdgeZ - z) / (FB.voidEdgeZ + FB.freeroamSpawnInset)));
+  return side * side * (3 - 2 * side) * rear * rear * (3 - 2 * rear);
 }
 
 // Paint is part of the opaque turf draw. Filtering the covered interval keeps
@@ -27,6 +38,8 @@ uniform vec3 uPitchAmbient;
 uniform vec3 uPitchHorizon;
 uniform vec2 uPitchExtent;
 uniform float uPitchGoalHalf;
+uniform float uTrainingLamp;
+uniform float uGroundPresent;
 const float pitchHalfWidth = .0575;
 const float pitchMinimumPixels = .45;
 
@@ -115,23 +128,42 @@ float pitchPaintCoverage(vec2 point) {
 }
 `;
 
-function applyPitchPaint(material) {
+function applyPitchPaint(material,runoffMap) {
   const paint={value:new FT.Color(0xeaefd7)};
   const flood={value:new FT.Color(0xffffff)};
   const ambient={value:new FT.Color(0x000000)};
   const horizon={value:new FT.Color(0x000000)};
   const extent={value:new FT.Vector2(FB.halfWidth, FB.halfLength)};
   const goalHalf={value:FB.goalWidth*.5};
+  const goalTurfExtent={value:new FT.Vector2(FB.goalWidth*.5+2*FB.postRadius+GOAL_TURF_MARGIN,
+    FB.halfLength+FB.goalDepth+GOAL_TURF_MARGIN)};
+  const trainingLamp={value:0};
+  const groundPresent={value:0};
   material.onBeforeCompile=shader=>{
+    shader.uniforms.uRunoffMap={value:runoffMap};
+    shader.uniforms.uRunoffRepeat={value:runoffMap.repeat};
+    shader.uniforms.uGoalTurfExtent=goalTurfExtent;
     shader.uniforms.uPitchPaint=paint;
     shader.uniforms.uPitchFlood=flood;
     shader.uniforms.uPitchAmbient=ambient;
     shader.uniforms.uPitchHorizon=horizon;
     shader.uniforms.uPitchExtent=extent;
     shader.uniforms.uPitchGoalHalf=goalHalf;
+    shader.uniforms.uTrainingLamp=trainingLamp;
+    shader.uniforms.uGroundPresent=groundPresent;
     shader.vertexShader='varying vec2 vPitchPoint;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nvPitchPoint = position.xz;');
-    shader.fragmentShader=PITCH_PAINT_FRAGMENT+shader.fragmentShader.replace('#include <color_fragment>', `
+    shader.fragmentShader='uniform sampler2D uRunoffMap;\nuniform vec2 uRunoffRepeat, uGoalTurfExtent;\n'+PITCH_PAINT_FRAGMENT+shader.fragmentShader.replace('#include <map_fragment>', `
+      // Continuous, world-aligned UVs keep the original cut running under
+      // the net. Differentiate before the branch for stable mip selection.
+      vec2 turfDx=dFdx(vMapUv),turfDy=dFdy(vMapUv);
+      vec2 fieldPoint=abs(vPitchPoint);
+      if(uGroundPresent<.5 || all(lessThanEqual(fieldPoint,uPitchExtent)) ||
+         all(lessThanEqual(fieldPoint,uGoalTurfExtent)))
+        diffuseColor *= textureGrad(map,vMapUv,turfDx,turfDy);
+      else
+        diffuseColor *= textureGrad(uRunoffMap,vMapUv*uRunoffRepeat,turfDx*uRunoffRepeat,turfDy*uRunoffRepeat);
+    `).replace('#include <color_fragment>', `
       #include <color_fragment>
       #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
         float bakedLight = max(.004, vColor.r);
@@ -144,14 +176,36 @@ function applyPitchPaint(material) {
       vec3 grass = diffuseColor.rgb / bakedLight;
       vec3 reflection = mix(grass, vec3(dot(grass, vec3(.2126, .7152, .0722))), .78);
       vec3 litGrass = diffuseColor.rgb * uPitchFlood + reflection * uPitchAmbient * skyLight;
+      // Extend the same soft sky fill beneath traversable scenery, then let
+      // the far field recede into its usual horizon.
+      litGrass += uGroundPresent * grass * (.12 + .5*uPitchAmbient) * skyLight;
+      if (uGroundPresent < .5 && abs(vPitchPoint.x - (${OPEN_OAK.x.toFixed(1)})) < 5.0) {
+        // A soft offset crown and a tighter contact shadow keep the roots
+        // seated in the same turf, without another draw or a shadow map.
+        vec2 root = vPitchPoint - vec2(${OPEN_OAK.x.toFixed(1)}, ${OPEN_OAK.z.toFixed(1)});
+        vec2 crown = (root - vec2(0.65,0.8)) * vec2(.26,.177);
+        float shade = max(0.0,1.0-dot(crown,crown));
+        float contact = max(0.0,1.0-dot(root,root)*.36);
+        litGrass *= 1.0 - .29*shade*shade - .20*contact*contact;
+      }
+      if (uTrainingLamp > 0.0) {
+        // The west-side mast throws a warm pool towards the touchline.
+        // Keep the mowing stripes and grass grain visible through the pool.
+        vec2 beam = (vPitchPoint - vec2(-35.6, -47.0)) * vec2(0.10, 0.13);
+        float spill = max(0.0, 1.0 - dot(beam, beam));
+        litGrass += (diffuseColor.rgb + vec3(0.014,0.008,0.002)) * vec3(0.95,0.43,0.10) * (spill * spill * uTrainingLamp);
+      }
       litGrass = mix(litGrass, uPitchHorizon, smoothstep(18.0, 62.0, distanceOutside));
-      diffuseColor.rgb = mix(litGrass, uPitchPaint * uPitchFlood, pitchPaintCoverage(vPitchPoint));
+      vec3 painted = mix(litGrass, uPitchPaint * uPitchFlood, pitchPaintCoverage(vPitchPoint));
+      // Apply after the paint so the centre circle and touchlines fade with the grass.
+      float halfLight = 1.0 - smoothstep(-${FB.halfwayFadeMetres.toFixed(1)}, 0.0, vPitchPoint.y);
+      diffuseColor.rgb = mix(uPitchHorizon, painted, halfLight);
     `);
   };
-  material.customProgramCacheKey=()=> 'football-pitch-paint-lighting';
+  material.customProgramCacheKey=()=> 'football-half-pitch-paint-lighting';
   material.userData.pitchPaint=PITCH_PAINT;
-  material.userData.pitchLighting={flood,ambient,horizon};
+  material.userData.pitchLighting={flood,ambient,horizon,trainingLamp,groundPresent};
   return material;
 }
 
-export {PITCH_PAINT, PITCH_PAINT_FRAGMENT, applyPitchPaint, pitchFloodlight, runoffOpacity};
+export {PITCH_PAINT, PITCH_PAINT_FRAGMENT, applyPitchPaint, perimeterFloodlight, pitchFloodlight, runoffOpacity};

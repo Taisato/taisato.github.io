@@ -106,11 +106,11 @@ class FootballGoalkeeperVisual {
     this.v2.copy(bend).addScaledVector(this.v,-bend.dot(this.v));if(this.v2.lengthSq()<.00001)this.v2.set(0,0,-1);this.v2.normalize();return out.copy(root).addScaledVector(this.v,along).addScaledVector(this.v2,height);
   }
   aimBone(bone,from,to){bone.position.copy(from);this.v.subVectors(to,from).normalize();bone.quaternion.setFromUnitVectors(this.down,this.v);return bone;}
-  readyHandQuaternion(wrist,elbow,side,armQuaternion,blend,out){
+  readyHandQuaternion(wrist,elbow,side,armQuaternion,blend,out,grip){
     // The lowered hands continue the forearms, keeping the wrists neutral.
     // Open palms face into play and slightly toward one another.
     this.handDirection.subVectors(wrist,elbow).normalize();
-    this.handPalm.set(-side*.45,0,-1);
+    this.handPalm.set(-side*(.45+1.15*grip),.18*grip,-1+.65*grip);
     this.handPalm.addScaledVector(this.handDirection,-this.handPalm.dot(this.handDirection));
     if(blend>=.999999)return out.copy(armQuaternion);
     // Blend palm directions in the forearm frame. Keeping them in the same
@@ -140,12 +140,23 @@ class FootballGoalkeeperVisual {
       reach=1;settle=1;recover=this.smooth(0,1,t);roll=1.48*(1-this.smooth(0,.65,t));hipY=this.mix(.238,.50,this.smooth(0,.50,t));hipY=this.mix(hipY,.884,this.smooth(.45,1,t));
     }
     const activeDive=reach*(1-recover),fw=this.footwork;
+    // Drop behind the planted leg. The opposite boot attacks the low ball
+    // while the arms stay free to cover either side of the upper body.
+    const block=(state.block||0)*(1-activeDive)*(1-(state.gather||0));
+    const blockSide=state.blockSide<0?-1:1;
+    const scoop=(state.scoop||0)*(1-activeDive);
+    hipY-=.48*scoop+.44*block;
     const feetWeight=alpha===null?0:phase==='ready'?1:phase==='push'?1-push:0;
     if(alpha===null)alpha=1; // The ragdoll stands into a stationary ready pose.
     const effort=this.mix(fw.previousEffort,fw.effort,alpha)*feetWeight;
     const weight=this.mix(fw.previousWeight,fw.weight,alpha)*feetWeight;
-    const sway=weight*(.009+.019*effort);
+    const leftGuard=this.mix(fw.feet[0].previousGuard,fw.feet[0].guard,alpha)*feetWeight;
+    const rightGuard=this.mix(fw.feet[1].previousGuard,fw.feet[1].guard,alpha)*feetWeight;
+    const offload=leftGuard-rightGuard;
+    const guardedLoad=weight<0?-weight*leftGuard:weight*rightGuard;
+    const sway=weight*(.009+.019*effort)+offload*(.025+.011*effort);
     hipY-=effort*.038;hipY+=effort*Math.abs(weight)*.012;
+    hipY-=Math.max(leftGuard,rightGuard)*.012+guardedLoad*effort*.045;
     for(let i=0;i<2;i++){
       const f=fw.feet[i],a=this.ankleTargets[i];
       a.set(f.side*.231,.080,-.018+f.side*.018);
@@ -156,14 +167,19 @@ class FootballGoalkeeperVisual {
         // planted sole on the grass and leaving a bend in the supporting knee.
         hipY=Math.min(hipY,a.y+Math.sqrt(Math.max(.18,.857**2-(a.x-sway-f.side*.095)**2-a.z**2)));
       }
+      if(block>0&&f.side===blockSide){
+        a.lerp(this.v3.set(f.side*.83,.083,-.18),block);
+        a.y+=.072*Math.sin(Math.PI*block);
+      }
     }
     const legLead=this.ankleTargets[1].z-this.ankleTargets[0].z;
     const twist=footballClamp(legLead*.17,-.09,.09)*feetWeight;
-    this.hip.set(sway,hipY,0);this.rotate(this.bodyQ,-.09*(1-activeDive)-effort*.045,twist,-dir*roll-weight*.021);
+    const guardLean=offload*.035+weight*guardedLoad*.070;
+    this.hip.set(sway,hipY,.035*scoop);this.rotate(this.bodyQ,-.09*(1-activeDive)-effort*.045-.68*scoop,twist,-dir*roll-weight*.021-guardLean);
     this.upperQ.copy(this.bodyQ).multiply(this.q.setFromAxisAngle(this.up,-1.7*twist));
     this.bone.pelvis.position.copy(this.hip);this.bone.pelvis.quaternion.copy(this.bodyQ);
     this.bone.torso.position.set(0,-.01,0).applyQuaternion(this.bodyQ).add(this.hip);this.bone.torso.quaternion.copy(this.upperQ);
-    this.bone.head.position.set(0,.556,0).applyQuaternion(this.upperQ).add(this.hip);this.bone.head.quaternion.copy(this.upperQ).multiply(this.q.setFromAxisAngle(this.xAxis,.045+effort*.035));
+    this.bone.head.position.set(0,.556,0).applyQuaternion(this.upperQ).add(this.hip);this.bone.head.quaternion.copy(this.upperQ).multiply(this.q.setFromAxisAngle(this.xAxis,.045+effort*.035-.13*scoop));
     for(let i=0;i<2;i++){
       const bones=this.limbs[i],sg=i?1:-1,hand=i?'right':'left',hip=bones.thigh.position,ankle=bones.foot.position,knee=bones.shin.position;
       hip.set(sg*.095,0,0).applyQuaternion(this.bodyQ).add(this.hip);
@@ -178,10 +194,13 @@ class FootballGoalkeeperVisual {
       }
       const f=fw.feet[i],bootYaw=f.previousYaw+Math.atan2(Math.sin(f.yaw-f.previousYaw),Math.cos(f.yaw-f.previousYaw))*alpha-yaw;
       const footQ=bones.foot.quaternion;this.rotate(footQ,-.04+feetWeight*this.mix(f.previousPitch,f.pitch,alpha),sg*.08+feetWeight*Math.atan2(Math.sin(bootYaw),Math.cos(bootYaw)),0);if(activeDive>0)footQ.slerp(this.q.copy(this.bodyQ).multiply(this.q2.setFromAxisAngle(this.xAxis,sg===dir?-.27:.24)),activeDive);
+      if(block>0&&sg===blockSide)footQ.slerp(this.q.setFromAxisAngle(this.up,-sg*.54),block);
       const clearance=FootballBoots.groundClearance(footQ,hand)/(FootballBoots.authorScale*this.scale);ankle.y=Math.max(ankle.y,clearance);
       // Clamp after sole support correction; this keeps the ankle continuous
       // with the shin rather than floating a separately rendered boot.
-      this.v3.set(0,.04,-1).applyQuaternion(this.bodyQ);this.solveJoint(hip,ankle,.43,.44,this.v3,knee);this.aimBone(bones.thigh,hip,knee);this.aimBone(bones.shin,knee,ankle);
+      this.v3.set(0,.04,-1).applyQuaternion(this.bodyQ);
+      if(block>0&&sg!==blockSide)this.v3.lerp(this.v4.set(-sg*.72,-.38,-.58),block);
+      this.solveJoint(hip,ankle,.43,.44,this.v3,knee);this.aimBone(bones.thigh,hip,knee);this.aimBone(bones.shin,knee,ankle);
       bones.knee.position.copy(knee);bones.knee.quaternion.copy(bones.thigh.quaternion).slerp(bones.shin.quaternion,.5);
       this.boots[i].position.copy(ankle);this.boots[i].quaternion.copy(footQ);
       const shoulder=bones.upperArm.position,wrist=bones.hand.position,elbow=bones.forearm.position;
@@ -189,6 +208,10 @@ class FootballGoalkeeperVisual {
       wrist.set(sg*(.32-.035*push),hipY+.13-.025*push,-.34+.035*push);
       wrist.z-=sg*footballClamp(legLead*.19,-.088,.088)*feetWeight;
       wrist.x+=weight*.014;wrist.y+=effort*.030+sg*weight*.015;
+      if(block>0){
+        this.v3.set(sg*.47,.18,-.12).applyQuaternion(this.upperQ).add(shoulder);
+        wrist.lerp(this.v3,block);
+      }
       if(activeDive>0){
         // Work from the frozen predicted ball point, but solve a fixed-length
         // arm: unreachable shots remain genuinely unreachable.
@@ -201,8 +224,22 @@ class FootballGoalkeeperVisual {
       if(phase==='recover'){
         const support=this.smooth(.08,.30,t)*(1-this.smooth(.48,.84,t));this.v4.set(dir*(sg===dir?.30:.12),sg===dir?.11:.45,sg===dir?-.10:-.30);wrist.lerp(this.v4,support);
       }
+      const gather=state.gather||0,carry=state.carry||0;
+      if(gather>0 && state.gatherTarget){
+        // Wrap both palms around the contact point. The same arm-length
+        // constraint drives the rendered gloves and their collision shapes.
+        this.leadTarget.copy(state.gatherTarget).sub(state.position).applyQuaternion(this.inverseYaw).multiplyScalar(1/this.scale);
+        this.leadTarget.x+=sg*.124;
+        if(carry>0){
+          this.v4.set(sg*.166,.25,-.29).applyQuaternion(this.upperQ).add(this.hip);
+          this.leadTarget.lerp(this.v4,carry);
+        }
+        this.v3.subVectors(this.leadTarget,shoulder).normalize();
+        this.leadTarget.addScaledVector(this.v3,-.094);
+        wrist.lerp(this.leadTarget,gather*(1-activeDive*(1-carry)));
+      }
       this.v3.set(sg*.40,-.60,-.40).lerp(this.v4.set(sg*.22,-.55,1),activeDive);this.solveJoint(shoulder,wrist,.281,.259,this.v3,elbow);this.aimBone(bones.upperArm,shoulder,elbow);this.aimBone(bones.forearm,elbow,wrist);
-      this.readyHandQuaternion(wrist,elbow,sg,bones.forearm.quaternion,activeDive,bones.hand.quaternion);bones.elbow.position.copy(elbow);bones.elbow.quaternion.copy(bones.upperArm.quaternion).slerp(bones.forearm.quaternion,.5);
+      this.readyHandQuaternion(wrist,elbow,sg,bones.forearm.quaternion,activeDive,bones.hand.quaternion,Math.max(scoop,carry)*gather);bones.elbow.position.copy(elbow);bones.elbow.quaternion.copy(bones.upperArm.quaternion).slerp(bones.forearm.quaternion,.5);
       this.hands[i].position.copy(wrist);this.hands[i].quaternion.copy(bones.hand.quaternion);
     }
     // Collision landmarks and actual skin share the very same authored pose.
@@ -211,7 +248,7 @@ class FootballGoalkeeperVisual {
     this.root.updateWorldMatrix(false,false);this.updateLandmarks();
     // Conservative support only during dives / recovery, based on the real
     // anatomical contacts. No hand, head or calf is allowed through the pitch.
-    let lift=0;for(const c of this.capsules)lift=Math.max(lift,c.radius-Math.min(c.a.y,c.b.y));
+    let lift=0;for(const c of this.capsules)if(!c.detached)lift=Math.max(lift,c.radius-Math.min(c.a.y,c.b.y));
     if(lift>.0001)this.root.position.y+=lift+.001;
     this.root.updateMatrixWorld(true);this.skeleton.update();
     if(lift>.0001)this.updateLandmarks();

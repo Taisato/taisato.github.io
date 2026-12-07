@@ -39,8 +39,7 @@ class FootballShotSurface {
     this.curveOnGrass = source?.curveOnGrass ?? false;
   }
 
-  launch(ball, downward) {
-    const clearance = ball.position.y - ball.radius;
+  launch(ball, downward, clearance=ball.position.y-ball.radius) {
     const firm = Math.hypot(ball.velocity.x, ball.velocity.z) >= FIRM_GROUND_SPEED;
     this.cutGrass = this.grassFactor < 1 && firm && clearance <= .045;
     this.grassOnNextLanding = this.grassFactor < 1 && this.grassAirLanding && firm && downward &&

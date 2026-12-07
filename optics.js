@@ -1,4 +1,5 @@
 import { FT } from '../../vendor/three.js';
+import { StartupConsole, smoothstep } from './startup-console.js';
 
 // One scene render and one optical pass, including in stereo.
 // The scene can render below native resolution. The final pass always draws to
@@ -6,6 +7,7 @@ import { FT } from '../../vendor/three.js';
 const OPTICS = Object.freeze({
   fadeSeconds: .60,
   skyRevealSeconds: .36,
+  xrEntrySeconds: 3.15,
   playSplitPixels: 1.7,
   menuSplitPixels: 4.1,
   motionSplitPixels: 8.0,
@@ -41,10 +43,12 @@ uniform vec4 uMotionBounds[8];
 uniform vec4 uMotionSphere[8];
 uniform vec2 uMotionShift[8];
 uniform float uSplit;
+uniform float uMenuExtraSplit;
 uniform float uGrain;
 uniform float uVignette;
 uniform float uNoiseFrame;
 uniform float uSkyCover;
+uniform vec2 uEntry; // Display brightness and remaining colour separation.
 
 float sensorGrain(vec2 p) {
   // Integer avalanche avoids the diagonal pattern of the old linear hash when
@@ -84,7 +88,8 @@ void main() {
   vec2 direction = ray / max(radius, .00001);
   // V32 squared its edge mask, reducing 0.6 px to 0.014 px at UV(.8,.5).
   // A visible floor now extends across the view, with only a tiny axis fade.
-  vec2 shift = direction * uSplit * uPixelScale * (.22 + .78 * edge) * smoothstep(0.0, .035, radius);
+  vec2 radialStep = direction * uPixelScale * (.22 + .78 * edge) * smoothstep(0.0, .035, radius);
+  vec2 shift = radialStep * uSplit;
   vec2 sourceScale = uSceneViewport.zw / uViewport.zw;
   vec2 sourcePixel = uSceneViewport.xy + (gl_FragCoord.xy - uViewport.xy) * sourceScale;
   vec2 low = uSceneViewport.xy + vec2(.5);
@@ -130,11 +135,31 @@ void main() {
   // Every tap stays in its own eye, even at an asymmetric atlas seam.
   vec2 redUV = clamp(sourcePixel + shift * sourceScale, low, high) / uResolution;
   vec2 blueUV = clamp(sourcePixel - shift * sourceScale, low, high) / uResolution;
-  vec4 centre = texture2D(tScene, uv);
+  vec2 greenUV = uv;
+  if(uEntry.y > 0.0) {
+    // The plates slide in from three directions. Eye-relative offsets give both
+    // eyes the same motion at every render scale. Taper gently at the boundary
+    // so the edge of one eye never stretches into a stripe or samples its neighbour.
+    vec2 aperture = smoothstep(vec2(0.0), vec2(.16), min(localUV, 1.0 - localUV));
+    vec2 travel = uEntry.y * min(uViewport.z, uViewport.w) * sourceScale * aperture;
+    redUV = clamp(redUV * uResolution + vec2(-.112, -.024) * travel, low, high) / uResolution;
+    greenUV = clamp(sourcePixel + vec2(.008, .053) * travel, low, high) / uResolution;
+    blueUV = clamp(blueUV * uResolution + vec2(.104, -.029) * travel, low, high) / uResolution;
+  }
+  vec4 centre = texture2D(tScene, greenUV);
   // Projection layers that consume depth receive the unshifted scene depth.
   if(uCopyDepth > .5) gl_FragDepth = sceneDepth;
   else gl_FragDepth = 1.0;
-  vec3 colour = vec3(texture2D(tScene, redUV).r, centre.g, texture2D(tScene, blueUV).b);
+  vec4 red = texture2D(tScene, redUV), blue = texture2D(tScene, blueUV);
+  if(uMenuExtraSplit > 0.0 && min(centre.a, min(red.a, blue.a)) > .998) {
+    // Keep the original footprint of lettering, panel edges and controller rays.
+    // Reject a longer tap if it would pull UI colour out into the pitch.
+    vec2 extra = radialStep * uMenuExtraSplit * sourceScale;
+    vec4 farRed = texture2D(tScene, clamp(redUV * uResolution + extra, low, high) / uResolution);
+    vec4 farBlue = texture2D(tScene, clamp(blueUV * uResolution - extra, low, high) / uResolution);
+    if(min(farRed.a, farBlue.a) > .998) { red = farRed; blue = farBlue; }
+  }
+  vec3 colour = vec3(red.r, centre.g, blue.b);
   float luminance = dot(colour, vec3(.2126, .7152, .0722));
   // Restrained sensor response: cooler shadows, neutral highlights, no bloom.
   colour = mix(vec3(luminance), colour, .97);
@@ -142,7 +167,7 @@ void main() {
   colour *= mix(vec3(1.0), vec3(.985, 1.004, 1.025), shadow);
   colour *= 1.0 - uVignette * edge * edge * (1.0 - .65 * hudZone);
   colour = mix(colour, vec3(.003, .005, .012), uSkyCover);
-  gl_FragColor = vec4(max(colour, vec3(0.0)), centre.a);
+  gl_FragColor = vec4(max(colour, vec3(0.0)), 1.0);
   #include <colorspace_fragment>
   // Monochrome sensor texture is deliberately strongest in dark areas. Unlike
   // V32, near-black pixels retain grain instead of multiplying it away.
@@ -153,6 +178,8 @@ void main() {
   float darkGrain = 1.0 - smoothstep(.06, .46, outputLight);
   float grainAmount = uGrain * mix(.35, 1.0, darkGrain) * (1.0 - .70 * hudZone);
   gl_FragColor.rgb = clamp(gl_FragColor.rgb + grain * grainAmount * (1.0 - .7 * uSkyCover), 0.0, 1.0);
+  // Fade the completed display image so even bright highlights and grain begin black.
+  if(uEntry.x < 1.0) gl_FragColor = mix(vec4(0.0, 0.0, 0.0, 1.0), gl_FragColor, uEntry.x);
 }`;
 
 const UI_MAP_FRAGMENT = `
@@ -184,10 +211,18 @@ const UI_TEXT_MAP_FRAGMENT = UI_MAP_FRAGMENT.replace(
 // A normal Three material: existing colour management, alpha and UI ordering stay
 // intact. CanvasTexture updates remain driven by UI state, never by this effect.
 const opticalMaterials = new WeakMap();
+function createInterfaceMaterial(parameters) {
+  // The pitch and sky form an opaque frame. Store the uncovered fraction in
+  // its spare alpha channel while compositing interface RGB exactly as usual.
+  return new FT.MeshBasicMaterial({...parameters, transparent:true, depthTest:false, depthWrite:false,
+    blending:FT.CustomBlending, blendSrc:FT.SrcAlphaFactor, blendDst:FT.OneMinusSrcAlphaFactor,
+    blendSrcAlpha:FT.ZeroFactor, blendDstAlpha:FT.OneMinusSrcAlphaFactor});
+}
+
 function createOpticalMaterial(texture, {strength = .5, textRegions = null} = {}) {
   const width = Math.max(1, texture.image?.width || 1);
   const height = Math.max(1, texture.image?.height || 1);
-  const material = new FT.MeshBasicMaterial({map:texture, transparent:true, depthTest:false, depthWrite:false});
+  const material = createInterfaceMaterial({map:texture});
   const texel = {value:new FT.Vector2(1 / width, 1 / height)};
   const amount = {value:OPTICS.uiSplitPixels * Math.max(0, Math.min(1, strength))};
   opticalMaterials.set(material, {amount, strength:amount.value});
@@ -219,6 +254,12 @@ class FootballOptics {
     this.camera = camera;
     this.menuAmount = 0;
     this.skyReveal = 0;
+    this.xrEntryDuration = OPTICS.xrEntrySeconds;
+    this.xrEntryRevealAt = 0;
+    this.xrEntryElapsed = OPTICS.xrEntrySeconds;
+    this.startupConsole = null;
+    this.bootBackdrop = null;
+    this.xrEntry = new FT.Vector2(1, 0);
     this.time = 0;
     this.disposed = false;
     this.target = null;
@@ -250,7 +291,8 @@ class FootballOptics {
       uMotionBounds:{value:Array.from({length:OPTICS.maxMotionSources}, () => new FT.Vector4())},
       uMotionSphere:{value:Array.from({length:OPTICS.maxMotionSources}, () => new FT.Vector4())},
       uMotionShift:{value:Array.from({length:OPTICS.maxMotionSources}, () => new FT.Vector2())},
-      uSplit:{value:OPTICS.playSplitPixels},
+      uSplit:{value:OPTICS.playSplitPixels}, uMenuExtraSplit:{value:0},
+      uEntry:{value:new FT.Vector2(1, 0)},
       uGrain:{value:OPTICS.playGrain}, uVignette:{value:OPTICS.playVignette}, uNoiseFrame:{value:0}, uSkyCover:{value:0}
     };
     this.material = new FT.ShaderMaterial({
@@ -263,7 +305,9 @@ class FootballOptics {
     this.quad = new FT.Mesh(this.geometry, this.material);
     this.quad.name = 'Stereo optical composite';
     this.quad.frustumCulled = false;
-    this.quad.onBeforeRender = (_renderer, _scene, eye) => this._eye(eye);
+    this.quad.onBeforeRender = (_renderer, _scene, eye) => {
+      if(this.quad.material === this.material)this._eye(eye);
+    };
     this.outputScene = new FT.Scene();
     this.outputScene.add(this.quad);
     // The native unit harness has no render targets. Production Three has these.
@@ -291,19 +335,64 @@ class FootballOptics {
     if(Number.isFinite(vrResolution) && vrResolution > 0 && vrResolution <= 1) this.vrResolution = vrResolution;
     if(typeof chromatic === 'boolean') this.chromaticEnabled = chromatic;
     if(typeof noise === 'boolean') this.noiseEnabled = noise;
+    if(this.xrEntryActive) this.setXREntryTime(this.xrEntryElapsed);
     this._effects(this.menuAmount * this.menuAmount * (3 - 2 * this.menuAmount));
     if(!this.chromaticEnabled) this.uniforms.uMotionCount.value = 0;
     return this;
   }
 
   _effects(t) {
-    this.uniforms.uSplit.value = this.chromaticEnabled ? OPTICS.playSplitPixels + (OPTICS.menuSplitPixels - OPTICS.playSplitPixels) * t : 0;
+    const menuIncrease = this.chromaticEnabled ? (OPTICS.menuSplitPixels - OPTICS.playSplitPixels) * t : 0;
+    this.uniforms.uSplit.value = this.chromaticEnabled ? OPTICS.playSplitPixels + menuIncrease : 0;
+    this.uniforms.uMenuExtraSplit.value = menuIncrease;
     this.uniforms.uGrain.value = this.noiseEnabled ? OPTICS.playGrain + (OPTICS.menuGrain - OPTICS.playGrain) * t : 0;
   }
 
   revealSky(show = true) {
     this.skyReveal = show ? OPTICS.skyRevealSeconds : 0;
     this.uniforms.uSkyCover.value = show ? .82 : 0;
+  }
+
+  beginXREntry({firstRun = false, duration = OPTICS.xrEntrySeconds, revealAt = duration * .5} = {}) {
+    this.xrEntryDuration = Number.isFinite(duration) && duration > 0 ? duration : OPTICS.xrEntrySeconds;
+    this.xrEntryRevealAt = firstRun && Number.isFinite(revealAt) ?
+      Math.max(0, Math.min(this.xrEntryDuration * .85, revealAt)) : 0;
+    this.xrEntryElapsed = 0;
+    this.setXREntryTime(0);
+  }
+
+  get xrEntryActive() { return this.xrEntryElapsed < this.xrEntryDuration; }
+  get xrEntryObscured() { return this.xrEntry.x < .44; }
+
+  updateXREntry(dt) {
+    if(this.xrEntryActive && Number.isFinite(dt) && dt > 0) this.setXREntryTime(this.xrEntryElapsed + dt);
+  }
+
+  setXREntryTime(seconds) {
+    if(!this.xrEntryActive || !Number.isFinite(seconds)) return;
+    if(seconds >= this.xrEntryDuration) {
+      this.endXREntry();
+      return;
+    }
+    this.xrEntryElapsed = Math.max(0, seconds);
+    const reveal = Math.max(0, (this.xrEntryElapsed - this.xrEntryRevealAt) /
+      (this.xrEntryDuration - this.xrEntryRevealAt));
+    // All three plates pick up together at low opacity. The second accent drives
+    // their approach; the final tail eases the last fringe into registration.
+    const opacity = .085 * smoothstep(0, .10, reveal) + .62 * smoothstep(.045, .65, reveal) +
+      .295 * smoothstep(.38, 1, reveal);
+    const travel = 1 - .24 * smoothstep(.065, .39, reveal) - .70 * smoothstep(.25, .78, reveal) -
+      .06 * smoothstep(.66, 1, reveal);
+    this.xrEntry.set(opacity, this.chromaticEnabled ? Math.max(0, travel) : 0);
+  }
+
+  endXREntry() {
+    this.xrEntryElapsed = this.xrEntryDuration;
+    this.xrEntry.set(1, 0);
+    this.startupConsole?.dispose();
+    this.startupConsole = null;
+    this.bootBackdrop?.dispose();
+    this.bootBackdrop = null;
   }
 
   setMotionSources(sources) { this.motionSources = sources || []; }
@@ -491,13 +580,43 @@ class FootballOptics {
     try {
       const eyes = destination?.isXRRenderTarget ?
         (renderer.xr.isPresenting ? renderer.xr.getCamera() : camera).cameras : null;
+      if(destination?.isXRRenderTarget) this.uniforms.uEntry.value.copy(this.xrEntry);
+      else this.uniforms.uEntry.value.set(1, 0);
       this._size(destination, eyes);
-      renderer.setRenderTarget(this.target);
       renderer.autoClear = true;
-      this._renderScene(scene, camera, eyes);
-      renderer.setRenderTarget(destination, face, level);
+      const showingConsole = this.xrEntryElapsed < this.xrEntryRevealAt && eyes?.length;
+      // Warm the actual world and optics on the first frame. During the
+      // fully black BIOS hold, only the console can contribute colour. XR
+      // layers that consume scene depth still receive the complete render.
+      if(showingConsole && this.startupConsole && this.xrEntry.x === 0 && !this.uniforms.uCopyDepth.value) {
+        if(scene.matrixWorldAutoUpdate)scene.updateMatrixWorld();
+        if(renderer.xr.isPresenting && renderer.xr.cameraAutoUpdate)renderer.xr.updateCamera(camera);
+        this.bootBackdrop ??= new FT.ShaderMaterial({
+          vertexShader:OPTICS_VERTEX, depthFunc:FT.AlwaysDepth, toneMapped:false,
+          fragmentShader:'void main(){gl_FragColor=vec4(0.,0.,0.,1.);gl_FragDepth=1.;}'
+        });
+        this.quad.material = this.bootBackdrop;
+        this.quad.material.depthTest = this.material.depthTest;
+        this.quad.material.depthWrite = this.material.depthWrite;
+      } else {
+        renderer.setRenderTarget(this.target);
+        this._renderScene(scene, camera, eyes);
+        renderer.setRenderTarget(destination, face, level);
+      }
+      if(showingConsole) {
+        if(!this.startupConsole) {
+          this.startupConsole = new StartupConsole();
+          this.outputScene.add(this.startupConsole.mesh);
+        }
+        this.startupConsole.mesh.visible = true;
+        this.startupConsole.setTime(this.xrEntryElapsed / this.xrEntryRevealAt);
+        this.startupConsole.place(eyes);
+      } else if(this.startupConsole) this.startupConsole.mesh.visible = false;
       renderer.render(this.outputScene, camera);
+      // Only a composite into drawable compositor views counts toward VR entry.
+      if(this.xrEntryActive) return !!eyes?.length && eyes.every(eye => eye.viewport.z > 0 && eye.viewport.w > 0);
     } finally {
+      this.quad.material = this.material;
       renderer.autoClear = autoClear;
       // Restore the destination-defined viewport/scissor. The game does not
       // override active rectangles after binding a target. Global rectangles,
@@ -509,6 +628,7 @@ class FootballOptics {
   dispose() {
     if(this.disposed) return;
     this.disposed = true;
+    this.endXREntry();
     this.target?.dispose();
     this.target?.depthTexture?.dispose();
     this.target = null;
@@ -518,4 +638,4 @@ class FootballOptics {
   }
 }
 
-export {FootballOptics, createOpticalMaterial, setOpticalEffects, OPTICS, OPTICS_VERTEX, OPTICS_FRAGMENT, UI_MAP_FRAGMENT};
+export {FootballOptics, createInterfaceMaterial, createOpticalMaterial, setOpticalEffects, OPTICS, OPTICS_VERTEX, OPTICS_FRAGMENT, UI_MAP_FRAGMENT};

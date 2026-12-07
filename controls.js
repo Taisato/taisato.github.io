@@ -1,10 +1,21 @@
 import { FT } from "../../vendor/three.js";
 import { FB, footballClamp } from "../config.js";
+import { DEFAULT_SETTINGS, SNAP_ANGLE } from "../settings.js";
 import { calibrationProfile, readCalibration, saveCalibration } from "./calibration-storage.js";
+import { PitchWalk } from "./pitch-walk.js";
+import { createInterfaceMaterial } from "../render/optics.js";
+
+const VR_BOOT_DROP=.05;
+
+function xrPose(frame,space,base) {
+  if(frame&&space&&base)try{return frame.getPose(space,base);}catch{}
+  return null;
+}
 
 class FootballControls {
   constructor(scene,rig,camera,field) {
     this.scene=scene;this.rig=rig;this.camera=camera;this.field=field;
+    this.walk=new PitchWalk();
     this.headLocal=new FT.Vector3(0,1.7,0);this.headOrientation=new FT.Quaternion();
     this.headWorld=new FT.Vector3();this.viewOrientation=new FT.Quaternion();
     this.forward=new FT.Vector3(0,0,-1);this.right=new FT.Vector3(1,0,0);
@@ -18,15 +29,15 @@ class FootballControls {
     this.floorPenetration=.20;
     this.footAxis=new FT.Vector3();this.contactOffset=new FT.Vector3();
     this.calibration={stage:'floor',progress:0,stable:false,reason:'Touch both controllers to the floor.',floorY:0,revision:0,awaitRelease:true};
-    this.calibrationRecord=null;this.calibrationInMemoryOnly=false;this.calibrationPaused=false;this._captureArmed=false;this._floorHeadHeight=0;
+    this.calibrationRecord=null;this.calibrationInMemoryOnly=false;this.calibrationPaused=false;this._captureArmed=false;this._floorHeadHeight=null;this.calibrationHeadsetFloorAvailable=false;
     this._calibrationSqueezed=[false,false];
-    this._calibrationTime=0;this._calibrationCount=0;
+    this._calibrationTime=0;this._calibrationCount=0;this._calibrationGap=0;
     this._calibrationAnchor=[new FT.Vector3(),new FT.Vector3(),new FT.Vector3()];
     this._calibrationMean=[new FT.Vector3(),new FT.Vector3(),new FT.Vector3()];
     this._calibrationAnchorQ=[new FT.Quaternion(),new FT.Quaternion()];
     this._calibrationMeanQ=[new FT.Quaternion(),new FT.Quaternion()];
     this._desktopProfile=Object.freeze({length:.91,offset:Object.freeze(new FT.Vector3(0,-.91,0)),correction:Object.freeze(new FT.Quaternion())});
-    this.poseValid=false;this.desktop=false;this.desktopPitch=-.45;
+    this.poseValid=false;this.calibrationHeadTracked=false;this.desktop=false;this.desktopPitch=-.45;
     this.poseInverse=new FT.Quaternion();this.poseVector=new FT.Vector3();
     this.trackingHoldSeconds=.12;
     this.keys=new Set();this.kickAge=10;this.kickFoot='right';
@@ -45,14 +56,15 @@ class FootballControls {
       if(selection)selection.ended=true;
     };
     this.edges={ball:false,menu:false,calibrate:false};this.left={x:0,y:0};this.turn=0;this.turnSpeedMultiplier=1;this.speedMultiplier=1;this.sprint=false;
+    this.turnMode=DEFAULT_SETTINGS.turnMode;this.snapArmed=false;
     this.hands=['left','right'].map((name,index)=>{
       const visual=field.makeFoot(name);scene.add(visual.root);visual.root.visible=false;
       const collider=this.colliderFor(visual);
       const reachOf=mesh=>{const bound=mesh?.geometry?.boundingSphere;return bound?bound.center.length()+bound.radius:0;};
       const visualReach=Math.max(reachOf(visual.boot),reachOf(visual.shin),collider.offset.length()+collider.radius+collider.halfLength);
-      const ray=new FT.Mesh(new FT.CylinderGeometry(.002,.002,1,5),new FT.MeshBasicMaterial({color:0xccf191,transparent:true,opacity:.9,depthTest:false,depthWrite:false,toneMapped:false}));
+      const ray=new FT.Mesh(new FT.CylinderGeometry(.002,.002,1,5),createInterfaceMaterial({color:0xccf191,opacity:.9,toneMapped:false}));
       ray.renderOrder=200;ray.frustumCulled=false;ray.visible=false;scene.add(ray);
-      return {name,index,visual,visualReach,ray,source:null,tracked:false,ready:false,previousTracked:false,
+      return {name,index,visual,visualReach,ray,source:null,frameSource:null,tracked:false,ready:false,previousTracked:false,
         inputPresent:false,contactTracked:false,rayTracked:false,poseMode:'none',poseAge:Infinity,hasPose:false,hasRayGrip:false,
         lastPosePosition:new FT.Vector3(),lastPoseOrientation:new FT.Quaternion(),
         rayToGripPosition:new FT.Vector3(),rayToGripOrientation:new FT.Quaternion(),
@@ -114,11 +126,25 @@ class FootballControls {
     }
     this.invalidate();
     // The input pass only needs the rig matrix. The scene render updates its camera and HUD children.
-    this.rig.position.y=-this.floorY;this.resetCalibrationWindow();
+    this.rig.position.y=this.groundLevel-this.floorY;this.resetCalibrationWindow();
     if(enabled){this.headLocal.set(0,1.7,0);this.headOrientation.setFromAxisAngle(new FT.Vector3(1,0,0),this.desktopPitch);}
   }
   get isCalibrated(){return this.desktop||(this.calibration.stage==='ready'&&!!this.calibrationRecord);}
   get floorY(){return this.desktop?0:(this.calibration.stage==='stance'?this.calibration.floorY:(this.calibrationRecord?.floorY||0));}
+  get groundLevel(){return this.walk.level;}
+  localFloor(x,z){return this.walk.floorAt(x,z);}
+  setSurroundings(collider){
+    if(this.walk.collider===collider)return false;
+    this.refreshHead();
+    const level=this.groundLevel;
+    this.walk.switchTo(collider,this.headWorld.x,this.headWorld.z);
+    const dx=this.walk.x-this.headWorld.x,dz=this.walk.z-this.headWorld.z;
+    this.rig.position.x+=dx;this.rig.position.z+=dz;
+    this.refreshHead();
+    const moved=Math.abs(dx)+Math.abs(dz)+Math.abs(level-this.groundLevel)>.001;
+    if(moved)this.invalidate();
+    return moved;
+  }
   stick(x,y) {
     if(!Number.isFinite(x+y))return [0,0];
     const length=Math.hypot(x,y);if(length<=.16)return [0,0];
@@ -134,13 +160,32 @@ class FootballControls {
     if(this._xrMenuSession===session)return;
     this._xrMenuSession?.removeEventListener?.('selectstart',this._onXRMenuSelectStart);
     this._xrMenuSession?.removeEventListener?.('selectend',this._onXRMenuSelectEnd);
-    this._xrMenuSelections.clear();this._xrMenuSession=session;
+    this.resetTrackingSpace();this._xrMenuSession=session;
     session?.addEventListener?.('selectstart',this._onXRMenuSelectStart);
     session?.addEventListener?.('selectend',this._onXRMenuSelectEnd);
+  }
+  resetTrackingSpace() {
+    this.invalidate();this.clearEdges();this.poseValid=false;this.calibrationHeadTracked=false;
+    for(const hand of this.hands){
+      hand.source=null;hand.frameSource=null;
+      hand.hasPose=hand.hasRayGrip=hand.tracked=hand.contactTracked=hand.rayTracked=hand.inputPresent=false;
+      hand.select=hand.trigger=hand.grip=hand.instep=false;hand.instepInput=0;
+      hand.poseAge=Infinity;hand.poseMode='none';hand.visual.root.visible=false;hand.ray.visible=false;
+    }
+  }
+  controllerRank(source,hand,frame,reference) {
+    // Two tracked pointers for the same handedness can overlap at reconnection.
+    // Only consult pose availability for that uncommon tie.
+    const grip=xrPose(frame,source.gripSpace,reference);
+    const ray=this.validPose(grip)&&!grip.emulatedPosition?grip:xrPose(frame,source.targetRaySpace,reference);
+    const located=this.validPose(ray)&&!ray.emulatedPosition;
+    return (located?4:0)+(source.gamepad?2:0)+(hand.source===source?1:0);
   }
   readControllerInput(hand,source) {
     const pad=source.gamepad,connected=hand.source!==source;
     if(connected){
+      if(hand.name==='right')this.snapArmed=false;
+      if(hand.source)this._xrMenuSelections.delete(hand.source);
       this.requireCalibrationRelease();hand.ready=false;hand.hasPose=false;hand.hasRayGrip=false;hand.poseAge=Infinity;
       // A newly attached controller may already be held. Start from its live
       // button state; only a subsequent press is an action edge.
@@ -159,21 +204,28 @@ class FootballControls {
     hand.lastA=a;hand.lastX=x;hand.lastMenu=menu;
   }
   sampleControllerPose(hand,frame,reference,dt) {
-    const source=hand.source;let grip=null,ray=null;
+    const source=hand.source;
     // Failure of one space must not discard a valid pose in the other space.
-    if(frame&&reference&&source?.gripSpace)try{grip=frame.getPose(source.gripSpace,reference);}catch{}
-    if(frame&&reference&&source?.targetRaySpace)try{ray=frame.getPose(source.targetRaySpace,reference);}catch{}
+    const grip=xrPose(frame,source.gripSpace,reference),ray=xrPose(frame,source.targetRaySpace,reference);
     const gripValid=this.validPose(grip),rayValid=this.validPose(ray),fullGrip=gripValid&&!grip.emulatedPosition,fullRay=rayValid&&!ray.emulatedPosition;
     if(rayValid){
       const p=ray.transform.position,q=ray.transform.orientation;
       hand.rayLocalPosition.set(p.x,p.y,p.z);hand.rayLocalOrientation.set(q.x,q.y,q.z,q.w).normalize();hand.rayTracked=true;
     }
+    if(!hand.hasRayGrip&&(fullGrip!==fullRay)){
+      // The runtime may still know these two spaces relative to each other even
+      // when only one can be located against local-floor.
+      const relative=xrPose(frame,source.gripSpace,source.targetRaySpace);
+      if(this.validPose(relative)&&!relative.emulatedPosition){
+        const {position,orientation}=relative.transform;
+        hand.rayToGripPosition.copy(position);hand.rayToGripOrientation.copy(orientation).normalize();hand.hasRayGrip=true;
+      }
+    }
     if(fullGrip){
       const p=grip.transform.position,q=grip.transform.orientation;
       hand.localPosition.set(p.x,p.y,p.z);hand.localOrientation.set(q.x,q.y,q.z,q.w).normalize();hand.poseMode='grip';
-      if(fullRay&&!hand.hasRayGrip){
-        // Grip and aim spaces differ. Cache their measured rigid transform once
-        // per physical input source, never substitute the aim origin as a hand.
+      if(fullRay){
+        // Keep the latest measured relationship for this input source.
         this.poseInverse.copy(hand.rayLocalOrientation).invert();
         hand.rayToGripPosition.copy(hand.localPosition).sub(hand.rayLocalPosition).applyQuaternion(this.poseInverse);
         hand.rayToGripOrientation.copy(this.poseInverse).multiply(hand.localOrientation).normalize();hand.hasRayGrip=true;
@@ -186,17 +238,26 @@ class FootballControls {
       hand.tracked=true;hand.contactTracked=true;hand.poseAge=0;hand.hasPose=true;
       hand.lastPosePosition.copy(hand.localPosition);hand.lastPoseOrientation.copy(hand.localOrientation);
     }else{
-      hand.poseAge+=Math.max(0,Math.min(dt,.05));
-      if(hand.hasPose&&hand.poseAge<=this.trackingHoldSeconds){
-        // A short visual hold avoids blinking during occlusion. No predicted
-        // position is ever allowed to kick, push the net or finish calibration.
+      hand.poseAge+=Math.max(0,dt);
+      if(gripValid||rayValid&&hand.hasRayGrip){
+        // A headset may keep reporting an estimated location with live rotation
+        // outside camera coverage. Display it for as long as it is supplied.
+        // Only a located 6DoF sample above may contribute contact or calibration.
+        if(gripValid){
+          const {position,orientation}=grip.transform;
+          hand.localPosition.copy(position);hand.localOrientation.copy(orientation).normalize();
+        }else{
+          hand.localPosition.copy(hand.rayToGripPosition).applyQuaternion(hand.rayLocalOrientation).add(hand.rayLocalPosition);
+          hand.localOrientation.copy(hand.rayLocalOrientation).multiply(hand.rayToGripOrientation).normalize();
+        }
+        hand.tracked=true;hand.poseMode='estimated';
+      }else if(hand.hasPose&&hand.poseAge<=this.trackingHoldSeconds){
+        // When neither space reports a pose, bridge a short visual dropout.
         hand.localPosition.copy(hand.lastPosePosition);hand.localOrientation.copy(hand.lastPoseOrientation);
-        if(gripValid){const q=grip.transform.orientation;hand.localOrientation.set(q.x,q.y,q.z,q.w).normalize();}
-        else if(rayValid&&hand.hasRayGrip)hand.localOrientation.copy(hand.rayLocalOrientation).multiply(hand.rayToGripOrientation).normalize();
         hand.tracked=true;hand.poseMode='hold';
       }
     }
-    if(!hand.rayTracked&&fullGrip&&hand.hasRayGrip){
+    if(!fullRay&&fullGrip&&hand.hasRayGrip){
       this.poseInverse.copy(hand.rayToGripOrientation).invert();
       hand.rayLocalOrientation.copy(hand.localOrientation).multiply(this.poseInverse).normalize();
       this.poseVector.copy(hand.rayToGripPosition).applyQuaternion(hand.rayLocalOrientation);
@@ -205,7 +266,7 @@ class FootballControls {
   }
   sample(frame,reference,session,dt) {
     this.left.x=0;this.left.y=0;this.turn=0;this.sprint=false;
-    for(const hand of this.hands){hand.previousTracked=hand.tracked;hand.tracked=false;hand.contactTracked=false;hand.rayTracked=false;hand.inputPresent=false;hand.poseMode='none';hand.select=false;}
+    for(const hand of this.hands){hand.frameSource=null;hand.previousTracked=hand.tracked;hand.tracked=false;hand.contactTracked=false;hand.rayTracked=false;hand.inputPresent=false;hand.poseMode='none';hand.select=false;}
     if(this.desktop){this.sampleDesktop(dt);return true;}
     this._setXRMenuSession(session??null);
     if(!this.calibrationPaused)this._xrMenuSelections.clear();
@@ -214,6 +275,11 @@ class FootballControls {
     for(const source of session?.inputSources||[]){
       const hand=this.hands.find(h=>h.name===source.handedness);
       if(!hand||source.hand||source.targetRayMode!=='tracked-pointer'||source.gamepad?.connected===false)continue;
+      if(!hand.frameSource||this.controllerRank(source,hand,frame,reference)>this.controllerRank(hand.frameSource,hand,frame,reference))hand.frameSource=source;
+    }
+    for(const hand of this.hands){
+      const source=hand.frameSource;
+      if(!source)continue;
       this.readControllerInput(hand,source);
       const selection=this._xrMenuSelections.get(source);
       if(selection){
@@ -231,17 +297,23 @@ class FootballControls {
     let viewer=null;
     if(frame&&reference)try{viewer=frame.getViewerPose(reference);}catch{}
     this.poseValid=this.validPose(viewer);
-    if(!this.poseValid){this.invalidate();this.resetCalibrationWindow();for(const hand of this.hands){hand.visual.root.visible=false;hand.ray.visible=false;}return false;}
-    const hp=viewer.transform.position,hq=viewer.transform.orientation;
-    this.headLocal.set(hp.x,hp.y,hp.z);this.headOrientation.set(hq.x,hq.y,hq.z,hq.w).normalize();
+    this.calibrationHeadTracked=this.poseValid&&!viewer.emulatedPosition;
+    if(this.poseValid){
+      const hp=viewer.transform.position,hq=viewer.transform.orientation;
+      this.headLocal.set(hp.x,hp.y,hp.z);this.headOrientation.set(hq.x,hq.y,hq.z,hq.w).normalize();
+    }else this.clearEdges();
     for(const hand of this.hands)if(hand.inputPresent){this.sampleControllerPose(hand,frame,reference,dt);if(!hand.previousTracked)hand.ready=false;}
-    for(const hand of this.hands)if(!hand.tracked){this.resetFootHistory(hand);hand.foot.enabled=false;hand.ready=false;hand.visual.root.visible=false;}
+    for(const hand of this.hands)if(!hand.tracked||!this.poseValid){
+      this.resetFootHistory(hand);hand.foot.enabled=false;hand.ready=false;hand.visual.root.visible=false;
+      if(!this.poseValid){hand.select=false;hand.rayTracked=false;hand.ray.visible=false;}
+    }
     this.updateCalibration(dt);
-    return true;
+    return this.poseValid;
   }
   beginCalibration() {
     if(this.desktop)return false;
     this.calibration.stage='floor';this.calibration.progress=0;this.calibration.stable=false;
+    this._floorHeadHeight=null;this.calibration.floorY=0;this.rig.position.y=this.groundLevel-this.floorY;
     this.calibration.reason='Touch both controllers to the floor.';
     for(const hand of this.hands){hand.instepInput=0;hand.instepAmount=0;hand.foot.instep=false;hand.foot.instepAmount=0;}
     this.requireCalibrationRelease();this.invalidate();
@@ -250,7 +322,7 @@ class FootballControls {
   // Kept as a deliberate restart entry point, never called automatically by tracking.
   calibrateAll(){return this.beginCalibration();}
   resetCalibrationWindow() {
-    this._calibrationTime=0;this._calibrationCount=0;
+    this._calibrationTime=0;this._calibrationCount=0;this._calibrationGap=0;
     if(this.calibration.stage!=='ready'){this.calibration.progress=0;this.calibration.stable=false;}
   }
   requireCalibrationRelease() {
@@ -259,8 +331,38 @@ class FootballControls {
     this._calibrationSqueezed[0]=false;this._calibrationSqueezed[1]=false;
     this.resetCalibrationWindow();
   }
+  resetCalibrationReference(transform) {
+    // A manual floor height and the crouched head height refer to the old space.
+    // Moving the horizontal origin or turning around the vertical axis preserves both.
+    if(this.calibration.stage!=='stance'||this._floorHeadHeight===null)return;
+    if(this.validPose({transform})){
+      const {position,orientation}=transform;
+      if(Math.abs(position.y)<=.001&&Math.hypot(orientation.x,orientation.z)<=.001)return;
+    }
+    this.beginCalibration();
+  }
+  get canUseHeadsetFloor() {
+    return this.calibrationHeadsetFloorAvailable && this.calibration.stage==='floor' &&
+      this.hands[1].source?.gamepad?.buttons?.length>4;
+  }
+  beginStance(floorY,floorHeadHeight) {
+    this.calibration.floorY=floorY;this._floorHeadHeight=floorHeadHeight;
+    this.calibration.stage='stance';this.calibration.reason='Stand up; hold your normal playing grip.';
+    this.rig.position.y=this.groundLevel-floorY;
+    this.requireCalibrationRelease();
+    this.pulse('left',.3);this.pulse('right',.3);
+  }
+  calibrationTrackingReason() {
+    if(!this.poseValid||this.calibrationHeadTracked===false)return 'Waiting for headset tracking.';
+    const [left,right]=this.hands;
+    if(!left.contactTracked&&!right.contactTracked)return 'Bring both controllers into view.';
+    if(!left.contactTracked)return 'Bring the left controller into view.';
+    if(!right.contactTracked)return 'Bring the right controller into view.';
+    return '';
+  }
   calibrationPoseReason() {
-    if(!this.poseValid||!this.hands.every(hand=>hand.tracked&&hand.poseMode==='grip'))return 'Track both controllers.';
+    const tracking=this.calibrationTrackingReason();
+    if(tracking)return tracking;
     const left=this.hands[0].localPosition,right=this.hands[1].localPosition;
     if(this.calibration.stage==='floor'){
       if(Math.abs(left.y-right.y)>.10)return 'Touch both controllers to the same floor.';
@@ -270,8 +372,11 @@ class FootballControls {
       if(this.headLocal.y-Math.max(left.y,right.y)<.18)return 'Keep the headset above the controllers.';
     }else if(this.calibration.stage==='stance'){
       const floor=this.calibration.floorY;
-      if(this.headLocal.y-floor<.95||this.headLocal.y<this._floorHeadHeight+.18)return 'Stand up fully.';
-      for(const point of [left,right])if(point.y-floor<.42||point.y>this.headLocal.y-.08)return 'Hold your normal playing grip.';
+      if(this.headLocal.y-floor<.95||(this._floorHeadHeight!==null&&this.headLocal.y<this._floorHeadHeight+.18))return 'Stand up fully.';
+      for(const hand of this.hands){
+        const height=hand.localPosition.y-floor,length=height-hand.neutralHeight;
+        if(height<.42||hand.localPosition.y>this.headLocal.y-.08||length<.20||length>1.65)return 'Hold your hands at playing height.';
+      }
       if(Math.abs(left.y-right.y)>.32)return 'Hold both hands in your playing position.';
     }
     return '';
@@ -284,30 +389,49 @@ class FootballControls {
       // Completing the release after a valid capture is a button transition,
       // not another positional measurement. Occlusion must not trap this gate.
       if(released&&!this.calibrationPaused){this._captureArmed=true;calibration.awaitRelease=false;this._calibrationSqueezed[0]=false;this._calibrationSqueezed[1]=false;}
-      calibration.reason=calibration.awaitRelease?'Release both triggers.':'';
+      if(calibration.awaitRelease){
+        const [left,right]=this.hands;
+        calibration.reason=!left.inputPresent&&!right.inputPresent?'Wake both controllers.':
+          !left.inputPresent?'Wake the left controller.':!right.inputPresent?'Wake the right controller.':'Release both triggers.';
+      }else calibration.reason='';
       return;
     }
-    const tracked=this.poseValid&&this.hands.every(hand=>hand.tracked&&hand.poseMode==='grip');
-    // Calibration uses deliberate analog pressure, independently of a device's
-    // sometimes hair-trigger `pressed` flag. No progress runs with idle hands.
-    if(!tracked||this.calibrationPaused){
-      this.requireCalibrationRelease();
-      if(calibration.stage!=='ready')calibration.reason=!tracked?'Track both controllers.':'Release both triggers.';
-      return;
+    if(this.calibrationPaused){
+      this.requireCalibrationRelease();calibration.reason='Release both triggers.';return;
     }
-    if(released){this._captureArmed=true;calibration.awaitRelease=false;this._calibrationSqueezed[0]=false;this._calibrationSqueezed[1]=false;}
-    if(calibration.awaitRelease){calibration.reason='Release both triggers.';this.resetCalibrationWindow();return;}
-    const reason=this.calibrationPoseReason();
+    if(this.canUseHeadsetFloor&&this.edges.ball){
+      // A is exclusive to floor selection here. Stance still needs both measured hands.
+      this.edges.ball=false;
+      this.beginStance(0,null);return;
+    }
+    if(released){
+      this._captureArmed=true;calibration.awaitRelease=false;
+      this._calibrationSqueezed[0]=false;this._calibrationSqueezed[1]=false;
+    }
     for(let index=0;index<2;index++){
       const value=this.hands[index].instepInput;
       if(value>=.85)this._calibrationSqueezed[index]=true;
       else if(value<=.65)this._calibrationSqueezed[index]=false;
     }
     const squeezing=this._calibrationSqueezed.every(Boolean);
+    const tracking=this.calibrationTrackingReason();
+    if(tracking){
+      // Polled trigger releases still count while a pose is missing. Only fresh
+      // measured poses contribute to capture time, never an occluded visual hold.
+      if(this._calibrationCount&&!squeezing)this.requireCalibrationRelease();
+      this._calibrationGap+=Math.max(0,dt);
+      if(this._calibrationGap>.25&&!calibration.awaitRelease)this.requireCalibrationRelease();
+      calibration.reason=tracking;return;
+    }
+    // The first recovered interval contains unobserved time. A displaced hand
+    // will also re-anchor the sample below and start a fresh measurement window.
+    if(this._calibrationGap>0){dt=0;this._calibrationGap=0;}
+    const reason=this.calibrationPoseReason();
     if(reason){
       if(squeezing||this._calibrationCount)this.requireCalibrationRelease();
       calibration.reason=reason;this.resetCalibrationWindow();return;
     }
+    if(calibration.awaitRelease){calibration.reason='Release both triggers.';this.resetCalibrationWindow();return;}
     if(!squeezing){
       // An interrupted hold cannot resume from a partially pressed trigger.
       if(this._calibrationCount&&!released)this.requireCalibrationRelease();
@@ -349,11 +473,7 @@ class FootballControls {
     }
     if(calibration.stage==='floor'){
       // Grip-space origins sit a little above the casing touching the real floor.
-      calibration.floorY=(this._calibrationMean[0].y+this._calibrationMean[1].y)*.5-.025;
-      this._floorHeadHeight=this._calibrationMean[2].y;calibration.stage='stance';
-      calibration.reason='Stand up; hold your normal playing grip.';
-      this.rig.position.y=-calibration.floorY;
-      this.pulse('left',.3);this.pulse('right',.3);
+      this.beginStance((this._calibrationMean[0].y+this._calibrationMean[1].y)*.5-.025,this._calibrationMean[2].y);
     }else{
       this.temp.set(0,0,-1).applyQuaternion(this.headOrientation);this.temp.y=0;
       const yaw=this.temp.lengthSq()>.01?Math.atan2(-this.temp.x,-this.temp.z):0;
@@ -379,7 +499,7 @@ class FootballControls {
     this.calibrationRecord=Object.freeze({floorY,headHeight,revision:cal.revision,profiles:Object.freeze(profiles)});
     cal.stage='ready';cal.floorY=floorY;cal.stable=true;cal.progress=1;
     cal.awaitRelease=true;cal.reason='Release both triggers.';
-    this.rig.position.y=-floorY;
+    this.rig.position.y=this.groundLevel-floorY;
     for(const hand of this.hands){
       hand.profile=profiles[hand.index];hand.length=hand.profile.length;hand.calibrated=true;
       hand.instepInput=0;hand.instepAmount=0;hand.foot.instep=false;hand.foot.instepAmount=0;
@@ -425,9 +545,18 @@ class FootballControls {
   }
   refreshHead() {
     // The input pass only needs the rig matrix. The scene render updates its camera and HUD children.
-    this.rig.position.y=-this.floorY;
+    this.rig.position.y=this.groundLevel-this.floorY;
     this.rig.updateWorldMatrix(false,false);
     this.headWorld.copy(this.headLocal).applyMatrix4(this.rig.matrixWorld);
+    if(this.walk.collider){
+      this.walk.visit(this.headWorld.x,this.headWorld.z,this.headLocal.y-this.floorY);
+      const dx=this.walk.x-this.headWorld.x,dz=this.walk.z-this.headWorld.z;
+      if(Math.abs(dx)+Math.abs(dz)>1e-9){
+        this.rig.position.x+=dx;this.rig.position.z+=dz;
+        this.rig.updateWorldMatrix(false,false);
+        this.headWorld.x=this.walk.x;this.headWorld.z=this.walk.z;
+      }
+    }
     this.viewOrientation.copy(this.rig.quaternion).multiply(this.headOrientation);
     this.horizontalForward(this.viewOrientation,this.forward);
     this.right.crossVectors(this.forward,this.up).normalize();
@@ -454,8 +583,20 @@ class FootballControls {
   move(dt,blocked) {
     this.refreshHead();
     this.previousRunBonusTravel.copy(this.runBonusTravel);
-    if(blocked||!this.poseValid||!this.isCalibrated||(!this.desktop&&this.calibration.awaitRelease)){this.velocity.set(0,0,0);this.runBonusSpeed=0;return;}
-    const yaw=-this.turn*FB.turnSpeed*this.turnSpeedMultiplier*dt;
+    const canMove=!blocked&&this.poseValid&&this.isCalibrated&&(this.desktop||!this.calibration.awaitRelease);
+    const turnMagnitude=Math.abs(this.turn);
+    if(turnMagnitude<=.25)this.snapArmed=true;
+    else if(!canMove||this.turnMode!=='snap')this.snapArmed=false;
+    if(!canMove){
+      this.velocity.set(0,0,0);this.runBonusSpeed=0;this.followFloor(dt);return;
+    }
+    let yaw=0;
+    if(this.turnMode==='smooth')yaw=-this.turn*FB.turnSpeed*this.turnSpeedMultiplier*dt;
+    else if(this.turnMode==='snap'&&this.snapArmed&&turnMagnitude>=.65){
+      this.snapArmed=false;yaw=-Math.sign(this.turn)*SNAP_ANGLE*Math.PI/180;
+      // Rebase both boots at the new heading. The jump must never become a kick.
+      for(const hand of this.hands)hand.ready=false;
+    }
     if(Math.abs(yaw)>1e-6){
       this.temp.copy(this.headWorld);this.rig.rotation.y+=yaw;this.rig.updateWorldMatrix(false,false);
       this.temp2.copy(this.headLocal).applyMatrix4(this.rig.matrixWorld);
@@ -480,24 +621,34 @@ class FootballControls {
       if(this.velocity.lengthSq()<1e-8)this.velocity.set(0,0,0);
     }
     const startX=this.rig.position.x,startZ=this.rig.position.z;
-    this.rig.position.addScaledVector(this.velocity,dt);this.rig.updateWorldMatrix(false,false);
-    this.temp.copy(this.headLocal).applyMatrix4(this.rig.matrixWorld);
-    const bx=FB.halfWidth+5,bz=FB.halfLength+5;
-    this.rig.position.x+=footballClamp(this.temp.x,-bx,bx)-this.temp.x;
-    this.rig.position.z+=footballClamp(this.temp.z,-bz,bz)-this.temp.z;
+    this.rig.position.addScaledVector(this.velocity,dt);
+    if(!this.walk.collider){
+      this.rig.updateWorldMatrix(false,false);
+      this.temp.copy(this.headLocal).applyMatrix4(this.rig.matrixWorld);
+      const bx=FB.halfWidth+5,bz=FB.halfLength+5;
+      this.rig.position.x+=footballClamp(this.temp.x,-bx,bx)-this.temp.x;
+      this.rig.position.z+=footballClamp(this.temp.z,-bz,bz)-this.temp.z;
+    }
+    this.refreshHead();
+    this.followFloor(dt);
     // Only the perk's actual stick translation contributes extra run-up power.
     // Exclude turning, controller swings, and travel blocked by the pitch bounds.
     const fraction=this.runBonusSpeed/Math.max(.000001,this.velocity.length());
     this.runBonusTravel.x+=(this.rig.position.x-startX)*fraction;
     this.runBonusTravel.z+=(this.rig.position.z-startZ)*fraction;
-    this.refreshHead();
+  }
+  followFloor(dt){
+    if(this.walk.level!==this.walk.floor){
+      this.walk.advanceLevel(dt);this.refreshHead();
+    }
   }
   place(position,yaw=0) {
+    this.walk.reset(position.x,position.z,position.y);
     this.horizontalForward(this.headOrientation,this.temp);
     const localYaw=Math.atan2(-this.temp.x,-this.temp.z);
-    this.rig.rotation.set(0,yaw-localYaw,0);this.rig.position.set(0,-this.floorY,0);this.rig.updateWorldMatrix(false,false);
+    this.rig.rotation.set(0,yaw-localYaw,0);this.rig.position.set(0,this.groundLevel-this.floorY,0);this.rig.updateWorldMatrix(false,false);
     this.temp.copy(this.headLocal).applyMatrix4(this.rig.matrixWorld);
-    this.rig.position.set(position.x-this.temp.x,-this.floorY,position.z-this.temp.z);
+    this.rig.position.set(position.x-this.temp.x,this.groundLevel-this.floorY,position.z-this.temp.z);
     this.velocity.set(0,0,0);this.invalidate();this.refreshHead();
   }
   prepareFeet(dt,blocked) {
@@ -546,11 +697,14 @@ class FootballControls {
       // Only the lower penetration limit may constrain the calibrated reach.
       const capsuleClearance=hand.foot.radius+hand.foot.halfLength*Math.abs(this.footAxis.y)-this.contactOffset.y+.005;
       const clearance=hand.foot.contactShape?(hand.visual.groundClearance?.(hand.frameTargetOrientation)||hand.neutralHeight):Math.max(.085,capsuleClearance,hand.visual.groundClearance?.(hand.frameTargetOrientation)||0);
-      const minimumAnkle=clearance-this.floorPenetration-(hand.foot.contactShape ? .002 : 0);
-      this.temp.y=Math.max(minimumAnkle,this.temp.y);
+      const minimumAnkle=this.localFloor(this.temp.x,this.temp.z)+clearance-this.floorPenetration-(hand.foot.contactShape ? .002 : 0);
+      // Lower the playable pose in world space after sampling the swing. The
+      // same correction applies to a new stance and a previously saved grip.
+      const drop=this.desktop?0:VR_BOOT_DROP;
+      this.temp.y=Math.max(minimumAnkle,this.temp.y-drop);
       // At the 20 cm limit, keep the ankle inside the same fixed reach.
       // Above that limit, this leaves controller translation and rotation untouched.
-      const rise=this.temp.y-hand.worldPosition.y;
+      const rise=this.temp.y-(hand.worldPosition.y-drop);
       if(Math.abs(rise)>profile.length+.0001){this.resetFootHistory(hand);hand.foot.enabled=false;hand.visual.root.visible=false;hand.ready=false;continue;}
       const dx=this.temp.x-hand.worldPosition.x,dz=this.temp.z-hand.worldPosition.z;
       const horizontalSquared=dx*dx+dz*dz,maxHorizontalSquared=Math.max(0,profile.length*profile.length-rise*rise);
@@ -635,9 +789,9 @@ class FootballControls {
     this.temp.subVectors(point,hand.rayPosition);hand.ray.scale.y=this.temp.length();
     if(this.temp.lengthSq()>1e-8)hand.ray.quaternion.setFromUnitVectors(this.up,this.temp.normalize());
   }
-  pulse(footId,strength=.25) {
+  pulse(footId,strength=.25,duration=35) {
     const actuator=this.hands.find(hand=>hand.name===footId)?.source?.gamepad?.hapticActuators?.[0];
-    if(actuator?.pulse)try{const p=actuator.pulse(footballClamp(strength,0,1),35);p?.catch?.(()=>{});}catch{}
+    if(actuator?.pulse)try{const p=actuator.pulse(footballClamp(strength,0,1),duration);p?.catch?.(()=>{});}catch{}
   }
   invalidate(){this.requireCalibrationRelease();this._xrMenuSelections.clear();for(const hand of this.hands){this.resetFootHistory(hand);hand.ready=false;hand.foot.enabled=false;hand.poseAge=this.trackingHoldSeconds;}this.velocity.set(0,0,0);this.runBonusSpeed=0;this.runBonusSample.copy(this.runBonusTravel);}
   clearEdges(){this.edges.ball=false;this.edges.menu=false;this.edges.calibrate=false;}

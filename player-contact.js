@@ -39,7 +39,8 @@ class FootballKeeperPlayerContact {
     this.ankle = new V(); this.center = new V(); this.orientation = new FT.Quaternion();
     this.drive = new V(); this.angular = new V(); this.surface = new V(); this.swing = new V();
     this.keeperVelocity = new V(); this.keeperVelocityB = new V();
-    this.best = {score: 0, speed: 0, point: new V(), velocity: new V(), capsule: null, footId: null};
+    this.best = {score: 0, speed: 0, point: new V(), velocity: new V(), capsule: null, footId: null,
+      outward: new V(), swing: new V(), strikeSpeed: 0};
   }
 
   reset() {
@@ -73,9 +74,13 @@ class FootballKeeperPlayerContact {
       else this.bodyContact.hit = false;
       body.previous.copy(body.position);
     } else this.bodyContact.hit = false;
-    if (!best.score || !keeper.receiveImpact(best.velocity, best.point, best.capsule)) return null;
+    if (!best.score) return null;
+    const knocked=keeper.receiveImpact(best.velocity,best.point,best.capsule);
+    const injury=keeper.graphicViolence&&best.footId&&keeper.wounds.kick(best.capsule,best.point,best.outward,best.swing,best.strikeSpeed);
+    if(!knocked&&!injury)return null;
+    const wound=injury?{type:'keeper-wound',...injury,normal:injury.direction,speed:best.strikeSpeed,time:keeper.time}:null;
     return {type: 'keeper-contact', time: keeper.time, position: best.point.clone(), speed: best.speed,
-      surface: best.capsule.kind, footId: best.footId};
+      surface: best.capsule.kind, footId: best.footId, wound};
   }
 
   near(keeper, current, previous) {
@@ -116,6 +121,7 @@ class FootballKeeperPlayerContact {
         this.sourceB.set(this.center.x, top, this.center.z);
       }
       for (const capsule of keeper.colliders) {
+        if(capsule.detached)continue;
         this.keeperA.lerpVectors(capsule.previousA, capsule.a, alpha);
         this.keeperB.lerpVectors(capsule.previousB, capsule.b, alpha);
         const along = closestAxes(this.sourceA, this.sourceB, this.keeperA, this.keeperB,
@@ -147,6 +153,13 @@ class FootballKeeperPlayerContact {
         this.best.score = score; this.best.speed = speed; this.best.capsule = capsule;
         this.best.footId = foot?.id ?? null;
         this.best.point.copy(this.keeperPoint).addScaledVector(this.normal, -capsule.radius);
+        if(foot){
+          // A rushing keeper or stick locomotion can make the ragdoll impact
+          // stronger. The tracked swing itself must earn every wound tier.
+          this.best.strikeSpeed=Math.min(speed,this.surface.dot(this.normal),this.swing.dot(this.normal));
+          this.best.outward.copy(this.normal).negate();
+          this.best.swing.copy(this.swing);
+        }
         this.surface.normalize();
         this.best.velocity.copy(this.normal).multiplyScalar(.67).addScaledVector(this.surface, .33)
           .normalize().multiplyScalar(Math.min(speed, foot ? 18 : 6.1));
@@ -157,4 +170,4 @@ class FootballKeeperPlayerContact {
   }
 }
 
-export { FootballKeeperPlayerContact };
+export { FootballKeeperPlayerContact, closestAxes };

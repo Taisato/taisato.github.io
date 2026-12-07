@@ -1,8 +1,20 @@
 import { FT } from '../vendor/three.js';
 import { footballClamp } from './config.js';
 import { loadAsset } from './assets.js';
+import { WIND_LOOPS,sampleWindEnvelope } from './audio/wind-envelope.js';
 
 const WIND_TYPES=['normal','heavy'];
+const WIND_FADE_SECONDS=.5;
+const METAL_PIPE_CHANCE=.10;
+
+function windGainAt(voice,time){
+  const mix=footballClamp((time-voice.windFadeStart)/WIND_FADE_SECONDS,0,1);
+  return voice.windFrom+(voice.windTo-voice.windFrom)*mix;
+}
+
+function retargetWind(voice,level,time){
+  voice.windFrom=windGainAt(voice,time);voice.windTo=level;voice.windFadeStart=time;
+}
 
 // Decode recordings before play. Frames only adjust already prepared voices.
 class FootballAudio {
@@ -91,6 +103,9 @@ class FootballAudio {
     this.paused=true;this.disposed=false;this.voices=new Set();this.maxVoices=12;
     this.timeScale=1;this.timeDetune=0;
     this.wind='normal';this.windActive=false;this.windApplied=null;this.windVoices=new Map();
+    this.windVolumeFraction=1;this.silentWindTime=0;this.silentWindPosition=0;
+    this.silentWind={normal:{windFrom:0,windTo:WIND_LOOPS.normal.gain,windFadeStart:0},
+      heavy:{windFrom:0,windTo:0,windFadeStart:0}};
     this.rolling=null;this.strongVariant=0;this.netVariant=0;this.seed=3729;
     this.forward=new FT.Vector3();this.up=new FT.Vector3();
     this.listenerPosition=new FT.Vector3(NaN,NaN,NaN);this.listenerOrientation=new FT.Quaternion(0,0,0,0);
@@ -107,6 +122,9 @@ class FootballAudio {
         for(let i=0;i<curve.length;i++){const x=i/(curve.length-1)*2-1,a=Math.abs(x);curve[i]=Math.sign(x)*(a<=.8?a:.8+.18*Math.tanh((a-.8)/.18));}
         this.ceiling.curve=curve;this.ceiling.oversample='2x';this.gain.connect(this.ceiling);this.ceiling.connect(this.context.destination);
         this.makeFallbacks();
+        this.reelClick=this.makeReelClick();
+        this.statChime=this.makeStatChime();
+        this.unlockChime=this.makeUnlockChime();
       }
       // Called in the entry gesture, before any await.
       const resume=this.context.state==='running'?Promise.resolve():this.context.resume();
@@ -138,47 +156,162 @@ class FootballAudio {
       net[i]=edge*last*.65*Math.exp(-t*20);
     }
   }
+  makeReelClick(){
+    const rate=this.context.sampleRate,buffer=this.context.createBuffer(1,Math.ceil(.021*rate),rate);
+    const data=buffer.getChannelData(0);
+    for(let i=0;i<data.length;i++){
+      const t=i/rate,phase=2*Math.PI*t;
+      const edge=Math.min(1,t/.0007,(data.length-1-i)/(.003*rate));
+      // A light spring striking a tooth, with a short, damped metal resonance.
+      data[i]=edge*(.56*Math.exp(-t*410)*Math.sin(phase*1680)+
+        .26*Math.exp(-t*560)*Math.sin(phase*2910)+.18*Math.exp(-t*230)*Math.sin(phase*980));
+    }
+    return buffer;
+  }
+  makeStatChime(){
+    const rate=this.context.sampleRate,buffer=this.context.createBuffer(1,Math.ceil(rate*.28),rate);
+    const data=buffer.getChannelData(0);
+    // Two small tuned metal strikes, with the brighter note resolving a fifth above the first.
+    for(const [onset,hz,level,decay] of [[0,587.33,.44,.038],[.057,880,.56,.056]]){
+      const start=Math.round(onset*rate);
+      for(let i=start;i<data.length;i++){
+        const t=(i-start)/rate,phase=2*Math.PI*hz*t;
+        const edge=Math.min(1,t/.0018,(data.length-1-i)/(.016*rate));
+        data[i]+=level*edge*Math.exp(-t/decay)*(Math.sin(phase)+
+          Math.exp(-t/.023)*(.22*Math.sin(2.71*phase)+.10*Math.sin(4.07*phase)));
+      }
+    }
+    return buffer;
+  }
   makeScoreClick(recording){
     // Roll off the impact thud and keep the short metallic ring of the recorded frame.
     const rate=recording.sampleRate,input=recording.getChannelData(0);
     const start=Math.min(input.length-1,Math.round(rate*.003));
     const length=Math.min(input.length-start,Math.ceil(rate*.128));
-    const buffer=this.context.createBuffer(1,length,rate),data=buffer.getChannelData(0);
+    const dry=new Float32Array(length);
     const lowPass=1-Math.exp(-2*Math.PI*1400/rate);
     let body=input[start],peak=0;
     for(let i=0;i<length;i++){
       const t=i/rate,sample=input[start+i];
       body+=lowPass*(sample-body);
       const envelope=Math.min(1,t/.0025,(length-1-i)/(rate*.009))*Math.exp(-t/.059);
-      data[i]=(sample-body)*envelope;
-      peak=Math.max(peak,Math.abs(data[i]));
+      dry[i]=(sample-body)*envelope;
+      peak=Math.max(peak,Math.abs(dry[i]));
     }
-    if(peak>0)for(let i=0;i<length;i++)data[i]/=peak;
+    if(peak>0)for(let i=0;i<length;i++)dry[i]/=peak;
+
+    // The direct click stays centred. Bake the softer room returns once so
+    // they follow the drum's pitch and stop with the same voice on pause.
+    const reflections=[
+      [.049,.061,.19], [.090,.079,.135], [.126,.142,-.10],
+      [.176,.164,.078], [.222,.241,.052], [.285,.271,-.035], [.354,.374,.023]
+    ];
+    const buffer=this.context.createBuffer(2,length+Math.ceil(rate*.374),rate);
+    const left=buffer.getChannelData(0),right=buffer.getChannelData(1);
+    left.set(dry);right.set(dry);
+    const damp=1-Math.exp(-2*Math.PI*2800/rate);
+    const reflected=new Float32Array(length);
+    let wall=0;
+    for(let i=0;i<length;i++){
+      wall+=damp*(dry[i]-wall);
+      reflected[i]=wall;
+    }
+    for(const [leftTime,rightTime,gain] of reflections){
+      const l=Math.round(leftTime*rate),r=Math.round(rightTime*rate);
+      for(let i=0;i<length;i++){
+        const sample=gain*reflected[i];
+        left[l+i]+=sample;right[r+i]+=sample;
+      }
+    }
+    return buffer;
+  }
+  makeUnlockChime(){
+    const rate=this.context.sampleRate;
+    const buffer=this.context.createBuffer(1,Math.ceil(rate*.69),rate);
+    const data=buffer.getChannelData(0);
+    // A short rising figure on tuned metal. The last two notes ring together.
+    for(const [start,hz,gain,decay] of [[0,523.25,.37,.070],[.083,659.25,.33,.076],
+      [.177,783.99,.32,.095],[.305,1174.66,.34,.106]]){
+      const offset=Math.round(start*rate);
+      for(let i=offset;i<data.length;i++){
+        const t=(i-offset)/rate,phase=2*Math.PI*hz*t;
+        const edge=Math.min(1,t/.004,(data.length-1-i)/(rate*.022));
+        data[i]+=gain*edge*Math.exp(-t/decay)*(Math.sin(phase)+
+          .22*Math.exp(-t/.048)*Math.sin(phase*2.76)+.1*Math.exp(-t/.024)*Math.sin(phase*4.12));
+      }
+    }
+    // A small intercom speaker loses its bass, compresses the loudest
+    // attacks and rolls off the bell's bright overtones.
+    const bass=1-Math.exp(-2*Math.PI*480/rate);
+    const treble=1-Math.exp(-2*Math.PI*1220/rate);
+    const bias=.12,rest=Math.tanh(bias);
+    let low=0,cone=0,output=0;
+    for(let i=0;i<data.length;i++){
+      low+=bass*(data[i]-low);
+      const driven=.46*(Math.tanh(3.5*(data[i]-low)+bias)-rest);
+      cone+=treble*(driven-cone);
+      output+=treble*(cone-output);
+      data[i]=output;
+    }
     return buffer;
   }
   available(){return !this.disposed&&!this.paused&&this.context?.state==='running';}
   setTimeScale(scale){
     if(this.disposed||!Number.isFinite(scale))return;
     const next=footballClamp(scale,.25,1);if(next===this.timeScale)return;
+    for(const voice of this.windVoices.values()){
+      const now=this.context.currentTime;
+      voice.windPosition+=(now-voice.windTime)*this.timeScale;voice.windTime=now;
+    }
     this.timeScale=next;this.timeDetune=1200*Math.log2(next);
     // Detune compounds with playbackRate, stretching the recording without
     // overwriting its pitch variation or the rolling loop's existing smoothing.
     // The app supplies the eased menu factor; voices keep their playback phase.
-    for(const voice of this.voices)voice.source.detune.value=this.timeDetune;
+    for(const voice of this.voices)if(voice.worldTime)voice.source.detune.value=this.timeDetune;
   }
-  setWind(kind){
-    if(this.disposed||!WIND_TYPES.includes(kind)||this.wind===kind)return;
-    this.wind=kind;if(this.windActive&&this.available())this.updateWind(true);
+  windGain(kind){
+    const nominal=FootballAudio.bank.get('wind_'+kind)?.definition.gain??WIND_LOOPS[kind].gain;
+    if(kind==='normal'||this.windVolumeFraction===1)return nominal;
+    const normal=FootballAudio.bank.get('wind_normal')?.definition.gain??WIND_LOOPS.normal.gain;
+    const matched=normal*WIND_LOOPS.normal.mean/WIND_LOOPS.heavy.mean;
+    return matched+(nominal-matched)*this.windVolumeFraction;
+  }
+  setWind(kind,fullVolumeFraction=1){
+    if(this.disposed||!WIND_TYPES.includes(kind)||!Number.isFinite(fullVolumeFraction))return;
+    const fraction=kind==='heavy'?footballClamp(fullVolumeFraction,0,1):1;
+    if(this.wind===kind&&this.windVolumeFraction===fraction)return;
+    this.wind=kind;this.windVolumeFraction=fraction;this.windApplied=null;
+    for(const track of WIND_TYPES)retargetWind(this.silentWind[track],track===kind?this.windGain(track):0,this.silentWindTime);
+    if(this.windActive&&this.available())this.updateWind(true);
   }
   fadeWind(voice,level){
-    const now=this.context.currentTime,duration=.5;
+    const now=this.context.currentTime;
     // Hold the real point of an interrupted fade, not its previously scheduled
     // destination. Rapid switching reuses both loops without gain jumps.
-    const elapsed=footballClamp((now-voice.windFadeStart)/duration,0,1);
-    const current=voice.windFrom+(voice.windTo-voice.windFrom)*elapsed;
-    voice.windFrom=current;voice.windTo=level;voice.windFadeStart=now;
-    voice.gain.gain.cancelScheduledValues(now);voice.gain.gain.setValueAtTime(current,now);
-    voice.gain.gain.linearRampToValueAtTime(level,now+duration);
+    retargetWind(voice,level,now);
+    voice.gain.gain.cancelScheduledValues(now);voice.gain.gain.setValueAtTime(voice.windFrom,now);
+    voice.gain.gain.linearRampToValueAtTime(level,now+WIND_FADE_SECONDS);
+  }
+  windLoudness(dt=0){
+    if(this.disposed||this.paused)return 0;
+    const live=this.available()&&this.windVoices.size>0;
+    if(!live){
+      const elapsed=Number.isFinite(dt)?Math.max(0,dt):0;
+      this.silentWindTime+=elapsed;this.silentWindPosition+=elapsed*this.timeScale;
+    }
+    const now=live?this.context.currentTime:this.silentWindTime;
+    let power=0;
+    for(const kind of WIND_TYPES){
+      const voice=live?this.windVoices.get(kind):this.silentWind[kind];
+      if(!voice||voice.stopping)continue;
+      const gain=windGainAt(voice,now);
+      if(gain<=0)continue;
+      const phase=live?(voice.windPosition+(now-voice.windTime)*this.timeScale)/voice.source.buffer.duration
+        :this.silentWindPosition/WIND_LOOPS[kind].duration;
+      const amplitude=sampleWindEnvelope(kind,phase,gain);
+      power+=amplitude*amplitude;
+    }
+    return Math.min(1,Math.sqrt(power));
   }
   updateWind(active){
     this.windActive=!!active;
@@ -197,8 +330,7 @@ class FootballAudio {
     if(!created&&this.windApplied===this.wind)return;
     const selected=this.windVoices.has(this.wind)?this.wind:WIND_TYPES.find(kind=>this.windVoices.has(kind));
     for(const [kind,voice]of this.windVoices){
-      const entry=FootballAudio.bank.get('wind_'+kind);
-      this.fadeWind(voice,kind===selected?footballClamp(entry?.definition.gain??0,0,1):0);
+      this.fadeWind(voice,kind===selected?footballClamp(this.windGain(kind),0,1):0);
     }
     this.windApplied=this.wind;
   }
@@ -233,7 +365,7 @@ class FootballAudio {
       voice.source.stop(stopAt);
     }else{try{voice.source.stop(now);}catch{}this.finish(voice);}
   }
-  voice(buffer,level,position,rate=1,loop=false,wind=null,when){
+  voice(buffer,level,position,rate=1,loop=false,wind=null,when,worldTime=true){
     if(!this.available()||!buffer||!(level>=0))return null;
     if(wind){
       const previous=this.windVoices.get(wind);if(previous)this.stopVoice(previous,0);
@@ -242,12 +374,14 @@ class FootballAudio {
       for(const candidate of this.voices)if(!candidate.wind){this.stopVoice(candidate,0);break;}
     }
     const context=this.context,source=context.createBufferSource(),gain=context.createGain(),panner=this.makePanner(position);
-    source.buffer=buffer;source.playbackRate.value=rate;source.detune.value=this.timeDetune;source.loop=loop;
+    source.buffer=buffer;source.playbackRate.value=rate;source.detune.value=worldTime?this.timeDetune:0;source.loop=loop;
     gain.gain.value=level;source.connect(gain);if(panner){gain.connect(panner);panner.connect(this.gain);}else gain.connect(this.gain);
-    const voice={source,gain,panner,loop,wind,stopping:false,finished:false};this.voices.add(voice);
+    const voice={source,gain,panner,loop,wind,worldTime,stopping:false,finished:false};this.voices.add(voice);
     if(wind)this.windVoices.set(wind,voice);
     source.onended=()=>this.finish(voice);
-    source.start(Number.isFinite(when)?Math.max(context.currentTime,when):context.currentTime);return voice;
+    const start=Number.isFinite(when)?Math.max(context.currentTime,when):context.currentTime;
+    if(wind){voice.windPosition=0;voice.windTime=start;}
+    source.start(start);return voice;
   }
   play(id,level,position,rate=1){
     const entry=FootballAudio.bank.get(id);
@@ -272,6 +406,32 @@ class FootballAudio {
     const level=footballClamp(.2+speed*.035,.2,1);
     return this.play(speed<6?'goal_frame_soft_01':'goal_frame_hard_01',level,position,this.variation())||!!this.voice(this.fallbackKick,level*.5,position);
   }
+  sceneryImpact(material,value,position){
+    if(!this.available()||value<1.4)return false;
+    const level=footballClamp(.07+value*.017,.09,.55);
+    if(material==='wire')return this.play('goal_net_01',level,position,.73*this.variation());
+    if(material==='metal')return this.play('goal_frame_soft_01',level,position,.86*this.variation());
+    if(material==='foliage')return this.voice(this.fallbackNet,level*.46,position,.72);
+    const rate=(material==='stone'?1.04:.75)*this.variation();
+    return this.play('ball_touch_soft_01',level,position,rate)||this.voice(this.fallbackKick,level*.65,position,rate);
+  }
+  obstacleImpact(material,action,value,position){
+    if(!this.available())return false;
+    const speed=this.speed(value);
+    if(speed<.45)return false;
+    const level=footballClamp(.11+.027*speed,.12,.87);
+    const rate=this.variation();
+    if(material==='cardboard'){
+      const torn=action==='tear'||action==='break';
+      return this.play(torn?'cardboard_tear':'cardboard_thump',level,position,rate)||
+        !!this.voice(torn?this.fallbackNet:this.fallbackKick,level*.48,position,rate);
+    }
+    if(material==='metal'&&Math.random()<METAL_PIPE_CHANCE&&this.play('metal_pipe_falling',level*1.1,position,rate))return true;
+    const dented=action==='bend'||action==='break';
+    const sample=dented||speed>13?'goal_frame_hard_01':'goal_frame_soft_01';
+    return this.play(sample,level*.82,position,rate*(dented?.77:1.13))||
+      !!this.voice(this.fallbackKick,level*.5,position,rate);
+  }
   save(value,position,surface){
     if(!this.available())return false;const speed=this.speed(value);if(speed<.1)return false;
     const level=footballClamp(.2+speed*.035,.2,.95)*(surface==='glove' ? .85 : 1);
@@ -283,10 +443,17 @@ class FootballAudio {
     return this.play(id,level,position,this.variation())||!!this.voice(this.fallbackNet,level,position);
   }
   whistle(){return this.available()&&this.play('whistle_start_01',.65,null);}
-  scoreTick(step,total,when){
+  treeUnlock(){return !!this.voice(this.unlockChime,.69,null);}
+  reelTick(){
+    // The reel moves in menu time even while the world and its sound slow down.
+    return !!this.voice(this.reelClick,.085,null,this.variation()/this.timeScale);
+  }
+  statUpgrade(){return !!this.voice(this.statChime,.42,null,1,false,null,undefined,false);}
+  recapTick(step,total,when){return this.scoreTick(step,total,when,false);}
+  scoreTick(step,total,when,worldTime=true){
     if(!this.available()||!Number.isSafeInteger(step)||!Number.isSafeInteger(total)||step<1||step>total)return false;
     const semitones=9*(step-1)/Math.max(4,total-1);
-    return !!this.voice(this.scoreClick,.40,null,1.55*2**(semitones/12),false,null,when);
+    return !!this.voice(this.scoreClick,.22,null,1.55*2**(semitones/12),false,null,when,worldTime);
   }
   updateListener(controls){
     if(!controls?.headWorld||!controls.viewOrientation)return;
@@ -307,10 +474,10 @@ class FootballAudio {
       }else listener.setOrientation(f.x,f.y,f.z,u.x,u.y,u.z);
     }
   }
-  update(ball,controls,active,dt){
+  update(ball,controls,active,dt,ambientActive=active){
     if(!this.context||this.disposed)return;
     this.updateListener(controls);
-    this.updateWind(active&&this.available());
+    this.updateWind(ambientActive&&this.available());
     if(!active||!this.available()||!ball){this.resetBall();return;}
     const speed=Math.hypot(ball.velocity.x,ball.velocity.z),grounded=ball.position.y<=ball.radius+.018&&Math.abs(ball.velocity.y)<.25;
     if(!Number.isFinite(speed)||!grounded||speed<(this.rolling ? .1 : .18)){this.resetBall();return;}
@@ -325,7 +492,15 @@ class FootballAudio {
   }
   resetBall(){if(this.rolling){const voice=this.rolling;this.rolling=null;this.stopVoice(voice,.08);}}
   pause(paused){
-    this.paused=!!paused;if(!this.context)return;
+    this.paused=!!paused;
+    if(this.paused){
+      this.silentWindTime=0;this.silentWindPosition=0;
+      for(const kind of WIND_TYPES){
+        const voice=this.silentWind[kind];
+        voice.windFrom=0;voice.windTo=kind===this.wind?this.windGain(kind):0;voice.windFadeStart=0;
+      }
+    }
+    if(!this.context)return;
     if(this.paused){this.windActive=false;this.windApplied=null;this.resetBall();for(const voice of this.voices)this.stopVoice(voice,.015);}
     this.gain.gain.setTargetAtTime(this.paused?0:this.masterLevel,this.context.currentTime,.02);
     if(!this.paused&&this.context.state==='suspended')this.context.resume().catch(()=>{});

@@ -65,19 +65,23 @@ class FootballCalibrationPanel {
  }
  update(controls,active){
   const cal=controls.calibration,waiting=!!cal?.awaitRelease;this.mesh.visible=!!(active&&!controls.desktop&&(!controls.isCalibrated||waiting));if(!this.mesh.visible)return;
-  const stage=cal?.stage||'floor',ready=stage==='ready',progress=Math.round(footballClamp(cal?.progress||0,0,1)*40)/40,reason=cal?.reason||'';const key=[stage,progress,reason,waiting].join('|');if(key===this.key)return;this.key=key;
+  const stage=cal?.stage||'floor',ready=stage==='ready',progress=Math.round(footballClamp(cal?.progress||0,0,1)*40)/40,reason=cal?.reason||'',headsetFloor=!!controls.canUseHeadsetFloor;const key=[stage,progress,reason,waiting,headsetFloor].join('|');if(key===this.key)return;this.key=key;
   const c=this.context;panel(c,900,560);tracked(c,'CALIBRATE',44,47,18,UI.muted,3);label(c,ready?'READY':stage==='floor'?'FLOOR':'PLAYING POSITION',44,106,40,UI.white,'left',800);
-  label(c,ready?'Release both triggers.':stage==='floor'?'Controllers to the floor.':'Stand up. Hold your normal playing grip.',44,157,25,UI.muted,'left',500);
+  label(c,ready?'Your playing position is set.':stage==='floor'?'Touch both controllers to the floor.':'Stand up. Hold your normal playing grip.',44,157,25,UI.muted,'left',500);
   if(ready){
    c.save();c.translate(450,278);c.lineCap='round';c.lineJoin='round';c.strokeStyle=UI.mint;
    c.lineWidth=10;c.beginPath();c.arc(0,0,74,0,Math.PI*2);c.stroke();
    c.lineWidth=12;c.beginPath();c.moveTo(-38,0);c.lineTo(-9,29);c.lineTo(43,-32);c.stroke();c.restore();
   }else drawPlayer(c,stage==='floor');
-  const prompt=ready?'':waiting?'Release both triggers':progress>0?'Hold steady':'Squeeze both triggers';label(c,prompt,450,426,28,UI.mint,'center',700);
+  let prompt=reason;
+  if(reason==='Keep holding.')prompt='Hold steady.';
+  else if(reason==='Touch both controllers to the same floor.')prompt='Place both controllers at the same floor level.';
+  else if(reason==='Stand up; hold your normal playing grip.')prompt='Stand up and hold your playing grip.';
+  else if(!reason)prompt=waiting?'Release both triggers.':'Squeeze both triggers.';
+  label(c,prompt,450,426,28,UI.mint,'center',700);
   shape(c,54,464,792,10,4);c.fillStyle=UI.raised;c.fill();if(progress>0){shape(c,54,464,792*progress,10,Math.min(4,792*progress*.5));c.fillStyle=UI.mint;c.fill();}
-  const standard=['Touch both controllers to the floor.','Release both triggers.','Squeeze both triggers.','Keep holding.','Hold your normal playing grip.','Stand up; hold your normal playing grip.'];let detail=ready||standard.includes(reason)?'':reason;
-  const concise={'Track both controllers.':'Track both controllers','Touch both controllers to the same floor.':'Same floor level','Keep the headset above the controllers.':'Headset above controllers','Stand up fully.':'Stand up fully','Hold your normal playing grip.':'Hold your playing grip','Hold both hands in your playing position.':'Hold both hands in position'};detail=concise[detail]||detail;
-  label(c,detail,450,518,21,UI.muted,'center',500);this.texture.needsUpdate=true;
+  if(headsetFloor)label(c,'A  ·  Use headset floor and stay standing',450,518,23,UI.white,'center',600);
+  this.texture.needsUpdate=true;
  }
  hide(){this.mesh.visible=false;}
  dispose(){this.mesh.removeFromParent();this.mesh.geometry.dispose();this.mesh.material.dispose();this.texture.dispose();}
