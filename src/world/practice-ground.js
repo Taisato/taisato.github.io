@@ -18,7 +18,19 @@ import {buildTerraceVerge,buildTerraceMast,createTerraceHalos} from './terrace-v
 // Each facet stores its response to the fixed pitch lights. A sky change only
 // changes their colours. All opaque finishes share a single draw.
 function makeGround(field,name,build,hasLamps=false) {
-  const positions=[], colours=[], lightWeights=[],bankBlend=[],indices=[],uv=[],styles=[];
+  // Author into fixed-size typed pages. A large stand contains over 70,000
+  // vertices; growing separate JS number arrays for each channel makes many
+  // transient copies before their final WebGL buffers can be uploaded.
+  const pageSize=4096,tintSize=hasLamps?4:3,pages=[],indices=[];
+  let page,vertices=0;
+  function nextPage(){
+    page={
+      position:new Float32Array(pageSize*3),grainUV:new Float32Array(pageSize*2),
+      tint:new Uint16Array(pageSize*tintSize),lightWeights:new Uint8Array(pageSize*4),
+      finishStyle:new Uint8Array(pageSize*2),bankEdge:new Uint8Array(pageSize)
+    };
+    pages.push(page);
+  }
   const surfaceRanges=[{first:0,kind:'earth'}];
   const defaults={earth:'grass',wood:'wood',metal:'metal',stone:'stone',foliage:'leaf',structure:'paint'};
   let style=finishes.grass;
@@ -68,37 +80,65 @@ function makeGround(field,name,build,hasLamps=false) {
     const key=Math.round(255*(leafBounce+(1-leafBounce)*Math.max(0,normal.dot(keyDirection))));
     const fill=Math.round(255*(leafBounce+(1-leafBounce)*Math.max(0,normal.dot(fillDirection))));
     const faceTint=linearTint(colour);
-    const start=positions.length/3;
+    const start=vertices;
+    const grassEdge=style===finishes.grass&&surfaceRanges.at(-1).kind==='earth';
     for(const [x,y,z,shade=1,selfLit=0,localTint] of d?[a,b,c,d]:[a,b,c]){
-      positions.push(x,y,z);
-      uv.push((x*along.x+y*along.y+z*along.z)*style.uScale,
-        (x*across.x+y*across.y+z*across.z)*style.vScale);
-      styles.push(style.channel,style.gain);
+      const i=vertices++%pageSize;
+      if(i===0)nextPage();
+      page.position[3*i]=x;page.position[3*i+1]=y;page.position[3*i+2]=z;
+      page.grainUV[2*i]=(x*along.x+y*along.y+z*along.z)*style.uScale;
+      page.grainUV[2*i+1]=(x*across.x+y*across.y+z*across.z)*style.vScale;
+      page.finishStyle[2*i]=style.channel;page.finishStyle[2*i+1]=style.gain;
       const rgb=localTint===undefined?faceTint:linearTint(localTint);
-      colours.push(Math.round(rgb[0]*shade),Math.round(rgb[1]*shade),Math.round(rgb[2]*shade));
-      if(hasLamps)colours.push(Math.round((1-selfLit)*65535));
-      const outside=Math.max(0,Math.abs(x)-FB.halfWidth,-z-FB.halfLength);
+      const t=tintSize*i;
+      page.tint[t]=Math.round(rgb[0]*shade);page.tint[t+1]=Math.round(rgb[1]*shade);
+      page.tint[t+2]=Math.round(rgb[2]*shade);
+      if(hasLamps)page.tint[t+3]=Math.round((1-selfLit)*65535);
       const spill=perimeterFloodlight(x,z);
-      lightWeights.push(sky,key,fill,Math.round(255*pitchFloodlight(x,z,spill)));
+      const l=4*i;
+      page.lightWeights[l]=sky;page.lightWeights[l+1]=key;page.lightWeights[l+2]=fill;
+      page.lightWeights[l+3]=Math.round(255*pitchFloodlight(x,z,spill));
       // Match the flat grass on the inner lip, then bring in the bank's own colour.
-      const edge=surfaceRanges.at(-1).kind==='earth'&&style===finishes.grass?
-        Math.max(0,1-Math.max(0,y)/.77)*Math.max(0,Math.min(1,(18-outside)/6)):0;
-      bankBlend.push(Math.round(255*edge));
+      if(grassEdge){
+        const outside=Math.max(0,Math.abs(x)-FB.halfWidth,-z-FB.halfLength);
+        const edge=Math.max(0,1-Math.max(0,y)/.77)*Math.max(0,Math.min(1,(18-outside)/6));
+        page.bankEdge[i]=Math.round(255*edge);
+      }
     }
     indices.push(start,start+1,start+2);
     if(d)indices.push(start,start+2,start+3);
   }
-  const builder={triangle:(a,b,c,colour)=>face(a,b,c,null,colour),quad:face,surface,finish};
+  const walkSurfaces=[];
+  // Keep the ball on the visible metalwork. Walking can use a closed deck
+  // where a foot or body otherwise fits between individual boards and braces.
+  function withWalkSurface(drawDetails,drawWalkSurface){
+    const first=indices.length/3,vertices=[];
+    drawDetails(builder);
+    const triangle=(a,b,c)=>vertices.push(...a,...b,...c);
+    drawWalkSurface({triangle,quad(a,b,c,d){triangle(a,b,c);triangle(a,c,d);}});
+    walkSurfaces.push({first,end:indices.length/3,
+      position:new FT.BufferAttribute(new Float32Array(vertices),3)});
+  }
+  const builder={triangle:(a,b,c,colour)=>face(a,b,c,null,colour),quad:face,surface,finish,withWalkSurface};
   build(builder);
   const geometry=new FT.BufferGeometry();
-  geometry.setAttribute('position',new FT.BufferAttribute(new Float32Array(positions),3));
+  function attribute(name,ArrayType,size,normalized=false){
+    const values=new ArrayType(vertices*size);
+    for(let i=0;i<pages.length;i++){
+      const offset=i*pageSize*size,source=pages[i][name];
+      values.set(source.subarray(0,values.length-offset),offset);
+    }
+    geometry.setAttribute(name,new FT.BufferAttribute(values,size,normalized));
+  }
+  attribute('position',Float32Array,3);
   // A three-component woodland tint automatically supplies 1 for the fourth channel.
-  geometry.setAttribute('tint',new FT.BufferAttribute(new Uint16Array(colours),hasLamps?4:3,true));
-  geometry.setAttribute('lightWeights',new FT.BufferAttribute(new Uint8Array(lightWeights),4,true));
-  geometry.setAttribute('bankEdge',new FT.BufferAttribute(new Uint8Array(bankBlend),1,true));
-  geometry.setAttribute('grainUV',new FT.BufferAttribute(new Float32Array(uv),2));
-  geometry.setAttribute('finishStyle',new FT.BufferAttribute(new Uint8Array(styles),2));
+  attribute('tint',Uint16Array,tintSize,true);
+  attribute('lightWeights',Uint8Array,4,true);
+  attribute('bankEdge',Uint8Array,1,true);
+  attribute('grainUV',Float32Array,2);
+  attribute('finishStyle',Uint8Array,2);
   geometry.userData.surfaceRanges=surfaceRanges;
+  if(walkSurfaces.length)geometry.userData.walkSurfaces=walkSurfaces;
   geometry.userData.terrainTriangles=surfaceRanges[0].kind==='earth'?(surfaceRanges[1]?.first??indices.length/3):0;
   geometry.setIndex(indices);geometry.computeBoundingSphere();
   const [grainMap,plantMap]=getSceneryMaps(field);

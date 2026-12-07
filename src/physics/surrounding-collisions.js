@@ -6,12 +6,14 @@ const EPS=1e-8;
 const KINDS=['earth','wood','foliage','stone','metal','structure','wire'];
 const FOLIAGE=KINDS.indexOf('foliage');
 const WIRE=KINDS.indexOf('wire');
+const BALL_ONLY=1, WALK_ONLY=2;
 
 // Each grid cell references the original indexed triangles. A shot in the
 // playing area normally visits one empty cell, regardless of scenery density.
 export class SurroundingCollisions {
   constructor(ground) {
     this.parts=[];
+    const replacements=[];
     let count=0,xmin=Infinity,xmax=-Infinity,zmin=Infinity,zmax=-Infinity;
     for(const mesh of [ground,...ground.children]){
       const wire=mesh.userData.surface==='wire';
@@ -20,16 +22,28 @@ export class SurroundingCollisions {
       const n=(g.index?.count??p.count)/3;
       this.parts.push({p,index:g.index?.array,first:count,end:count+n,
         ranges:g.userData.surfaceRanges??[],terrain:g.userData.terrainTriangles??0,wire});
+      for(const deck of g.userData.walkSurfaces??[]){
+        replacements.push({first:count+deck.first,end:count+deck.end,position:deck.position});
+      }
       count+=n;
       for(let i=0;i<p.count;i++){
         xmin=Math.min(xmin,p.getX(i));xmax=Math.max(xmax,p.getX(i));
         zmin=Math.min(zmin,p.getZ(i));zmax=Math.max(zmax,p.getZ(i));
       }
     }
+    const physicalCount=count;
+    for(const {position:p} of replacements){
+      this.parts.push({p,first:count,end:count+p.count/3,ranges:[],terrain:0,wire:false});
+      count+=p.count/3;
+    }
+    if(replacements.length){
+      this.exclusiveTo=new Uint8Array(count);
+      this.exclusiveTo.fill(WALK_ONLY,physicalCount);
+      for(const {first,end} of replacements)this.exclusiveTo.fill(BALL_ONLY,first,end);
+    }
     this.x0=Math.floor(xmin/CELL_SIZE);this.z0=Math.floor(zmin/CELL_SIZE);
     this.width=Math.floor(xmax/CELL_SIZE)-this.x0+1;
     this.height=Math.floor(zmax/CELL_SIZE)-this.z0+1;
-    this.cells=new Array(this.width*this.height);
     this.visited=new Uint32Array(count);this.stamp=0;
     this.planes=new Float32Array(count*6); // unit normal, plane offset, y bounds
     this.kinds=new Uint8Array(count);
@@ -37,6 +51,12 @@ export class SurroundingCollisions {
     this.edge=new FT.Vector3();this.offset=new FT.Vector3();this.cross=new FT.Vector3();
     this.n=new FT.Vector3();this.point=new FT.Vector3();this.delta=new FT.Vector3();
     this.hit={t:0,depth:0,normal:new FT.Vector3(),material:'earth'};
+    this._buildGrid(count);
+  }
+
+  _buildGrid(count){
+    const cells=new Array(this.width*this.height),floorTypes=new Uint8Array(count);
+    let referenceCount=0;
     for(const part of this.parts){
       let range=-1,kind=part.wire?WIRE:KINDS.indexOf('structure');
       for(let id=part.first;id<part.end;id++){
@@ -56,18 +76,51 @@ export class SurroundingCollisions {
         planes[j+4]=Math.min(A.y,B.y,C.y);planes[j+5]=Math.max(A.y,B.y,C.y);
         const l=this._x(Math.min(A.x,B.x,C.x)),r=this._x(Math.max(A.x,B.x,C.x));
         const f=this._z(Math.min(A.z,B.z,C.z)),b=this._z(Math.max(A.z,B.z,C.z));
+        const surface=this.kinds[id];
+        const walkable=surface!==FOLIAGE&&surface!==WIRE&&planes[j+1]>=WALKABLE_Y;
+        const floorType=walkable?(surface===0?2:1):0;
+        floorTypes[id]=floorType;
+        const cellCount=(r-l+1)*(b-f+1);
+        referenceCount+=cellCount*(1+floorType);
         for(let z=f;z<=b;z++)for(let x=l;x<=r;x++){
           const i=z*this.width+x;
-          (this.cells[i]??=[]).push(id);
+          (cells[i]??=[]).push(id);
         }
       }
     }
+    this._packGrid(cells,floorTypes,referenceCount);
+  }
+
+  _packGrid(cells,floorTypes,referenceCount){
+    // Store three slices per cell: all contacts, support faces and terrain
+    // only. Preserve triangle order in each slice for coplanar edge ties.
+    const IndexArray=floorTypes.length<=65536?Uint16Array:Uint32Array;
+    const indices=this.indices=new IndexArray(referenceCount);
+    const offsets=this.cellOffsets=new Uint32Array(cells.length*3+1);
+    let cursor=0;
+    for(let i=0;i<cells.length;i++){
+      const cell=cells[i],j=i*3;
+      offsets[j]=cursor;
+      if(cell){indices.set(cell,cursor);cursor+=cell.length;}
+      offsets[j+1]=cursor;
+      if(cell)for(const id of cell)if(floorTypes[id])indices[cursor++]=id;
+      offsets[j+2]=cursor;
+      for(let k=offsets[j+1];k<offsets[j+2];k++){
+        const id=indices[k];
+        if(floorTypes[id]===2)indices[cursor++]=id;
+      }
+    }
+    offsets[cells.length*3]=cursor;
   }
 
   _x(x){return Math.floor(x/CELL_SIZE)-this.x0;}
   _z(z){return Math.floor(z/CELL_SIZE)-this.z0;}
 
-  _vertices(id,part=id<this.parts[0].end?this.parts[0]:this.parts[1]){
+  _vertices(id,part){
+    if(!part){
+      part=this.parts[0];
+      for(let i=1;id>=part.end;i++)part=this.parts[i];
+    }
     const first=(id-part.first)*3,idx=part.index,p=part.p;
     this.A.fromBufferAttribute(p,idx?idx[first]:first);
     this.B.fromBufferAttribute(p,idx?idx[first+1]:first+1);
@@ -82,20 +135,21 @@ export class SurroundingCollisions {
   }
 
   terrainHeight(x,z) { return this._heightAt(x,z,Infinity,null,true); }
-  floorHeight(x,z,maxY=Infinity,outNormal=null) { return this._heightAt(x,z,maxY,outNormal,false); }
+  floorHeight(x,z,maxY=Infinity,outNormal=null,forPlayer=false) { return this._heightAt(x,z,maxY,outNormal,false,forPlayer); }
 
-  _heightAt(x,z,maxY,outNormal,earthOnly){
+  _heightAt(x,z,maxY,outNormal,earthOnly,forPlayer=false){
     let height=0;
     if(outNormal)outNormal.set(0,1,0);
     const ix=this._x(x),iz=this._z(z);
     if(ix<0||ix>=this.width||iz<0||iz>=this.height)return height;
-    const cell=this.cells[iz*this.width+ix];
-    if(!cell)return height;
-    const planes=this.planes;
-    for(const id of cell){
-      const kind=this.kinds[id],i=id*6;
-      if((earthOnly&&kind!==0)||kind===FOLIAGE||kind===WIRE||
-          planes[i+1]<WALKABLE_Y||planes[i+4]>maxY||planes[i+5]<height)continue;
+    const cell=(iz*this.width+ix)*3+(earthOnly?2:1);
+    const end=this.cellOffsets[cell+1];
+    const planes=this.planes,exclude=forPlayer?BALL_ONLY:WALK_ONLY;
+    for(let k=this.cellOffsets[cell];k<end;k++){
+      const id=this.indices[k];
+      const i=id*6;
+      if(this.exclusiveTo && this.exclusiveTo[id]===exclude)continue;
+      if(planes[i+4]>maxY||planes[i+5]<height)continue;
       const n=this.n.fromArray(planes,i),y=-(planes[i+3]+n.x*x+n.z*z)/n.y;
       if(y<height||y>maxY+1e-5)continue;
       this._vertices(id);
@@ -110,26 +164,32 @@ export class SurroundingCollisions {
   // Earliest continuous contact with a finite triangle: test its planar
   // region, the cylinders around its three edges and the spherical corners.
   // The returned result is reused by the next sweep.
-  sweepSphere(start,end,radius,wallsOnly=false){
+  sweepSphere(start,end,radius,wallsOnly=false,forPlayer=false){
     const l=Math.max(0,this._x(Math.min(start.x,end.x)-radius));
     const r=Math.min(this.width-1,this._x(Math.max(start.x,end.x)+radius));
     const f=Math.max(0,this._z(Math.min(start.z,end.z)-radius));
     const b=Math.min(this.height-1,this._z(Math.max(start.z,end.z)+radius));
     if(l>r||f>b)return null;
-    if(l===r&&f===b&&!this.cells[f*this.width+l])return null;
-    const delta=this.delta.subVectors(end,start),planes=this.planes;
+    const firstCell=(f*this.width+l)*3;
+    if(l===r&&f===b&&this.cellOffsets[firstCell]===this.cellOffsets[firstCell+1])return null;
+    const delta=this.delta.subVectors(end,start),planes=this.planes,exclude=forPlayer?BALL_ONLY:WALK_ONLY;
     if(delta.lengthSq()<1e-18)return null;
     const low=Math.min(start.y,end.y)-radius,high=Math.max(start.y,end.y)+radius;
+    // Include a little more than the endpoint tolerance of the edge solver.
+    const pad=radius+.0001;
+    const minX=Math.min(start.x,end.x)-pad,maxX=Math.max(start.x,end.x)+pad;
+    const minZ=Math.min(start.z,end.z)-pad,maxZ=Math.max(start.z,end.z)+pad;
     this.stamp=(this.stamp+1)>>>0;
     if(!this.stamp){this.visited.fill(0);this.stamp=1;}
     this.hit.t=Infinity;this.hit.depth=0;
     for(let z=f;z<=b;z++)for(let x=l;x<=r;x++){
-      const cell=this.cells[z*this.width+x];
-      if(!cell)continue;
-      for(const id of cell){
+      const cell=(z*this.width+x)*3,endId=this.cellOffsets[cell+1];
+      for(let k=this.cellOffsets[cell];k<endId;k++){
+        const id=this.indices[k];
         const i=id*6;
         if(this.visited[id]===this.stamp)continue;
         this.visited[id]=this.stamp;
+        if(this.exclusiveTo && this.exclusiveTo[id]===exclude)continue;
         if(low>planes[i+5]||high<planes[i+4]||
             (wallsOnly&&(this.kinds[id]===FOLIAGE||planes[i+1]>=WALKABLE_Y)))continue;
         const n=this.n.fromArray(planes,i);
@@ -146,9 +206,12 @@ export class SurroundingCollisions {
             continue;
           }
         }
-        this._edgeContact(id,start,delta,radius,this.A,this.B);
-        this._edgeContact(id,start,delta,radius,this.B,this.C);
-        this._edgeContact(id,start,delta,radius,this.C,this.A);
+        const {A,B,C}=this;
+        if((A.x<minX&&B.x<minX&&C.x<minX)||(A.x>maxX&&B.x>maxX&&C.x>maxX)||
+            (A.z<minZ&&B.z<minZ&&C.z<minZ)||(A.z>maxZ&&B.z>maxZ&&C.z>maxZ))continue;
+        this._edgeContact(id,start,delta,radius,A,B);
+        this._edgeContact(id,start,delta,radius,B,C);
+        this._edgeContact(id,start,delta,radius,C,A);
       }
     }
     return this.hit.t===Infinity?null:this.hit;

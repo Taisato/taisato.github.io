@@ -39,7 +39,9 @@ export function makeTurfMap() {
 }
 
 export function makeRunoffMap() {
-  return repeatingMap(blades, [50,111,31], 'Run-off ryegrass');
+  const map = repeatingMap(blades, [50,111,31], 'Run-off ryegrass');
+  map.repeat.setScalar(TURF_TILE_METRES / RUNOFF_TILE_METRES);
+  return map;
 }
 
 export function makeGoalMap() {

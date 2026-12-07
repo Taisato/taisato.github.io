@@ -20,7 +20,7 @@ export class PitchWalk {
   floorAt(x,z,previous=this.floor){
     if(!this.collider||onApron(x,z))return 0;
     const bank=this.collider.terrainHeight(x,z);
-    return this.collider.floorHeight(x,z,Math.max(bank,previous)+MAX_STEP);
+    return this.collider.floorHeight(x,z,Math.max(bank,previous)+MAX_STEP,null,true);
   }
   switchTo(collider,x,z){
     this.collider=collider;
@@ -66,7 +66,7 @@ export class PitchWalk {
         const height=j===0?.45:j===1?(head+.45)*.5:head;
         this.start.set(this.x,this.floor+height,this.z);
         this.end.set(this.x+dx,targetFloor+height,this.z+dz);
-        const contact=this.collider.sweepSphere(this.start,this.end,BODY_RADIUS,true);
+        const contact=this.collider.sweepSphere(this.start,this.end,BODY_RADIUS,true,true);
         if(!contact||contact.t>=t)continue;
         const n=contact.normal,horizontal=Math.hypot(n.x,n.z);
         if(horizontal<.10||dx*n.x+dz*n.z>=-1e-8)continue;

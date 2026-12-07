@@ -3,6 +3,7 @@ import { FB, OPEN_OAK } from '../config.js';
 
 const PITCH_PAINT = Object.freeze({lineWidth:.115, minimumPixels:.45, centreRadius:9.15,
   penaltyDepth:FB.penaltyDepth, goalAreaDepth:FB.goalAreaDepth, penaltySpot:11, cornerRadius:1});
+const GOAL_TURF_MARGIN = 1; // metres of match turf around the posts and back net
 
 // The first seven metres past the touchlines and the attacking goal stay fully lit.
 function perimeterFloodlight(x, z) {
@@ -134,10 +135,14 @@ function applyPitchPaint(material,runoffMap) {
   const horizon={value:new FT.Color(0x000000)};
   const extent={value:new FT.Vector2(FB.halfWidth, FB.halfLength)};
   const goalHalf={value:FB.goalWidth*.5};
+  const goalTurfExtent={value:new FT.Vector2(FB.goalWidth*.5+2*FB.postRadius+GOAL_TURF_MARGIN,
+    FB.halfLength+FB.goalDepth+GOAL_TURF_MARGIN)};
   const trainingLamp={value:0};
   const groundPresent={value:0};
   material.onBeforeCompile=shader=>{
     shader.uniforms.uRunoffMap={value:runoffMap};
+    shader.uniforms.uRunoffRepeat={value:runoffMap.repeat};
+    shader.uniforms.uGoalTurfExtent=goalTurfExtent;
     shader.uniforms.uPitchPaint=paint;
     shader.uniforms.uPitchFlood=flood;
     shader.uniforms.uPitchAmbient=ambient;
@@ -148,14 +153,16 @@ function applyPitchPaint(material,runoffMap) {
     shader.uniforms.uGroundPresent=groundPresent;
     shader.vertexShader='varying vec2 vPitchPoint;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nvPitchPoint = position.xz;');
-    shader.fragmentShader='uniform sampler2D uRunoffMap;\n'+PITCH_PAINT_FRAGMENT+shader.fragmentShader.replace('#include <map_fragment>', `
-      // Cells end at the painted boundary, each with its own metre-to-UV scale.
-      // Capture gradients before choosing a texture so even grazing rays filter cleanly.
+    shader.fragmentShader='uniform sampler2D uRunoffMap;\nuniform vec2 uRunoffRepeat, uGoalTurfExtent;\n'+PITCH_PAINT_FRAGMENT+shader.fragmentShader.replace('#include <map_fragment>', `
+      // Continuous, world-aligned UVs keep the original cut running under
+      // the net. Differentiate before the branch for stable mip selection.
       vec2 turfDx=dFdx(vMapUv),turfDy=dFdy(vMapUv);
-      if(all(lessThanEqual(abs(vPitchPoint),uPitchExtent)))
+      vec2 fieldPoint=abs(vPitchPoint);
+      if(uGroundPresent<.5 || all(lessThanEqual(fieldPoint,uPitchExtent)) ||
+         all(lessThanEqual(fieldPoint,uGoalTurfExtent)))
         diffuseColor *= textureGrad(map,vMapUv,turfDx,turfDy);
       else
-        diffuseColor *= textureGrad(uRunoffMap,vMapUv,turfDx,turfDy);
+        diffuseColor *= textureGrad(uRunoffMap,vMapUv*uRunoffRepeat,turfDx*uRunoffRepeat,turfDy*uRunoffRepeat);
     `).replace('#include <color_fragment>', `
       #include <color_fragment>
       #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)

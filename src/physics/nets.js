@@ -5,7 +5,8 @@ import { FB } from "../config.js";
    these particles. Metres / seconds; kinematic boots push the cloth, never the XR pose. */
 class FootballGoalNets {
   constructor() {
-    this.goals=[this._makeGoal(-1),this._makeGoal(1)];
+    const weave=this._makeWeave();
+    this.goals=[this._makeGoal(-1,weave),this._makeGoal(1,weave)];
     this.feet=[];this.footCount=0;this.dt=FB.fixedStep;this.time=0;this.tearSpeed=36;
     this._normal=new FT.Vector3();this._surface=new FT.Vector3();this._point=new FT.Vector3();
     this._impulseNormal=new FT.Vector3();
@@ -28,12 +29,12 @@ class FootballGoalNets {
     for(let i=0;i<offsets.length;i++)offsets[i]=data.charCodeAt(i*2)|(data.charCodeAt(i*2+1)<<8);
     return this._relaxedOffsets=offsets;
   }
-  _makeGoal(sign) {
+  _makeWeave() {
     const nx=28,ny=10,nz=10,half=FB.goalWidth*.5+FB.postRadius,top=FB.goalHeight+FB.postRadius;
     const nodes=[],pins=[],map=new Map(),panels=[],triangles=[],constraints=[],edgeMap=new Set();
     const node=(i,j,k)=>{
       const key=(i*(ny+1)+j)*(nz+1)+k;let id=map.get(key);if(id!==undefined)return id;
-      id=nodes.length/3;map.set(key,id);nodes.push(-half+i/nx*half*2,j/ny*top,sign*(FB.halfLength+k/nz*FB.goalDepth));
+      id=nodes.length/3;map.set(key,id);nodes.push(-half+i/nx*half*2,j/ny*top,FB.halfLength+k/nz*FB.goalDepth);
       pins.push(j===0||(k===0&&(i===0||i===nx||j===ny))||(k===nz&&j===ny&&(i===0||i===nx))?0:1/.012);return id;
     };
     const addConstraint=(a,b,compliance)=>{
@@ -55,18 +56,11 @@ class FootballGoalNets {
       }
       panels.push({name,columns,rows,nodes:ids,axis,inward,triangleStart:start,triangleCount:triangles.length-start});
     };
-    panel('back',nx,ny,(i,j)=>node(i,j,nz),2,-sign);
+    panel('back',nx,ny,(i,j)=>node(i,j,nz),2,-1);
     panel('left',nz,ny,(k,j)=>node(0,j,k),0,1);
     panel('right',nz,ny,(k,j)=>node(nx,j,k),0,-1);
     panel('roof',nx,nz,(i,k)=>node(i,ny,k),1,-1);
-    const rest=new Float32Array(nodes),relaxed=rest.slice(),offsets=FootballGoalNets.relaxedOffsets();let relaxedDisplacement=0;
-    for(const panel of panels){
-      // The rows run along height on the upright panels and depth on the roof.
-      const axis=panel.axis===1?2:1;panel.rowEdges=new Float32Array(panel.rows+1);
-      for(let row=0;row<=panel.rows;row++)panel.rowEdges[row]=rest[panel.nodes[row*(panel.columns+1)]*3+axis];
-    }
-    for(let i=0;i<rest.length;i+=3){const x=offsets[i]*.0001,y=offsets[i+1]*.0001,z=offsets[i+2]*.0001*-sign;relaxed[i]+=x;relaxed[i+1]+=y;relaxed[i+2]+=z;relaxedDisplacement=Math.max(relaxedDisplacement,Math.sqrt(x*x+y*y+z*z));}
-    const positions=relaxed.slice(),previous=relaxed.slice(),neighborSets=Array.from({length:pins.length},()=>new Set()),constraintLookup=new Map();
+    const neighborSets=Array.from({length:pins.length},()=>new Set()),constraintLookup=new Map();
     for(let k=0;k<constraints.length;k+=4){const a=constraints[k],b=constraints[k+1];constraintLookup.set(Math.min(a,b)*4096+Math.max(a,b),k/4);if(constraints[k+3]<.001){neighborSets[a].add(b);neighborSets[b].add(a);}}
     const neighbors=neighborSets.map(s=>new Uint16Array(s)),neighborLinks=neighbors.map((list,a)=>new Uint16Array(Array.from(list,b=>constraintLookup.get(Math.min(a,b)*4096+Math.max(a,b)))));
     // Each woven cell is two triangles. The only constraint crossing either
@@ -78,6 +72,12 @@ class FootballGoalNets {
       crossedDiagonal[t/6]=constraintLookup.get(Math.min(a,d)*4096+Math.max(a,d));
       for(let j=0;j<6;j++)intactSupport[triangles[t+j]]++;
     }
+    // Keep incident faces in their original order so a local knot normal
+    // has the same Float32 accumulation as a pass over the entire sheet.
+    const faceOffsets=new Uint16Array(pins.length+1),incidentFaces=new Uint16Array(triangles.length);
+    for(let i=0;i<pins.length;i++)faceOffsets[i+1]=faceOffsets[i]+intactSupport[i];
+    const cursor=faceOffsets.slice();
+    for(let i=0;i<triangles.length;i++)incidentFaces[cursor[triangles[i]]++]=i-i%3;
     const seamEdges=[],faceEdges=new Map();
     for(let pi=0;pi<panels.length;pi++){
       const panel=panels[pi];
@@ -100,16 +100,38 @@ class FootballGoalNets {
       if(type===-1){type=types.length;types.push({wa,wb,compliance,alpha:0,denominator:0});}
       linkType[i]=type;
     }
-    return{sign,end:sign,rest,relaxed,relaxedDisplacement,positions,current:positions,previous,renderPrevious:previous,
-      velocity:new Float32Array(rest.length),normalPositions:new Float32Array(rest.length),normals:new Float32Array(rest.length),normalsDirty:false,inverseMass:mass,
-      indices:new Uint16Array(triangles),panels,constraints:links,lambda:new Float32Array(linkCount),
-      endpoints,restSquared,linkType,types,queryDisplacement:Infinity,
-      neighbors,neighborLinks,intactSupport,crossedDiagonal,seamEdges:new Uint16Array(seamEdges),visited:new Uint32Array(pins.length),
-      triangleActive:new Uint8Array(triangles.length/3).fill(1),constraintActive:new Uint8Array(constraints.length/4).fill(1),
-      nodeDamage:new Float32Array(pins.length),damageRest:rest.slice(),nodeSupport:new Uint16Array(pins.length),
-      tornTriangles:new Uint16Array(triangles.length/3),tornCount:0,tearCount:0,damageRevision:0,tears:[],lastTearTime:-10,
+    return {half,top,rest:new Float32Array(nodes),panels,inverseMass:mass,types,
+      indices:new Uint16Array(triangles),constraints:links,endpoints,restSquared,linkType,
+      neighbors,neighborLinks,intactSupport,crossedDiagonal,seamEdges:new Uint16Array(seamEdges),faceOffsets,incidentFaces};
+  }
+  _makeGoal(sign,weave) {
+    // Both goals use the same weave. Positions, contacts and tear state
+    // belong to each end. Only immutable knot and cord tables are shared.
+    const rest=sign>0?weave.rest:weave.rest.slice(),relaxed=rest.slice(),offsets=FootballGoalNets.relaxedOffsets();
+    let relaxedDisplacement=0;
+    for(let i=0;i<rest.length;i+=3){
+      rest[i+2]*=sign;
+      const x=offsets[i]*.0001,y=offsets[i+1]*.0001,z=offsets[i+2]*.0001*-sign;
+      relaxed[i]+=x;relaxed[i+1]+=y;relaxed[i+2]=rest[i+2]+z;
+      relaxedDisplacement=Math.max(relaxedDisplacement,Math.sqrt(x*x+y*y+z*z));
+    }
+    const panels=weave.panels.map(panel=>{
+      const axis=panel.axis===1?2:1,rowEdges=new Float32Array(panel.rows+1);
+      for(let row=0;row<=panel.rows;row++)rowEdges[row]=rest[panel.nodes[row*(panel.columns+1)]*3+axis];
+      return {...panel,inward:panel.axis===2?-sign:panel.inward,rowEdges};
+    });
+    const positions=relaxed.slice(),previous=relaxed.slice(),nodeCount=weave.inverseMass.length;
+    const triangleCount=weave.indices.length/3,linkCount=weave.linkType.length;
+    return{...weave,sign,end:sign,rest,panels,types:weave.types.map(type=>({...type})),
+      relaxed,relaxedDisplacement,positions,current:positions,previous,renderPrevious:previous,
+      velocity:new Float32Array(rest.length),normalPositions:new Float32Array(rest.length),normals:new Float32Array(rest.length),
+      normalValid:new Uint8Array(nodeCount).fill(1),lambda:new Float32Array(linkCount),
+      queryDisplacement:Infinity,visited:new Uint32Array(nodeCount),
+      triangleActive:new Uint8Array(triangleCount).fill(1),constraintActive:new Uint8Array(linkCount).fill(1),
+      nodeDamage:new Float32Array(nodeCount),damageRest:rest.slice(),nodeSupport:new Uint16Array(nodeCount),
+      tornTriangles:new Uint16Array(triangleCount),tornCount:0,tearCount:0,damageRevision:0,tears:[],lastTearTime:-10,
       bootStates:[0,1].map(()=>({id:null,mask:0,sides:new Int8Array(4),lastTouch:new Float64Array(4)})),
-      half,top,front:sign*FB.halfLength,back:sign*(FB.halfLength+FB.goalDepth),
+      front:sign*FB.halfLength,back:sign*(FB.halfLength+FB.goalDepth),
       sleeping:true,revision:0,active:false,quietTime:0,maxDisplacement:relaxedDisplacement,maxSpeed:0,ballInside:null,exteriorMask:0,ballContact:false,footContact:false};
   }
   reset({repair=true}={}) {
@@ -117,7 +139,7 @@ class FootballGoalNets {
     for(const net of this.goals){
       if(!repair&&net.tearCount){net.ballInside=null;net.exteriorMask=0;net.revision++;continue;}
       net.queryDisplacement=Infinity;
-      net.positions.set(net.relaxed);net.previous.set(net.relaxed);net.velocity.fill(0);net.lambda.fill(0);net.normals.fill(0);net.normalsDirty=false;net.sleeping=true;net.active=false;net.quietTime=0;net.maxDisplacement=net.relaxedDisplacement;net.maxSpeed=0;net.ballInside=null;net.exteriorMask=0;net.ballContact=false;net.footContact=false;net.revision++;
+      net.positions.set(net.relaxed);net.previous.set(net.relaxed);net.velocity.fill(0);net.lambda.fill(0);net.normals.fill(0);net.normalValid.fill(1);net.sleeping=true;net.active=false;net.quietTime=0;net.maxDisplacement=net.relaxedDisplacement;net.maxSpeed=0;net.ballInside=null;net.exteriorMask=0;net.ballContact=false;net.footContact=false;net.revision++;
       if(repair){net.triangleActive.fill(1);net.constraintActive.fill(1);net.nodeDamage.fill(0);net.damageRest.set(net.rest);net.nodeSupport.fill(0);net.tornCount=0;net.tearCount=0;net.tears.length=0;net.lastTearTime=-10;net.damageRevision++;}
     }
     if(repair)this.time=0;
@@ -184,17 +206,22 @@ class FootballGoalNets {
     const {lambda,endpoints,restSquared,linkType,types,constraintActive}=net,count=lambda.length;
     lambda.fill(0);const invH2=1/(h*h);
     for(const type of types){type.alpha=type.compliance*invH2;type.denominator=type.wa+type.wb+type.alpha;}
-    for(let pass=0;pass<2;pass++)for(let order=0;order<count;order++){
-      const i=pass?count-1-order:order;
-      if(!constraintActive[i])continue;
-      const ai=endpoints[i*2],bi=endpoints[i*2+1],dx=p[bi]-p[ai],dy=p[bi+1]-p[ai+1],dz=p[bi+2]-p[ai+2],lengthSq=dx*dx+dy*dy+dz*dz;
-      // Cord resists extension; a loose span folds instead of pushing apart
-      // like a compressed spring. Soft bending links keep the fold coherent.
-      if(lengthSq<=restSquared[i])continue;
-      const type=types[linkType[i]],wa=type.wa,wb=type.wb;if(wa+wb===0)continue;
-      const restLength=c[i*4+2],length=sqrt(lengthSq);if(length<=restLength||length<1e-7)continue;
-      const change=(-(length-restLength)-type.alpha*lambda[i])/type.denominator;lambda[i]+=change;
-      const scale=change/length;p[ai]-=wa*dx*scale;p[ai+1]-=wa*dy*scale;p[ai+2]-=wa*dz*scale;p[bi]+=wb*dx*scale;p[bi+1]+=wb*dy*scale;p[bi+2]+=wb*dz*scale;
+    for(let pass=0;pass<2;pass++){
+      const direction=pass===0?1:-1, stop=pass===0?count:-1;
+      for(let i=pass===0?0:count-1;i!==stop;i+=direction){
+        if(!constraintActive[i])continue;
+        const ai=endpoints[i*2],bi=endpoints[i*2+1],ax=p[ai],ay=p[ai+1],az=p[ai+2],bx=p[bi],by=p[bi+1],bz=p[bi+2];
+        const dx=bx-ax,dy=by-ay,dz=bz-az,lengthSq=dx*dx+dy*dy+dz*dz;
+        // Cord resists extension; a loose span folds instead of pushing apart
+        // like a compressed spring. Soft bending links keep the fold coherent.
+        if(lengthSq<=restSquared[i])continue;
+        const type=types[linkType[i]],wa=type.wa,wb=type.wb;if(wa+wb===0)continue;
+        const restLength=c[i*4+2],length=sqrt(lengthSq);if(length<=restLength||length<1e-7)continue;
+        const change=(-(length-restLength)-type.alpha*lambda[i])/type.denominator;lambda[i]+=change;
+        const scale=change/length;
+        p[ai]=ax-wa*dx*scale;p[ai+1]=ay-wa*dy*scale;p[ai+2]=az-wa*dz*scale;
+        p[bi]=bx+wb*dx*scale;p[bi+1]=by+wb*dy*scale;p[bi+2]=bz+wb*dz*scale;
+      }
     }
     let maxDisplacementSquared=0;
     for(let i=0;i<w.length;i++){
@@ -211,12 +238,27 @@ class FootballGoalNets {
     this.stats.clothSteps++;
     // Only a ball contact uses these normals. Snapshot the exact solved shape,
     // since a boot can move shared particles before that contact in the same tick.
-    net.normalPositions.set(p);net.normalsDirty=true;
+    this._snapshotNormals(net);
   }
-  _updateNormals(net,p=net.positions){
-    const normals=net.normals,idx=net.indices;normals.fill(0);net.normalsDirty=false;
-    for(let t=0;t<idx.length;t+=3){if(!net.triangleActive[t/3])continue;const a=idx[t]*3,b=idx[t+1]*3,c=idx[t+2]*3,ax=p[b]-p[a],ay=p[b+1]-p[a+1],az=p[b+2]-p[a+2],bx=p[c]-p[a],by=p[c+1]-p[a+1],bz=p[c+2]-p[a+2],nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx;
-      normals[a]+=nx;normals[a+1]+=ny;normals[a+2]+=nz;normals[b]+=nx;normals[b+1]+=ny;normals[b+2]+=nz;normals[c]+=nx;normals[c+1]+=ny;normals[c+2]+=nz;}
+  _snapshotNormals(net){
+    net.normalPositions.set(net.positions);
+    net.normalValid.fill(0);
+  }
+  _knotNormal(net,node){
+    const {normals,indices,normalPositions:p,faceOffsets,incidentFaces}=net;
+    const j=node*3;
+    normals[j]=normals[j+1]=normals[j+2]=0;
+    for(let i=faceOffsets[node];i<faceOffsets[node+1];i++){
+      const t=incidentFaces[i];
+      if(!net.triangleActive[t/3])continue;
+      const a=indices[t]*3,b=indices[t+1]*3,c=indices[t+2]*3;
+      const ax=p[b]-p[a],ay=p[b+1]-p[a+1],az=p[b+2]-p[a+2];
+      const bx=p[c]-p[a],by=p[c+1]-p[a+1],bz=p[c+2]-p[a+2];
+      normals[j]+=ay*bz-az*by;
+      normals[j+1]+=az*bx-ax*bz;
+      normals[j+2]+=ax*by-ay*bx;
+    }
+    net.normalValid[node]=1;
   }
   _rowNear(net,panel,row,point,radius){
     // Preserve the original triangle order. A whole row can be excluded only
@@ -356,7 +398,7 @@ class FootballGoalNets {
     const tear={panelIndex,position:point,restPosition:material,normal,radius,speed,time:this.time,firstTriangle:triangle/3};
     if(net.tears.length===16)net.tears.shift();net.tears.push(tear);this.stats.tears++;
     physics.events.push({type:'net',speed,position:point.clone(),torn:true});this._lastEvent=physics.time;
-    this._updateNormals(net);return true;
+    this._snapshotNormals(net);return true;
   }
   _sweptBreak(net,physics){
     if(!net.ballInside||physics.ball.velocity.lengthSq()<this.tearSpeed*this.tearSpeed)return false;
@@ -449,9 +491,12 @@ class FootballGoalNets {
           if(behindLine&&!net.ballInside&&signed>=-.10)net.exteriorMask|=1<<panelIndex;
           const ca=ia*3,cb=ib*3,cc=ic*3,invCloth=wa*wa*w[ia]+wb*wb*w[ib]+wc*wc*w[ic],total=ballW+invCloth;
           this._surface.set(vel[ca]*wa+vel[cb]*wb+vel[cc]*wc,vel[ca+1]*wa+vel[cb+1]*wb+vel[cc+1]*wc,vel[ca+2]*wa+vel[cb+2]*wb+vel[cc+2]*wc);
-          if(net.normalsDirty)this._updateNormals(net,net.normalPositions);
           const response=this._impulseNormal,normals=net.normals,patchInverse=this._contactPatch(net,ia,ib,ic,wa,wb,wc),patchIds=this._patchIds,patchWeights=this._patchWeights;
-          response.set(0,0,0);for(let k=0;k<this._patchCount;k++){const j=patchIds[k]*3,pw=patchWeights[k];response.x+=normals[j]*pw;response.y+=normals[j+1]*pw;response.z+=normals[j+2]*pw;}
+          response.set(0,0,0);for(let k=0;k<this._patchCount;k++){
+            const node=patchIds[k],j=node*3,pw=patchWeights[k];
+            if(!net.normalValid[node])this._knotNormal(net,node);
+            response.x+=normals[j]*pw;response.y+=normals[j+1]*pw;response.z+=normals[j+2]*pw;
+          }
           if(response.lengthSq()<1e-12)response.copy(n);else response.normalize();if(response.dot(n)<0)response.negate();response.multiplyScalar(.97).addScaledVector(n,.03).normalize();
           const incoming=-(ball.velocity.x-this._surface.x)*response.x-(ball.velocity.y-this._surface.y)*response.y-(ball.velocity.z-this._surface.z)*response.z;
           // The sphere has reached this finite sheet. A strong outward impact

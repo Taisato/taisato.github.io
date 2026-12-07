@@ -2,7 +2,7 @@ import { FT } from "../../vendor/three.js";
 import { FB, EXPLORE_LIMITS, SURROUNDINGS_OPTIONS } from "../config.js";
 import { FootballPlayerVisuals } from "../player/visuals.js";
 import { applyPitchPaint, PITCH_PAINT, perimeterFloodlight, pitchFloodlight, runoffOpacity } from "../render/markings.js";
-import { makeGoalMap, makeTurfMap, makeRunoffMap, TURF_TILE_METRES, RUNOFF_TILE_METRES } from "../render/pitch-surfaces.js";
+import { makeGoalMap, makeTurfMap, makeRunoffMap, TURF_TILE_METRES } from "../render/pitch-surfaces.js";
 import { createOpenGround, createPracticeGround, createPineGround, createOutpostGround, createTerraceGrounds } from "./practice-ground.js";
 import {SurroundingCollisions} from '../physics/surrounding-collisions.js';
 
@@ -121,9 +121,9 @@ class FootballField {
       const pool=1+.055*Math.cos(z*Math.PI/27)*Math.min(1,Math.abs(x)/FB.halfWidth);
       return Math.max(.004,fade*stripe*cross*pool);
     };
-    const vertex=(x,z,shade,tileSize)=>{
+    const vertex=(x,z,shade)=>{
       positions.push(x,0,z);
-      uvs.push(x/tileSize,z/tileSize);
+      uvs.push(x/TURF_TILE_METRES,z/TURF_TILE_METRES);
       const value=shade??surface(x,z);colours.push(value,value,value);
     };
     // Grid cuts follow mowing edges exactly; there are no overlapping ground planes.
@@ -134,9 +134,8 @@ class FootballField {
     for(let iz=0;iz<zs.length-1;iz++)for(let ix=0;ix<xs.length-1;ix++){
       const x1=xs[ix],x2=xs[ix+1],z1=zs[iz],z2=zs[iz+1],inside=x1>=-FB.halfWidth&&x2<=FB.halfWidth&&z1>=-FB.halfLength&&z2<=FB.halfLength;
       const shade=inside?surface((x1+x2)/2,(z1+z2)/2):null;
-      const tileSize=inside?TURF_TILE_METRES:RUNOFF_TILE_METRES;
       for(const [x,z]of[[x1,z1],[x2,z2],[x2,z1],[x1,z1],[x1,z2],[x2,z2]]){
-        vertex(x,z,shade,tileSize);
+        vertex(x,z,shade);
       }
     }
     const geometry=new FT.BufferGeometry();geometry.setAttribute('position',new FT.BufferAttribute(new Float32Array(positions),3));

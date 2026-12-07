@@ -76,6 +76,44 @@ function bleachers(builder){
   for(const z of [-4.54,1.51])strut([-1.56,.18,z],[-1.56,1.84,z+3.00],.082,frame);
 }
 
+function bleacherWalkSurface(builder){
+  const cx=-41.9,cz=-37.5;
+  const front=1.355,back=-1.57,toe=1.98,farEnd=-4.67,nearEnd=4.69,aisle=3.72;
+  const rowRise=.47/.79;
+  const point=(x,y,z)=>[cx+x,y,cz+z];
+
+  // The rolled edges of the individual boards leave small gaps. Give boots
+  // continuous support between board tops, including the end aisle, whose
+  // treads sit about 11 cm lower than the seats at the same depth.
+  const height=(x,z)=>{
+    const across=Math.min(1,Math.max(0,(z-aisle)/.22));
+    const seat=.565+rowRise*(1.14-Math.max(-1.23,Math.min(x,front)));
+    const y=seat-.108*across;
+    return x>front?y*(toe-x)/(toe-front):y;
+  };
+  const top=(x,z)=>point(x,height(x,z),z);
+  const strip=(x1,x2,z1,z2)=>builder.quad(top(x1,z1),top(x2,z1),top(x2,z2),top(x1,z2));
+  const edges=[front,-1.23,back];
+  const spans=[farEnd,aisle,aisle+.22,nearEnd];
+  for(let i=1;i<edges.length;i++){
+    for(let j=1;j<spans.length;j++)strip(edges[i-1],edges[i],spans[j-1],spans[j]);
+  }
+  strip(toe,front,aisle,aisle+.22);
+  strip(toe,front,aisle+.22,nearEnd);
+
+  // Solid underframe and guards stop a body entering between trestles. The
+  // front of the aisle stays open at grade; the back and ends follow the
+  // height of the visible steel rails.
+  const wall=(x1,z1,h1,x2,z2,h2)=>builder.quad(point(x1,0,z1),point(x2,0,z2),
+    point(x2,h2,z2),point(x1,h1,z1));
+  wall(front,farEnd,height(front,farEnd),front,aisle,height(front,aisle));
+  builder.triangle(point(toe,0,aisle),point(front,0,aisle),top(front,aisle));
+  wall(back,farEnd,3.01,back,nearEnd,3.01);
+  for(const z of [farEnd,nearEnd])wall(back,z,3.01,1.43,z,1.22);
+  const sideRailEnd=1.43;
+  builder.triangle(point(toe,0,nearEnd),point(sideRailEnd,0,nearEnd),top(sideRailEnd,nearEnd));
+}
+
 function floodlights(builder){
   const x=-40.6,z=-46;
   const steel=0x687b79,bracket=0x4d5e60,dark=0x3e4c4e;
@@ -112,6 +150,6 @@ function floodlights(builder){
 }
 
 export function buildPineFacilities(builder){
-  bleachers(builder);
+  builder.withWalkSurface(bleachers,bleacherWalkSurface);
   floodlights(builder);
 }

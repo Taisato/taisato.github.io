@@ -258,6 +258,7 @@ class FootballOptics {
     this.xrEntryRevealAt = 0;
     this.xrEntryElapsed = OPTICS.xrEntrySeconds;
     this.startupConsole = null;
+    this.bootBackdrop = null;
     this.xrEntry = new FT.Vector2(1, 0);
     this.time = 0;
     this.disposed = false;
@@ -304,7 +305,9 @@ class FootballOptics {
     this.quad = new FT.Mesh(this.geometry, this.material);
     this.quad.name = 'Stereo optical composite';
     this.quad.frustumCulled = false;
-    this.quad.onBeforeRender = (_renderer, _scene, eye) => this._eye(eye);
+    this.quad.onBeforeRender = (_renderer, _scene, eye) => {
+      if(this.quad.material === this.material)this._eye(eye);
+    };
     this.outputScene = new FT.Scene();
     this.outputScene.add(this.quad);
     // The native unit harness has no render targets. Production Three has these.
@@ -388,6 +391,8 @@ class FootballOptics {
     this.xrEntry.set(1, 0);
     this.startupConsole?.dispose();
     this.startupConsole = null;
+    this.bootBackdrop?.dispose();
+    this.bootBackdrop = null;
   }
 
   setMotionSources(sources) { this.motionSources = sources || []; }
@@ -578,11 +583,27 @@ class FootballOptics {
       if(destination?.isXRRenderTarget) this.uniforms.uEntry.value.copy(this.xrEntry);
       else this.uniforms.uEntry.value.set(1, 0);
       this._size(destination, eyes);
-      renderer.setRenderTarget(this.target);
       renderer.autoClear = true;
-      this._renderScene(scene, camera, eyes);
-      renderer.setRenderTarget(destination, face, level);
-      if(this.xrEntryElapsed < this.xrEntryRevealAt && eyes?.length) {
+      const showingConsole = this.xrEntryElapsed < this.xrEntryRevealAt && eyes?.length;
+      // Warm the actual world and optics on the first frame. During the
+      // fully black BIOS hold, only the console can contribute colour. XR
+      // layers that consume scene depth still receive the complete render.
+      if(showingConsole && this.startupConsole && this.xrEntry.x === 0 && !this.uniforms.uCopyDepth.value) {
+        if(scene.matrixWorldAutoUpdate)scene.updateMatrixWorld();
+        if(renderer.xr.isPresenting && renderer.xr.cameraAutoUpdate)renderer.xr.updateCamera(camera);
+        this.bootBackdrop ??= new FT.ShaderMaterial({
+          vertexShader:OPTICS_VERTEX, depthFunc:FT.AlwaysDepth, toneMapped:false,
+          fragmentShader:'void main(){gl_FragColor=vec4(0.,0.,0.,1.);gl_FragDepth=1.;}'
+        });
+        this.quad.material = this.bootBackdrop;
+        this.quad.material.depthTest = this.material.depthTest;
+        this.quad.material.depthWrite = this.material.depthWrite;
+      } else {
+        renderer.setRenderTarget(this.target);
+        this._renderScene(scene, camera, eyes);
+        renderer.setRenderTarget(destination, face, level);
+      }
+      if(showingConsole) {
         if(!this.startupConsole) {
           this.startupConsole = new StartupConsole();
           this.outputScene.add(this.startupConsole.mesh);
@@ -595,6 +616,7 @@ class FootballOptics {
       // Only a composite into drawable compositor views counts toward VR entry.
       if(this.xrEntryActive) return !!eyes?.length && eyes.every(eye => eye.viewport.z > 0 && eye.viewport.w > 0);
     } finally {
+      this.quad.material = this.material;
       renderer.autoClear = autoClear;
       // Restore the destination-defined viewport/scissor. The game does not
       // override active rectangles after binding a target. Global rectangles,
