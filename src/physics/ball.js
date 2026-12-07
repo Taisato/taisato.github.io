@@ -83,6 +83,7 @@ class FootballPhysics {
     this._point = new V(); this._segment = new V(); this._relative = new V();
     this._tangent = new V(); this._impulse = new V(); this._cross = new V();
     this._surface = new V(); this._footCenter = new V(); this._a = new V(); this._b = new V();
+    this._strikeNormal = new V();
     this._ankleCenter = new V(); this._shoePoint = new V(); this._shoeNormal = new V();
     this._spinAxis = new V(); this._rotation = new FT.Quaternion();
     this._footLocal = new V(); this._footLocalNormal = new V(); this._contactArm = new V();
@@ -218,6 +219,7 @@ class FootballPhysics {
   prepareFeet(feet, dt) {
     if (this.time >= this._followThroughUntil) this._launchedFoot = null;
     let count = 0;
+    const swingBlend=feet.length?1-Math.exp(-dt/.045):0;
     for (const state of this.footStates.values()) state.present = false;
     for (let i = 0; i < feet.length; i++) {
       const foot = feet[i];
@@ -293,10 +295,17 @@ class FootballPhysics {
       let state = this.footStates.get(f.id);
       if (!state) {
         state = {contact: false, seen: false, present: true, strikeUntil: 0, releaseUntil: 0,
-          strikeSpeed:0,strikeNormalY:0,strikeSurfaceY:0,correctDirection:false,releaseDirection:new FT.Vector3()};
+          strikeSpeed:0,strikeNormalY:0,strikeSurfaceY:0,correctDirection:false,releaseDirection:new FT.Vector3(),
+          swingX:0,swingZ:0,wrapSpin:0,wrapRim:0};
         this.footStates.set(f.id, state);
       }
       state.seen = false; state.present = true; f.state = state;
+      // Remember the incoming local swing through the last few tracking samples.
+      // Stick travel is already present in the measured ankle velocity.
+      const localX=f.ankleVelocity.x-(foot.locomotionVelocity?.x??0);
+      const localZ=f.ankleVelocity.z-(foot.locomotionVelocity?.z??0);
+      state.swingX+=(localX-state.swingX)*swingBlend;
+      state.swingZ+=(localZ-state.swingZ)*swingBlend;
       if (state === this._launchedFoot && f.ankleVelocity.dot(this._launchDirection) < -1) {
         this._launchedFoot = null;
         state.strikeUntil = state.releaseUntil = 0;
@@ -305,6 +314,7 @@ class FootballPhysics {
     }
     for (const state of this.footStates.values()) if (!state.present) {
       state.contact = false; state.strikeUntil = state.releaseUntil = 0;
+      state.swingX=state.swingZ=0;
     }
     if(this.heldDrag&&!this.heldDrag.state.present)this.releaseHeldDrag();
     if(this.drag.foot!==null&&!this.footStates.get(this.drag.foot)?.present)this.drag.reset();
@@ -390,6 +400,12 @@ class FootballPhysics {
       }
     }
     if (this._curlBoot && !this._curlBoot.contact) {
+      const {wrapSpin,wrapRim}=this._curlBoot;
+      if(wrapSpin){
+        const side=Math.sign(wrapSpin);
+        b.spin.y+=side*Math.min(Math.abs(wrapSpin),Math.max(0,wrapRim-side*b.spin.y));
+        b.spin.clampLength(0,cfg.maxSpin);
+      }
       // Wait for the boot to leave: it must produce the original launch angle,
       // sidespin and follow-through before we shorten the shot's travel time.
       const bend = this.smoothContactBlend((Math.abs(b.spin.y) - 4) / 17);
@@ -534,6 +550,33 @@ class FootballPhysics {
     return target.clampLength(0,this.config.maxFootSurfaceSpeed);
   }
 
+  recordWrap(f) {
+    if(f.contactPart!=='boot')return;
+    const state=f.state,b=this.ball,motion=f.foot.locomotionVelocity;
+    const x=this._surface.x-(motion?.x??0),z=this._surface.z-(motion?.z??0);
+    const speed=Math.hypot(x,z);
+    const sweep=this._normal.x*z-this._normal.z*x;
+    if(speed<3||Math.abs(sweep)<1.5)return;
+    // The lateral ball surface must be brushed in the same sense that the
+    // boot turns. A square impact or straight offset strike keeps its normal grip.
+    const side=Math.sign(sweep),prior=Math.hypot(state.swingX,state.swingZ);
+    const bending=prior>.8&&state.swingX*x+state.swingZ*z>0
+      ?side*(state.swingZ*x-state.swingX*z)/(prior*speed):0;
+    const turning=Math.max(bending,side*f.bootDriveAngularVelocity.y*.035);
+    const grip=this.smoothContactBlend((turning-.055)/.24)*
+      this.smoothContactBlend((Math.abs(sweep)/speed-.18)/.42);
+    if(grip===0)return;
+    // Beyond the initial point impulse, a wrapping boot bears across a wider
+    // patch. Limit its torque by the measured rim speed and apply it once at
+    // release, even if the shoe touches the surface for several solver steps.
+    const rim=Math.min(this.config.maxSpin,Math.abs(sweep)/b.radius);
+    const spin=side*grip*Math.max(0,Math.min(rim*.48,rim-side*b.spin.y));
+    if(Math.abs(spin)>Math.abs(state.wrapSpin)){
+      state.wrapSpin=spin;
+      state.wrapRim=rim;
+    }
+  }
+
   contactFirmness(speed){
     const cfg=this.config;
     const speedBlend=Math.max(0,Math.min(1,(speed-cfg.footSoftImpactSpeed)/(cfg.footFirmImpactSpeed-cfg.footSoftImpactSpeed)));
@@ -588,7 +631,36 @@ class FootballPhysics {
     return this.config.footLiftRestoration*below*(1-(1-rising)*(1-descending));
   }
 
-  liftInstepLaunch(instep,grounded,approach,surfaceSpeed,b=this.ball,surface=this._surface) {
+  strikeContactNormal(surface, movement, approach, ballVelocity) {
+    const n=this._normal;
+    if(approach<=0||Math.abs(n.y)>.65)return n;
+    const dx=surface.x-(movement?.x??0),dz=surface.z-(movement?.z??0);
+    const speed=Math.hypot(dx,dz);
+    if(speed<=3.8)return n;
+    const incidence=(dx*n.x+dz*n.z)/speed;
+    if(incidence<=.045||incidence>=.86)return n;
+    const sideSlip=Math.abs(dx*n.z-dz*n.x)/speed;
+    if(sideSlip<=.15)return n;
+    const drive=surface.dot(n);
+    if(drive<=0)return n;
+    // A firm instep or toe edge compresses a patch of the ball. Its force
+    // points a little farther into the stroke than the first geometric point.
+    // A tangential skim, a square hit and a passive reception keep their normals.
+    const blend=this.smoothContactBlend((speed-3.8)/3)*
+      (1-this.smoothContactBlend((Math.abs(n.y)-.45)/.20))*this.smoothContactBlend((sideSlip-.15)/.30)*
+      this.smoothContactBlend((incidence-.045)/.20)*(1-this.smoothContactBlend((incidence-.48)/.38))*
+      this.smoothContactBlend((drive/approach-.52)/.40);
+    if(blend<=0)return n;
+    const tilt=.39*blend/speed;
+    const x=n.x+dx*tilt,z=n.z+dz*tilt;
+    const scale=Math.hypot(n.x,n.z)/Math.hypot(x,z);
+    const patch=this._strikeNormal.set(x*scale,n.y,z*scale);
+    // A ball already travelling abreast of the boot must remain free to slide
+    // past it. Keep the geometric collision if tilting would reduce closure.
+    return surface.dot(patch)-ballVelocity.dot(patch)>approach ? patch : n;
+  }
+
+  liftGroundLaunch(instep,grounded,approach,surfaceSpeed,b,surface) {
     const cfg=this.config,n=this._normal;
     const active=Math.max(0,surface.dot(n));
     const effort=this.smoothContactBlend((surfaceSpeed-cfg.instepLaunchStartSpeed)/
@@ -597,15 +669,20 @@ class FootballPhysics {
       this.smoothContactBlend((Math.min(1,active/Math.max(approach,.0001))-.35)/.4);
     const shallow=this.smoothContactBlend((n.y+.10)/.10)*
       (1-this.smoothContactBlend((n.y-.20)/.35));
-    const angle=cfg.instepLaunchAngle*instep*grounded*effort*drive*shallow;
+    const planarBoot=Math.hypot(surface.x,surface.z);
+    const rise=this.smoothContactBlend((surface.y-.35)/1.60)*
+      this.smoothContactBlend((surface.y/Math.max(1,planarBoot)-.035)/.20);
+    const scoop=rise*this.smoothContactBlend((n.y+.22)/.18)*
+      this.smoothContactBlend((surfaceSpeed-2.25)/2.25);
+    // A rising sweep through the equator can lift the ball even with a level
+    // instep pose. Use existing launch speed so a chip trades pace for height.
+    const angle=Math.max(cfg.instepLaunchAngle*instep*grounded*effort*drive*shallow,
+      (.29+.07*instep)*scoop*grounded*drive);
     if(angle<=0)return;
     const speed=b.velocity.length(),planar=Math.hypot(b.velocity.x,b.velocity.z);
     const vertical=speed*Math.sin(angle);
     if(planar<1e-6||b.velocity.y>=vertical)return;
-    // Full instep can present a vertical striking face. On a fresh active
-    // ground strike, redirect a small part of the existing launch speed into
-    // loft. Total translational energy and contact-generated spin are retained;
-    // natural higher launches, passive arrivals and detached flight are untouched.
+    // Redistribute launch velocity without changing its magnitude or spin.
     const scale=Math.sqrt(Math.max(0,speed*speed-vertical*vertical))/planar;
     b.velocity.x*=scale;b.velocity.z*=scale;b.velocity.y=vertical;
   }
@@ -665,7 +742,7 @@ class FootballPhysics {
     return true;
   }
 
-  footImpact(b,surface,approach,surfaceSpeed,controlPunt,liftRestore,instep,grounded,dt){
+  footImpact(b,surface,approach,surfaceSpeed,controlPunt,liftRestore,instep,grounded,dt,normal=this._normal){
     const cfg=this.config;
     let impulse=0;
     // Use the complete physical surface velocity, including the player's
@@ -674,7 +751,7 @@ class FootballPhysics {
     if (approach > 0) {
       // Contact velocity already includes running once. High-energy impacts
       // compress the boot/ball instead of reaching a low artificial speed cap.
-      const activeSpeed=Math.max(0,surface.dot(this._normal)),share=Math.min(1,activeSpeed/approach);
+      const activeSpeed=Math.max(0,surface.dot(normal)),share=Math.min(1,activeSpeed/approach);
       const compression=Math.max(0,Math.min(1,(activeSpeed-cfg.footFirmImpactSpeed)/(cfg.footPowerCompressionSpeed-cfg.footFirmImpactSpeed)));
       const receiveBlend=Math.max(0,Math.min(1,(approach-.40)/(cfg.footFirmImpactSpeed-.40)));
       const firmness=this.contactFirmness(approach);
@@ -689,7 +766,7 @@ class FootballPhysics {
       const receiving=(receivingCompliance+(1-receivingCompliance)*liftRestore)*(cfg.footRestitution+(cfg.footReceiveRestitution-cfg.footRestitution)*receiveBlend*receiveBlend*(3-2*receiveBlend))*firmness;
       const restitution=share>=1?active:receiving+(active-receiving)*share;
       impulse = (1 + restitution) * approach;
-      b.velocity.addScaledVector(this._normal, impulse);
+      b.velocity.addScaledVector(normal, impulse);
     }
     // Gravity supplies a normal load while a ball is supported on a sole/toe.
     // This permits physical balancing and rolling without snapping to the boot.
@@ -702,10 +779,10 @@ class FootballPhysics {
       const frictionFull=this.contactCompliance(surfaceSpeed,cfg.footControlFrictionScale);
       const friction=frictionFull+(this.contactCompliance(surfaceSpeed,
         cfg.footControlFrictionScale,0)-frictionFull)*controlPunt;
-      this.surfaceFriction(this._normal,surface,Math.max(impulse,support)*cfg.footFriction*friction,b);
+      this.surfaceFriction(normal,surface,Math.max(impulse,support)*cfg.footFriction*friction,b);
     }
-    if(approach>.045&&impulse>0&&instep>0&&grounded>0)
-      this.liftInstepLaunch(instep,grounded,approach,surfaceSpeed,b,surface);
+    if(approach>.045&&impulse>0&&grounded>0&&(instep>0||surface.y>.35))
+      this.liftGroundLaunch(instep,grounded,approach,surfaceSpeed,b,surface);
     return impulse;
   }
 
@@ -781,19 +858,22 @@ class FootballPhysics {
     // A shin can never charge or start a drag itself.
     if(this.heldDrag&&this.heldDrag.state!==state)this.releaseHeldDrag();
     if(this.drag.foot!==null&&(this.drag.foot!==f.id||f.contactPart!=='boot'))this.drag.reset();
-    if(this.releaseFootStrike(f,radius-distance))return;
+    if(this.releaseFootStrike(f,radius-distance)){
+      if(this._curlBoot===state||this.heldDrag?.state===state)this.recordWrap(f);
+      return;
+    }
     this._relative.subVectors(b.velocity, this._surface);
-    const approach = -this._relative.dot(this._normal);
+    let approach = -this._relative.dot(this._normal);
     const penetration = radius - distance;
     const height=this.heightAboveGround(),clearance=height-b.radius;
     const liftRestore=this.liftRestoration(clearance);
-    const grounded=1-this.smoothContactBlend((clearance-.004)/.03);
     const airborne = height > b.radius + .05;
     const controlPunt=this.controlledPunt(f,this._surface,foot.locomotionVelocity,clearance);
     const newTouch=!state.contact&&(approach>.045||(penetration>.008&&f.velocity.lengthSq()>.003));
     const firstContact=newTouch&&this._untouched;
-    const drive=this._surface.dot(this._normal),movement=foot.locomotionVelocity;
-    const localDrive=drive-(movement?Math.max(0,this._normal.dot(movement)):0);
+    const movement=foot.locomotionVelocity;
+    let drive=this._surface.dot(this._normal);
+    let localDrive=drive-(movement?Math.max(0,this._normal.dot(movement)):0);
     const dragLaunch=this.drag.canLaunch(f.id,this.time,localDrive,approach);
     const strikeContact=newTouch||dragLaunch;
     let event;
@@ -816,10 +896,18 @@ class FootballPhysics {
       else b.position.addScaledVector(this._normal, penetration + .0001);
     }
     const surfaceSpeed=this._surface.length();
-    const strikeInstep=strikeContact&&f.contactPart==='boot'?instep:0;
+    const bootStrike=strikeContact&&f.contactPart==='boot';
+    const grounded=bootStrike?1-this.smoothContactBlend((clearance-.004)/.03):0;
     const runBonus=foot.runBonusVelocity;
     const held=this.heldDrag;
     const continuing=state.strikeUntil>this.time;
+    const activeBoot=newTouch&&bootStrike&&!continuing;
+    const normal=activeBoot?this.strikeContactNormal(this._surface,movement,approach,b.velocity):this._normal;
+    if(normal!==this._normal){
+      drive=this._surface.dot(normal);
+      localDrive=drive-(movement?Math.max(0,normal.dot(movement)):0);
+      approach=drive-b.velocity.dot(normal);
+    }
     const strikeAttempt=strikeContact&&!continuing&&f.contactPart==='boot'&&drive>2.2&&drive>approach*.65&&localDrive>2.2;
     const sampleRun=(held||strikeAttempt)&&this.runUpLimit!==Infinity&&movement&&runBonus&&
       (runBonus.lengthSq()>1e-10||held?.compareRun);
@@ -827,7 +915,7 @@ class FootballPhysics {
       this._regularRunBall.velocity.copy(b.velocity);this._regularRunBall.spin.copy(b.spin);
       if(held?.compareRun){this._regularRunBall.velocity.sub(this._heldRunVelocity);this._regularRunBall.spin.sub(this._heldRunSpin);}
     }
-    const impulse=this.footImpact(b,this._surface,approach,surfaceSpeed,controlPunt,liftRestore,strikeInstep,grounded,dt);
+    const impulse=this.footImpact(b,this._surface,approach,surfaceSpeed,controlPunt,liftRestore,instep,grounded,dt,normal);
     if(state.correctDirection&&impulse>0){
       const speed=b.velocity.length();b.velocity.copy(state.releaseDirection).multiplyScalar(speed);
     }
@@ -839,9 +927,11 @@ class FootballPhysics {
       // A held drag keeps the difference through its accelerating follow-through.
       const regular=this._regularRunBall,surface=this.footSurfaceVelocity(f,this._point,this._regularRunSurface,runBonus);
       const run=this._regularRunMotion.subVectors(movement,runBonus);
-      regularDrive=surface.dot(this._normal);regularApproach=regularDrive-regular.velocity.dot(this._normal);
+      const geometricApproach=surface.dot(this._normal)-regular.velocity.dot(this._normal);
+      const regularNormal=activeBoot?this.strikeContactNormal(surface,run,geometricApproach,regular.velocity):this._normal;
+      regularDrive=surface.dot(regularNormal);regularApproach=regularDrive-regular.velocity.dot(regularNormal);
       const punt=this.controlledPunt(f,surface,run,clearance);
-      regularImpulse=this.footImpact(regular,surface,regularApproach,surface.length(),punt,liftRestore,strikeInstep,grounded,dt);
+      regularImpulse=this.footImpact(regular,surface,regularApproach,surface.length(),punt,liftRestore,instep,grounded,dt,regularNormal);
       if(state.correctDirection&&regularImpulse>0){
         const speed=regular.velocity.length();regular.velocity.copy(state.releaseDirection).multiplyScalar(speed);
       }
@@ -855,6 +945,8 @@ class FootballPhysics {
     // impact; it must not gain a new upward direction at that later overlap.
     if (strike) {
       const launchSpeed = b.velocity.length();
+      state.wrapSpin=0;
+      this.recordWrap(f);
       if(!event){
         this.redirectPlayerShot('foot');
         event={type:'touch',footId:f.id,time:this.time,speed:Math.max(0,approach),continuedContact:true,
@@ -894,6 +986,7 @@ class FootballPhysics {
         this.finishLaunch(state,downward,ceiling,PLAYER_SHOT_POWER*dragScale,regular);
       }
     }
+    if(!strike&&held?.state===state)this.recordWrap(f);
     const speedSq=b.velocity.lengthSq();
     if(!this.heldDrag && state.contact && !event?.shot && !continuing && f.contactPart==='boot' && clearance<.24 && speedSq<8**2){
       this.drag.observe(f.id,this.time,b.position,this._footCenter,

@@ -3,7 +3,6 @@ import { FB, OPEN_OAK } from '../config.js';
 
 const PITCH_PAINT = Object.freeze({lineWidth:.115, minimumPixels:.45, centreRadius:9.15,
   penaltyDepth:FB.penaltyDepth, goalAreaDepth:FB.goalAreaDepth, penaltySpot:11, cornerRadius:1});
-const GOAL_TURF_MARGIN = 1; // metres of match turf around the posts and back net
 
 // The first seven metres past the touchlines and the attacking goal stay fully lit.
 function perimeterFloodlight(x, z) {
@@ -135,8 +134,9 @@ function applyPitchPaint(material,runoffMap) {
   const horizon={value:new FT.Color(0x000000)};
   const extent={value:new FT.Vector2(FB.halfWidth, FB.halfLength)};
   const goalHalf={value:FB.goalWidth*.5};
-  const goalTurfExtent={value:new FT.Vector2(FB.goalWidth*.5+2*FB.postRadius+GOAL_TURF_MARGIN,
-    FB.halfLength+FB.goalDepth+GOAL_TURF_MARGIN)};
+  // The ground anchors of each side net run through the centre of its post.
+  const goalTurfExtent={value:new FT.Vector2(FB.goalWidth*.5+FB.postRadius,
+    FB.halfLength+FB.goalDepth)};
   const trainingLamp={value:0};
   const groundPresent={value:0};
   material.onBeforeCompile=shader=>{
