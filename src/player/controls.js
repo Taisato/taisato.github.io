@@ -573,6 +573,21 @@ class FootballControls {
     const shin=this.shapeClearance(ball.position,ankle,hand.frameTargetShinOrientation,foot.shinOrientation,foot.shinContactShape.bounds,reach);
     return Math.min(boot,shin)-translation-ball.radius;
   }
+  overlapsBallAtStepStart(foot,ball,skin){
+    const r=ball.radius+skin;
+    const point=this.temp.subVectors(ball.position,foot.previous)
+      .applyQuaternion(this.shinQ.copy(foot.previousOrientation).invert());
+    if(!foot.contactShape){
+      point.z-=footballClamp(point.z,-foot.halfLength,foot.halfLength);
+      return point.lengthSq()<=(r+foot.radius)**2;
+    }
+    point.add(foot.contactOffset);
+    if(foot.contactShape.query(point,this.temp2,this.footAxis,r)<=r)return true;
+    if(!foot.shinContactShape)return false;
+    point.subVectors(ball.position,foot.previousAnklePosition)
+      .applyQuaternion(this.shinQ.copy(foot.previousShinOrientation).invert());
+    return foot.shinContactShape.query(point,this.temp2,this.footAxis,r)<=r;
+  }
   shapeClearance(point,ankle,target,solved,bounds,reach){
     const local=this.temp.copy(point).sub(ankle).applyQuaternion(this.shinQ.copy(target).invert());
     const {min,max}=bounds;

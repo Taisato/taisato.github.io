@@ -34,6 +34,7 @@ import { warmImpactRendering } from "./render/impact-warmup.js";
 const PRACTICE_STORAGE = 'first-touch.practice-abilities.v1';
 const HEAVY_WIND_SCORE = 50;
 const FULL_HEAVY_VOLUME_SCORE = 60;
+const CHANCE_KICK_DELAY = .5;
 const practiceKey=epoch=>epoch?PRACTICE_STORAGE+'.'+epoch:PRACTICE_STORAGE;
 function readPracticeLevels(highScore,epoch,extraTreeIds) {
   try {
@@ -79,9 +80,10 @@ class FootballApp {
     this.soundtrack=new FootballSoundtrack({epoch:this.progressEpoch,onLibrary:()=>this.syncTrackLibrary(),onTrack:title=>{
       this.menuPages.setNowPlaying(title);this.interface.setNowPlaying(title);
     }});
-    this.mode='challenge';
+    this.mode=this.entryMode;
     const {highScore,extraTreeIds}=this.progression;
     this.challenge=new FootballChallenge({highScore,extraTreeIds});this.pendingChance=null;
+    this.chanceBootsToClear=new Set();this.chanceBallFeet=[];
     this.victoryPending=false;
     this.practice=new FootballChallenge({drafts:false,highScore,extraTreeIds});
     this.practiceLevels=readPracticeLevels(highScore,this.progressEpoch,extraTreeIds);
@@ -267,6 +269,9 @@ class FootballApp {
     this.soundtrack.gesture();
   };
   resize(){const w=window.innerWidth||1280,h=window.innerHeight||720;this.renderer.setSize(w,h);this.camera.aspect=w/h;this.camera.updateProjectionMatrix();}
+  // A fresh install opens with a run. After a reset, wait for the player to
+  // start their first run in the new save, including if they leave VR first.
+  get entryMode(){return this.progressEpoch>0&&this.soundtrack.firstVisit?'freeroam':'challenge';}
   get activeRules(){return this.mode==='challenge'?this.challenge:this.hasPracticeAbilities&&this.practice.active?this.practice:null;}
   get snapshot(){
     const rules=this.activeRules;
@@ -433,15 +438,17 @@ class FootballApp {
       this.practice.stop();this.practice.setPracticeBuild(this.practiceLevels);
       this.abilitySwitcher.setLevels(this.practiceLevels);
       this.interface.setAbilityLevels(this.practiceLevels);
-      if(this.active&&this.mode==='challenge'){
+      const leavingRun=this.mode==='challenge';
+      this.mode='freeroam';
+      if(this.active&&leavingRun){
         const menu=this.menu,page=this.menuPage,category=this.menuPages.category;
-        this.restart();
-        if(menu){this.setMenu(true);this.setMenuPage(page,false,category);}
+        this.start({whistle:false});
+        if(menu){this.setMenu(true);this.setMenuPage(page==='recap'?'main':page,false,category);}
       }else if(this.active){
         this.hud.resetScore();this.keeperBlood.clear();this.goalkeeper.reset();
         if(this.hasPracticeAbilities)this.practice.practiceBall(this.practiceLevels);
         this.applyChallengeEffects();
-      }
+      }else this.applyModeSky();
     }
     this.soundtrack.setLibraryUnlocked(this.progression.allUnlocked);
     this.menuPages.setHighScore(highScore);
@@ -598,7 +605,7 @@ class FootballApp {
       this.reference=this.renderer.xr.getReferenceSpace();this.reference?.addEventListener('reset',this.onReferenceReset);
       this.controls.calibrationHeadsetFloorAvailable=!!this.reference;
       this.controls.setDesktop(false);this.active=true;this.paused=false;this.lastTime=0;
-      this.mode='challenge';this.start({whistle:false});this.onXRVisibility();
+      this.mode=this.entryMode;this.start({whistle:false});this.onXRVisibility();
       this.renderer.xr.setAnimationLoop(this.frame);
     }catch(error){
       if(this.session===session)this.onSessionEnd();
@@ -774,6 +781,8 @@ class FootballApp {
     this.spawnPoint.set(chance.player.x,0,chance.player.z);this.controls.place(this.spawnPoint,chance.yaw);
     this.spawnPoint.set(chance.ball.x,chance.ball.y,chance.ball.z);
     this.audio.resetBall();this.physics.reset(this.spawnPoint);
+    this.chanceKickAfter=this.lastTime?this.lastTime+CHANCE_KICK_DELAY:null;
+    for(const foot of this.controls.feet)this.chanceBootsToClear.add(foot);
     this.goalkeeper.setDifficulty(chance.difficulty);this.resetChanceKeeper();
     // Automatic chances advance after this frame's feet were prepared. Move
     // the scene-root leg meshes now, then seed zero-motion contact histories
@@ -952,6 +961,24 @@ class FootballApp {
     }
     return feet;
   }
+  playableChanceFeet(feet,stepStart) {
+    if(this.mode!=='challenge'||!this.chanceBootsToClear.size)return feet;
+    const available=this.chanceBallFeet;
+    available.length=0;
+    this.chanceKickAfter??=stepStart+CHANCE_KICK_DELAY;
+    if(stepStart+1e-8<this.chanceKickAfter)return available;
+    for(const foot of feet){
+      if(!foot.enabled)continue;
+      if(this.chanceBootsToClear.has(foot)){
+        // A boot still inside the ball when the timer expires must withdraw
+        // before it can kick. The other foot can play immediately.
+        if(this.controls.overlapsBallAtStepStart(foot,this.physics.ball,this.physics.config.contactSkin))continue;
+        this.chanceBootsToClear.delete(foot);
+      }
+      available.push(foot);
+    }
+    return available;
+  }
   clearXREntry() {
     this.entryAudio?.stop();
     this.entryAudio=null;
@@ -1075,6 +1102,7 @@ class FootballApp {
           const sampleAlpha=simulationDt>0?footballClamp(((step+1)*FB.fixedStep-oldAccumulator)/simulationDt,0,1):1;
           const sampleTime=sampleAlpha*inputDt,elapsed=sampleTime-previousSampleTime;
           const inputRate=elapsed>0&&Math.abs(elapsed-FB.fixedStep)>1e-9?FB.fixedStep/elapsed:1;
+          const stepStart=now-inputDt+previousSampleTime;
           previousSampleTime=sampleTime;
           const feet=this.simulationFeet(sampleAlpha,inputRate);
           const canPlayBall=!playBlocked&&!roundResult;
@@ -1093,7 +1121,8 @@ class FootballApp {
           if(props)props.step(FB.fixedStep,canPlayBall?this.controls.headWorld:null,canPlayBall?feet:null,
             canPlayBall?this.goalkeeper.playerContact.body:null);
           const observeMotion=rules?this.observeChallengeMotion:this.observeFreeroamMotion;
-          this.physics.step(FB.fixedStep,feet,this.goalkeeper,this.nets,
+          const ballFeet=this.playableChanceFeet(feet,stepStart);
+          this.physics.step(FB.fixedStep,ballFeet,this.goalkeeper,this.nets,
             !roundResult&&!this.rewardActive?observeMotion:null,props);
           for(const event of this.physics.events)this.handleEvent(event);
           this.shotTrail.record(this.physics.ball.position);

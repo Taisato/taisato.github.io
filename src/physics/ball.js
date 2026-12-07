@@ -631,13 +631,30 @@ class FootballPhysics {
     return this.config.footLiftRestoration*below*(1-(1-rising)*(1-descending));
   }
 
-  strikeContactNormal(surface, movement, approach, ballVelocity) {
+  strikeContactNormal(surface, movement, approach, ballVelocity, foot) {
     const n=this._normal;
-    if(approach<=0||Math.abs(n.y)>.65)return n;
+    if(approach<=0||n.y<-.65)return n;
     const dx=surface.x-(movement?.x??0),dz=surface.z-(movement?.z??0);
     const speed=Math.hypot(dx,dz);
     if(speed<=3.8)return n;
     const incidence=(dx*n.x+dz*n.z)/speed;
+    if(n.y>.65){
+      // When the boot sweeps under the ball the laces compress a patch that
+      // rolls towards the toe. The initial geometric normal alone points
+      // almost straight up and transfers very little of that forward stroke.
+      const top=this._axis.set(0,1,0).applyQuaternion(foot.orientation).dot(n);
+      if(top<=.55||incidence<=-.20)return n;
+      const rise=surface.y-(movement?.y??0);
+      const closure=dx*n.x+dz*n.z+rise*n.y;
+      const relative=((surface.x-ballVelocity.x)*dx+(surface.z-ballVelocity.z)*dz)/speed;
+      const loaded=this.smoothContactBlend((closure-.15)/1.8);
+      const drive=this.smoothContactBlend((speed-3.8)/3)*this.smoothContactBlend((relative-1)/3);
+      const forward=this.smoothContactBlend((speed/Math.max(1,Math.abs(rise))-.65)/.95);
+      const face=this.smoothContactBlend((n.y-.65)/.28)*this.smoothContactBlend((top-.55)/.30);
+      const roll=.75*loaded*drive*forward*face*this.smoothContactBlend((incidence+.20)/.20);
+      if(roll===0)return n;
+      return this._strikeNormal.set(n.x+roll*dx/speed,n.y,n.z+roll*dz/speed).normalize();
+    }
     if(incidence<=.045||incidence>=.86)return n;
     const sideSlip=Math.abs(dx*n.z-dz*n.x)/speed;
     if(sideSlip<=.15)return n;
@@ -902,7 +919,7 @@ class FootballPhysics {
     const held=this.heldDrag;
     const continuing=state.strikeUntil>this.time;
     const activeBoot=newTouch&&bootStrike&&!continuing;
-    const normal=activeBoot?this.strikeContactNormal(this._surface,movement,approach,b.velocity):this._normal;
+    const normal=activeBoot?this.strikeContactNormal(this._surface,movement,approach,b.velocity,f):this._normal;
     if(normal!==this._normal){
       drive=this._surface.dot(normal);
       localDrive=drive-(movement?Math.max(0,normal.dot(movement)):0);
@@ -928,7 +945,7 @@ class FootballPhysics {
       const regular=this._regularRunBall,surface=this.footSurfaceVelocity(f,this._point,this._regularRunSurface,runBonus);
       const run=this._regularRunMotion.subVectors(movement,runBonus);
       const geometricApproach=surface.dot(this._normal)-regular.velocity.dot(this._normal);
-      const regularNormal=activeBoot?this.strikeContactNormal(surface,run,geometricApproach,regular.velocity):this._normal;
+      const regularNormal=activeBoot?this.strikeContactNormal(surface,run,geometricApproach,regular.velocity,f):this._normal;
       regularDrive=surface.dot(regularNormal);regularApproach=regularDrive-regular.velocity.dot(regularNormal);
       const punt=this.controlledPunt(f,surface,run,clearance);
       regularImpulse=this.footImpact(regular,surface,regularApproach,surface.length(),punt,liftRestore,instep,grounded,dt,regularNormal);

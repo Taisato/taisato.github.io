@@ -7,7 +7,7 @@ const TRACKS = {
   hallaway:     {name:'Hallaway',     db:4},
   chaft:        {name:'Chaft',        db:1.5},
   mellowdy:     {name:'Mellowdy',     db:5},
-  singularity:  {name:'Singularity',  db:6},
+  singularity:  {name:'Singularity',  db:6, file:'singularity.mp3'},
   'golden-goal':{name:'Golden Goal',  db:1},
   vincortious:  {name:'Vincortious',  db:-8.5},
   deepending:   {name:'Deepending',   db:1.5}
@@ -21,7 +21,8 @@ const soundtrackStorageKey=epoch=>'first-touch.soundtrack.v1'+(epoch?'.'+epoch:'
 const freshProgress=()=>({entered:false,opening:false,hallaway:false,completed:false,wait:FIRST_INTERLUDE});
 function trackURL(id){
   const moduleURL=new URL(import.meta.url);
-  const url=new URL('../../assets/music/'+id+'.ogg',moduleURL);
+  const file=TRACKS[id].file??id+'.ogg';
+  const url=new URL('../../assets/music/'+file,moduleURL);
   url.search=moduleURL.search;return url.href;
 }
 function trackVolume(id,percent){return percent/100*MIX_HEADROOM*10**(TRACKS[id].db/20);}
