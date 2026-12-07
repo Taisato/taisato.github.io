@@ -39,7 +39,7 @@ To recalibrate your floor and playing stance, open **Settings → Gameplay → C
 | Wind strength (Freeroam) | 0%–100% in steps of 10% | 0% |
 | Wind sound (Freeroam) | Normal / Heavy | Normal |
 | Sky (Freeroam) | Blue, Amber, Violet, Jade, Crimson, Turquoise, Gold, Indigo, Rose, Lime | Blue |
-| Surroundings (Freeroam) | Open pitch, Woodland, Pine ground, Forest outpost | Open pitch |
+| Surroundings (Freeroam) | Open pitch, Woodland, Forest outpost, Pine ground, Twin stands, Pavilion ground, Corner stand, Grandstand | Open pitch |
 
 **Graphics → VR resolution** applies immediately, including during a run. On Quest 3, Full requests an eye buffer large enough to cover the panel in both dimensions while preserving the browser’s eye aspect ratio. A 1680 × 1760 recommendation gives a target of approximately 2108 × 2208 per eye. A larger native size reported by the browser takes priority. If the browser limits its output, the game renders at the higher scene resolution and scales it to the granted buffer. Graphics shows the measured scene dimensions and adds an **XR output** line when those sizes differ. At 70%, the scene uses 70% of the full width and height. The browser saves your preferences when local storage is available.
 
@@ -130,8 +130,8 @@ The ten starting trees are listed below.
 | Tree | Phase I | Phase II | Phase III |
 | --- | --- | --- | --- |
 | First-Time Finish | Score with a genuine strike on first contact to add one goal. | First-touch shots gain 25% shot power. | A first-touch goal banks one same-spot retry without losing a life. You can hold one retry at a time. |
-| Double From Distance | Score from outside the penalty area to add one goal. | Shots struck from outside the penalty area launch with 10% more forward pace. | Score from 23 m or farther to bank a same-spot retry for an outside shot that goes straight out. |
-| Wanna see a right curve? | Add 25% sideways curve to spinning shots. | Increase the curve bonus to 50%. | Low curlers retain their sidespin on the first bounce. |
+| Double From Distance | Score from outside the penalty area to add one goal. | Shots struck from outside the penalty area launch with 25% more forward pace. | Score from 23 m or farther to bank a same-spot retry for an outside shot that goes straight out. |
+| Wanna see a right curve? | Amplify the natural sideways bend of every shot by 25%. | Increase the bonus to 50% in total. | Low curlers retain their sidespin on the first bounce. |
 | Grass Cutter | Firm ground shots have up to 40% less rolling resistance. | Increase the rolling resistance reduction to 55%. | Drive a knee-high ball downward to activate the bonus on landing. |
 | Volley Boost | Airborne strikes gain 25% shot strength. | Keep the volley bonus for 0.25 s after a bounce. | Downward volleys retain more forward pace. |
 | Woodwork Credit | The first post or bar hit each chance refunds one touch. | A shot out directly off the frame costs a life but carries one touch to the next chance. | A goal scored off a post or the crossbar adds one goal. |

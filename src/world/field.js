@@ -3,7 +3,7 @@ import { FB, EXPLORE_LIMITS, SURROUNDINGS_OPTIONS } from "../config.js";
 import { FootballPlayerVisuals } from "../player/visuals.js";
 import { applyPitchPaint, PITCH_PAINT, perimeterFloodlight, pitchFloodlight, runoffOpacity } from "../render/markings.js";
 import { makeGoalMap, makeTurfMap, makeRunoffMap, TURF_TILE_METRES } from "../render/pitch-surfaces.js";
-import { createOpenGround, createPracticeGround, createPineGround, createOutpostGround, createTerraceGrounds } from "./practice-ground.js";
+import { createOpenGround, createPracticeGround, createPineGround, createOutpostGround, createTerraceGrounds, createGrandstand } from "./practice-ground.js";
 import {SurroundingCollisions} from '../physics/surrounding-collisions.js';
 
 /* Floodlit full-size training pitch, reconstructed from the supplied reference. Units: metres. */
@@ -67,26 +67,34 @@ class FootballField {
     this.practiceGround = createPracticeGround(this);
     this.pineGround = createPineGround(this);
     this.outpostGround = createOutpostGround(this,this.pineGround.children[0]);
-    this.terraceGrounds = createTerraceGrounds(this,SURROUNDINGS_OPTIONS.filter(option=>option.stage>=4));
+    this.terraceGrounds = createTerraceGrounds(this,SURROUNDINGS_OPTIONS.filter(option=>option.stage>=4&&option.stage<=6));
     this.stageGrounds = [this.practiceGround,this.outpostGround,this.pineGround,...this.terraceGrounds];
     this.activeGround = null;
     this.surroundings = null;
     this.collisionCache = new WeakMap();
-    for (const ground of [this.openGround,...this.stageGrounds]) {
-      ground.visible = false;
-      const collider = new SurroundingCollisions(ground);
-      collider.openPitch = ground === this.openGround;
-      this.collisionCache.set(ground,collider);
-      ground.traverse(mesh => {
-        if (!mesh.isMesh) return;
-        this.geometry(mesh.geometry);
-        this.material(mesh.material);
-        if (mesh.material.map) this.textures.add(mesh.material.map);
-      });
-    }
+    for (const ground of [this.openGround,...this.stageGrounds]) this.prepareGround(ground);
+  }
+
+  prepareGround(ground) {
+    ground.visible = false;
+    const collider = new SurroundingCollisions(ground);
+    collider.openPitch = ground === this.openGround;
+    this.collisionCache.set(ground,collider);
+    ground.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      this.geometry(mesh.geometry);
+      this.material(mesh.material);
+      if (mesh.material.map) this.textures.add(mesh.material.map);
+    });
+    return collider;
   }
 
   setPracticeGroundStage(stage) {
+    if(stage===7&&!this.stageGrounds[6]){
+      const ground=createGrandstand(this);
+      this.prepareGround(ground).fullWidthAtZ=-8;
+      this.stageGrounds[6]=ground;
+    }
     const next = stage < 0 ? null : (this.stageGrounds[stage-1] ?? this.openGround);
     if (this.activeGround === next) return false;
     if (this.activeGround) {

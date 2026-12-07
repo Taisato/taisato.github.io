@@ -11,13 +11,16 @@ import {buildPineFacilities} from './pine-facilities.js';
 import {buildPineFenceFrame,createFenceFabric} from './pine-fence.js';
 import {buildOutpostForest} from './outpost-forest.js';
 import {buildOutpostBuildings} from './outpost-buildings.js';
-import {buildBeaconTower,createOutpostHalos} from './outpost-tower.js';
-import {buildTerraceLayout} from './terrace-layout.js';
+import {buildBeaconTower,createOutpostHalos,createSceneryHalos} from './outpost-tower.js';
+import {apron,buildTerraceLayout,grandstandWings} from './terrace-layout.js';
+import {buildGrandstandDecks} from './grandstand-decks.js';
+import {buildGrandstandCorner} from './grandstand-corners.js';
+import {buildGrandstandRoof} from './grandstand-roof.js';
 import {buildTerraceVerge,buildTerraceMast,createTerraceHalos} from './terrace-verge.js';
 
 // Each facet stores its response to the fixed pitch lights. A sky change only
 // changes their colours. All opaque finishes share a single draw.
-function makeGround(field,name,build,hasLamps=false) {
+function makeGround(field,name,build,hasLamps=false,fadeAtHalfway=false) {
   // Author into fixed-size typed pages. A large stand contains over 70,000
   // vertices; growing separate JS number arrays for each channel makes many
   // transient copies before their final WebGL buffers can be uploaded.
@@ -91,8 +94,9 @@ function makeGround(field,name,build,hasLamps=false) {
       page.finishStyle[2*i]=style.channel;page.finishStyle[2*i+1]=style.gain;
       const rgb=localTint===undefined?faceTint:linearTint(localTint);
       const t=tintSize*i;
-      page.tint[t]=Math.round(rgb[0]*shade);page.tint[t+1]=Math.round(rgb[1]*shade);
-      page.tint[t+2]=Math.round(rgb[2]*shade);
+      const exposure=fadeAtHalfway?shade*grandstandFade(z):shade;
+      page.tint[t]=Math.round(rgb[0]*exposure);page.tint[t+1]=Math.round(rgb[1]*exposure);
+      page.tint[t+2]=Math.round(rgb[2]*exposure);
       if(hasLamps)page.tint[t+3]=Math.round((1-selfLit)*65535);
       const spill=perimeterFloodlight(x,z);
       const l=4*i;
@@ -244,4 +248,29 @@ export function createTerraceGrounds(field,options){
     ground.add(stands,createTerraceHalos(lamps));
     return ground;
   });
+}
+
+function grandstandFade(z){
+  const t=Math.max(0,Math.min(1,(-z-8)/15));
+  return .015+.985*t*t*(3-2*t);
+}
+
+export function createGrandstand(field){
+  const lamps=[];
+  const wings=grandstandWings().map((modules,i)=>makeGround(field,'Grandstand wing '+i,builder=>{
+    for(const section of modules){
+      apron(builder,section,13);
+      if(section.cornerAtRight===undefined)buildGrandstandDecks(builder,section);
+      else buildGrandstandCorner(builder,section);
+      buildGrandstandRoof(builder,section,lamps);
+    }
+  },true,true));
+  const [ground,...sections]=wings;
+  ground.name='Grandstand';
+  for(const mesh of sections){mesh.userData.surface='scenery';ground.add(mesh);}
+  ground.add(createSceneryHalos('Grandstand floodlights',halo=>{
+    for(const {position,direction,width} of lamps)
+      halo(position,width*1.10,0xffefd5,.16*grandstandFade(position[2]),direction);
+  }));
+  return ground;
 }

@@ -4,7 +4,7 @@ import {EXPLORE_LIMITS,FB,footballClamp,openPitchWestLimit} from '../config.js';
 const BODY_RADIUS=.22;
 const MAX_STEP=.25;
 const onApron=(x,z)=>Math.abs(x)<=37&&z>=-55;
-const sideLimit=z=>FB.halfWidth+5+(EXPLORE_LIMITS.halfWidth-FB.halfWidth-5)*footballClamp((-z-2)/18,0,1);
+const sideLimit=(z,fullWidthAtZ=-20)=>FB.halfWidth+5+(EXPLORE_LIMITS.halfWidth-FB.halfWidth-5)*footballClamp((z+2)/(fullWidthAtZ+2),0,1);
 
 // Keep the virtual floor separate from the headset's measured local floor.
 // The position tracks the last accepted body centre, including room-scale steps.
@@ -37,7 +37,7 @@ export class PitchWalk {
     const back=openPitch?-FB.halfLength-5:EXPLORE_LIMITS.backZ;
     z=footballClamp(z,back,FB.halfLength+5);
     // Let the side boundaries taper back to the original width near halfway.
-    const side=openPitch?FB.halfWidth+5:sideLimit(z);
+    const side=openPitch?FB.halfWidth+5:sideLimit(z,this.collider?.fullWidthAtZ);
     x=footballClamp(x,openPitch?openPitchWestLimit(z):-side,side);
     const dx=x-this.x,dz=z-this.z;
     if(dx*dx+dz*dz<1e-14)return;
@@ -50,7 +50,7 @@ export class PitchWalk {
     for(let i=0;i<count;i++)this.slide(dx/count,dz/count,headHeight);
     // Glancing off an angled surface can send the slide beyond either cap.
     const boundedZ=footballClamp(this.z,back,FB.halfLength+5);
-    const width=openPitch?FB.halfWidth+5:sideLimit(boundedZ);
+    const width=openPitch?FB.halfWidth+5:sideLimit(boundedZ,this.collider?.fullWidthAtZ);
     const boundedX=footballClamp(this.x,openPitch?openPitchWestLimit(boundedZ):-width,width);
     if(boundedX!==this.x||boundedZ!==this.z){
       this.x=boundedX;this.z=boundedZ;this.floor=this.floorAt(this.x,this.z);

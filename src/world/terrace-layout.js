@@ -1,4 +1,5 @@
 import {buildCoveredStand,standDepth} from './covered-stand.js';
+import {towerDimensions} from './grandstand-corners.js';
 import {box} from './pine-facilities.js';
 
 // Each pair is an x/z coordinate at the front of a stand, running from the
@@ -44,8 +45,8 @@ function stands(stage){
   return joints.slice(1).map((b,i)=>stand(joints[i],b,4,i<5?'red':'blue',joints[i-1],joints[i+2]));
 }
 
-function apron(builder,module){
-  const {point:p,width:w,rows}=module,back=standDepth(rows);
+export function apron(builder,module,back=standDepth(module.rows)){
+  const {point:p,width:w}=module;
   builder.surface('structure');builder.finish('concrete');
   // Flat outside concourses have the same finish as the cast treads. Cross
   // joints run across each strip; their tops are the actual walkable surface.
@@ -60,7 +61,7 @@ function apron(builder,module){
   }
   pave(-w/2,w/2,-1.45,.005,.023,.064,0x737b70,2.4);
   pave(-w/2,w/2,back+.015,back+1.12,.041,.018,0x5a655d,2.6);
-  pave(-.76,.76,-2.96,-1.45,.012,.023,0x777e70,2.0);
+  if(module.cornerAtRight===undefined)pave(-.76,.76,-2.96,-1.45,.012,.023,0x777e70,2.0);
 }
 
 // Mesh rails, removable kickboards and gates are built into the same opaque
@@ -137,4 +138,24 @@ export function buildTerraceLayout(builder,stage,lamps=[]){
     buildCoveredStand(builder,{...module,lamps});
   }
   perimeter(builder,modules);
+}
+
+// The seating banks stay rectangular through their full depth. Only the two
+// faces of a square corner tower share a mitre, hidden inside the tower.
+export function grandstandWings(){
+  const side=40.8,endZ=-59.5,tower=towerDimensions.width,endBank=side-tower;
+  const sideEnds=[-8,-21.8,-35.6,-46,endZ+tower];
+  const joints=[...sideEnds.map(z=>[side,z]),[side,endZ],
+    [endBank,endZ],[endBank/2,endZ],[0,endZ],[-endBank/2,endZ],[-endBank,endZ],
+    [-side,endZ],...sideEnds.slice().reverse().map(z=>[-side,z])];
+  const isCorner=([x,z])=>Math.abs(x)===side&&z===endZ;
+  const modules=joints.slice(1).map((b,i)=>{
+    const a=joints[i],colour=a[1]===b[1]?'red':'blue';
+    const section=stand(a,b,10,colour,joints[i-1],joints[i+2]);
+    if(isCorner(a)||isCorner(b))section.cornerAtRight=isCorner(b);
+    return section;
+  });
+  const sideBays=sideEnds.length-1,goalStart=sideBays+2,goalEnd=modules.length-goalStart;
+  return [modules.slice(0,sideBays),modules.slice(sideBays,goalStart),modules.slice(goalStart,goalEnd),
+    modules.slice(goalEnd,goalEnd+2),modules.slice(goalEnd+2)];
 }

@@ -125,6 +125,7 @@ class FootballPhysics {
     this.volleyBounceGrace = bonus(effects?.volleyBounceGrace);
     this.volleyDriven = effects?.volleyDriven > 0;
     this.baseCurve = multiplier(effects?.curve);
+    this.shotCurveBonus = bonus(effects?.shotCurveBonus);
     this.techniques.configure(effects);
     this.setShotFoot(this.shotFoot, this.switchShot, this.farPostShot);
     this.ball.shotSurface.configure(effects);
@@ -141,6 +142,7 @@ class FootballPhysics {
     this.switchShot = switchShot;
     this.farPostShot = farPostShot;
     const effects = this.techniques.effects;
+    this.ball.shotCurveScale = footId == null ? 1 : 1 + this.shotCurveBonus;
     this.ball.curveMultiplier = this.baseCurve + (footId === 'left' ? this.leftFootCurve : 0) +
       (switchShot ? effects?.switchCurve || 0 : 0) + (farPostShot ? effects?.farCurve || 0 : 0);
   }
@@ -468,6 +470,22 @@ class FootballPhysics {
       this._cross.x += boost * flow.z;
       this._cross.z -= boost * flow.x;
     }
+    if (b.shotCurveScale > 1) {
+      // Isolate the signed Magnus force across the shot's horizontal heading.
+      // A tilted spin axis can bend a climbing or dipping shot even with no yaw spin.
+      const {x,z} = b.velocity;
+      const planarSpeedSq = x*x + z*z;
+      const extra = b.shotCurveScale - 1;
+      if (planarSpeedSq > 1e-12) {
+        const side = extra * (this._cross.x*z - this._cross.z*x) / planarSpeedSq;
+        this._cross.x += side*z;
+        this._cross.z -= side*x;
+      } else {
+        // For a vertical strike any horizontal Magnus force is sideways.
+        this._cross.x *= b.shotCurveScale;
+        this._cross.z *= b.shotCurveScale;
+      }
+    }
     b.velocity.addScaledVector(this._cross, dt);
     const retention = 1 / (1 + drag * speed * dt);
     b.velocity.multiplyScalar(retention);
@@ -483,6 +501,7 @@ class FootballPhysics {
     b.velocity.copy(source.velocity);
     b.spin.copy(source.spin);
     b.curveMultiplier = source.curveMultiplier ?? 1;
+    b.shotCurveScale = source.shotCurveScale ?? 1;
     b.curvePace = source.curvePace ?? 1;
     b.windX = source.windX ?? 0;
     b.fromPlayerShot = source.fromPlayerShot === true;

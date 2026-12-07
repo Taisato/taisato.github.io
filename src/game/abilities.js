@@ -8,12 +8,12 @@ const THREE_TOUCH_TREES = Object.freeze([
   ]],
   ['double-from-distance', 'Double From Distance', [
     ['Score from outside the penalty area to add one goal.', {doubleFromDistance: 1}],
-    ['Shots from outside the penalty area gain 10% forward pace.', {outsideShotPace: .10}],
+    ['Shots from outside the penalty area gain 25% forward pace.', {outsideShotPace: .25}],
     ['Score from 23 m or farther to bank a retry for an outside shot that goes straight out.', {distanceProtection: 1}]
   ]],
   ['bend-it', 'Wanna see a right curve?', [
-    ['Add 25% sideways curve to spinning shots.', {curve: .25}],
-    ['Increase the curve bonus to 50%.', {curve: .25}],
+    ['Amplify the natural sideways bend of every shot by 25%.', {shotCurveBonus: .25}],
+    ['Amplify the natural sideways bend of every shot by 50% in total.', {shotCurveBonus: .25}],
     ['Low curlers retain their sidespin on the first bounce.', {lowCurveBounce: 1}]
   ]],
   ['grass-cutter', 'Grass Cutter', [
@@ -134,7 +134,7 @@ const THREE_TOUCH_BASE_EFFECTS = Object.freeze({
   maxLives: 3, maxTouches: 3, keeperLevelOffset: 0, touchCooldown: .5,
   firstTimeFinish: 0, firstTouchStrength: 0, firstTouchRetry: 0,
   doubleFromDistance: 0, outsideShotPace: 0, distanceProtection: 0,
-  lowCurveBounce: 0, grassCutter: 0, grassAirLanding: 0, volleyBounceGrace: 0, volleyDriven: 0,
+  shotCurveBonus: 0, lowCurveBounce: 0, grassCutter: 0, grassAirLanding: 0, volleyBounceGrace: 0, volleyDriven: 0,
   woodworkCredit: 0, woodworkCarry: 0, woodworkGoal: 0, runUpCapBonus: 0, uncappedRunUp: 0,
   gentleTouchCooldown: 0, touchWindowStrength: 0,
   instepShotStrength: 0, instepVolleyPace: 0, instepVolleyGoal: 0,
