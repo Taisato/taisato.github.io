@@ -138,7 +138,7 @@ export function buildGrandstandCorner(builder,{point,width,color,cornerAtRight,a
     for(const [y,h,d] of galleries){
       const span=width+d;
       const cornerPoint=(u,v,z)=>point(u*width/span,v,z);
-      buildGalleryWindows(builder,cornerPoint,-span/2,span/2,y,h,d);
+      buildGalleryWindows(builder,cornerPoint,-span/2,span/2,y,h,d,{plainGlass:final});
     }
     if(final){set('structure','metal');wall(left,right,topY,wallTop,rear-.22,0x445661);}
     set('structure','concrete');

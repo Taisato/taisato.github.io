@@ -1,6 +1,6 @@
 // Recessed hospitality-suite glazing. The warm ceiling, dark furniture and
 // aluminium mullions all use the opaque stadium batch, including at a corner.
-export function buildGalleryWindows(builder,point,left,right,y,top,depth){
+export function buildGalleryWindows(builder,point,left,right,y,top,depth,{plainGlass=false}={}){
   const count=Math.max(2,Math.round((right-left)/2.15)),bay=(right-left)/count;
   const post=.065,pane=depth+.14,sill=y+.46,head=top-.23;
   const p=(u,h,d,shade=1,light=.16)=>[...point(u,h,d),shade,light];
@@ -26,6 +26,21 @@ export function buildGalleryWindows(builder,point,left,right,y,top,depth){
       quad(p(a,sill,d0),p(a,head,d0),p(a,head,d1),p(a,sill,d1),0x6a6b63);
     }
 
+    const glass=(u,stop,shade)=>[...point(u,stop[0],pane),shade,stop[2],stop[1]];
+    if(plainGlass){
+      // Flush glazing in the Finals galleries picks up the pitch below and
+      // warm soffit light above. All reflections are part of the pane itself.
+      builder.finish('none');
+      const span=head-sill;
+      const stops=[[sill,0x697b80,.39],[sill+span*.54,0x899691,.47],
+        [sill+span*.87,0xb5ab92,.62],[head,0x989789,.51]];
+      for(let j=1;j<stops.length;j++){
+        const low=stops[j-1],high=stops[j];
+        quad(glass(l,low,.96),glass(l,high,.96),glass(r,high,1),glass(r,low,1),low[1]);
+      }
+      continue;
+    }
+
     // The compressed view into the room has a cool lower reflection, a
     // honey-coloured ceiling and a shadow at the edge of each window bay.
     const bright=i%4!==2;
@@ -33,7 +48,6 @@ export function buildGalleryWindows(builder,point,left,right,y,top,depth){
       [head-.40,bright?0xa29378:0x777e79,bright?.55:.39],
       [head-.13,bright?0xc1aa83:0x92907d,bright?.64:.43],
       [head,0x786f60,.42]];
-    const glass=(u,stop,shade)=>[...point(u,stop[0],pane),shade,stop[2],stop[1]];
     builder.finish('none');
     for(let j=1;j<stops.length;j++){
       const a=stops[j-1],b=stops[j];

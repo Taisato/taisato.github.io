@@ -328,12 +328,12 @@ export function buildGrandstandDecks(builder,{width,point:sectionPoint,color,lef
     front(mid-w,mid+w,low+.017,lintel-.035,d,0xffdf9e,1);
   }
   function windows(l,r,base,top,d){
-    if(!curve){buildGalleryWindows(builder,point,l,r,base,top,d);return;}
+    if(!curve){buildGalleryWindows(builder,point,l,r,base,top,d,{plainGlass:final});return;}
     // Sample the real width at the glass. The shallow window reveals still
     // meet the sides of each tapered bay, including the last mullion.
     const left=curve.across(l,d),right=curve.across(r,d),scale=(r-l)/(right-left);
     const panePoint=(u,y,depth)=>point(l+(u-left)*scale,y,depth);
-    buildGalleryWindows(builder,panePoint,left,right,base,top,d);
+    buildGalleryWindows(builder,panePoint,left,right,base,top,d,{plainGlass:final});
   }
   if(arena){
     if(!tunnel)for(const [l,r] of banks)windows(l,r,LOWER_Y,GALLERY-.19,LOWER_WALL);

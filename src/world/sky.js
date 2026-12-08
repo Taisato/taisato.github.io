@@ -4,8 +4,11 @@ import { SKY_OPTIONS } from '../config.js';
 const SKY_VERTEX = `
 varying vec3 vWorldDirection;
 void main() {
-  vWorldDirection = (modelMatrix * vec4(position, 1.0)).xyz;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  // Both eyes see the same distant sky. Camera translation and the far
+  // clipping distance must not cut a hole in it from the upper galleries.
+  vWorldDirection = position;
+  vec4 clip = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
+  gl_Position = clip.xyww;
 }`;
 
 const SKY_FRAGMENT = `
@@ -69,7 +72,7 @@ vec3 surfaceAlbedo(vec3 normal) {
 }
 
 void main() {
-  vec3 ray = normalize(vWorldDirection - cameraPosition);
+  vec3 ray = normalize(vWorldDirection);
   float altitude = max(0.0, ray.y);
   float horizon = exp(-altitude * 5.5);
   vec3 color = mix(uZenith, uHorizon, horizon);
@@ -77,7 +80,8 @@ void main() {
   vec2 celestial = vec2(atan(ray.x, -ray.z) / 6.283185 + .5, asin(clamp(ray.y, -1.0, 1.0)) / 3.141593 + .5);
   float specks = stars(celestial, vec2(660.0, 294.0), .916);
   float beacons = stars(celestial + vec2(.034, .012), vec2(290.0, 135.0), .96);
-  float darkness = smoothstep(0.015, .31, altitude) * .72 + .24;
+  // Below the horizon the distant ground and the sky share one void colour.
+  float darkness = smoothstep(0.0, .025, altitude) * (.24 + .72 * smoothstep(.015, .31, altitude));
   color += (vec3(.45,.60,.84) * specks * .085 + vec3(.74,.82,.98) * beacons * .24) * darkness;
 
   if (dot(ray, uPlanet) > .98) {
@@ -193,12 +197,9 @@ class FootballSky {
       uPlanet:vector(), uRight:vector(), uUp:vector(), uSunlight:vector(), uRingAxis:{value:new FT.Vector2()},
       uRadius:{value:.1}, uKind:{value:0}, uStarSeed:{value:0}
     };
-    // The camera can travel 70 m across the original run-off area. The dome
-    // stays entirely inside the 230 m far plane at both ends of the pitch.
-    this.geometry = new FT.SphereGeometry(150, 40, 20);
+    this.geometry = new FT.SphereGeometry(1, 40, 20);
     this.material = new FT.ShaderMaterial({uniforms:this.uniforms, vertexShader:SKY_VERTEX,
-      fragmentShader:SKY_FRAGMENT, side:1, depthWrite:false, toneMapped:false,
-      polygonOffsetFactor:0, polygonOffsetUnits:16777216});
+      fragmentShader:SKY_FRAGMENT, side:1, depthWrite:false, toneMapped:false});
     this.mesh = new FT.Mesh(this.geometry,this.material);
     this.mesh.name = 'Football sky'; this.mesh.renderOrder = -20; this.mesh.frustumCulled = false;
     scene.add(this.mesh);
@@ -211,9 +212,8 @@ class FootballSky {
   get horizonLight() {return this.uniforms.uHorizon.value;}
 
   setOcclusion(singleSample) {
-    // Push the dome against the far depth value behind even the distant turf.
+    // At far depth, single-sample terrain can reject the sky before shading.
     // Keep the original sample coverage/order at multisampled silhouette edges.
-    this.material.polygonOffset = singleSample;
     this.mesh.renderOrder = singleSample ? 1 : -20;
   }
 

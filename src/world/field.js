@@ -115,6 +115,7 @@ class FootballField {
     this.pitchLighting.trainingLamp.value = next?.userData.floodlight ?? 0;
     const hasPerimeter = !!next && next !== this.openGround;
     this.pitchLighting.groundPresent.value = hasPerimeter ? 1 : 0;
+    this.pitchLighting.useRunoffGrass.value = hasPerimeter && stage < 7;
     if(!hasPerimeter)this.player?.material?.color.setScalar(1);
     return true;
   }

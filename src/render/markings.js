@@ -39,6 +39,7 @@ uniform vec2 uPitchExtent;
 uniform float uPitchGoalHalf;
 uniform float uTrainingLamp;
 uniform float uGroundPresent;
+uniform bool uUseRunoffGrass;
 const float pitchHalfWidth = .0575;
 const float pitchMinimumPixels = .45;
 
@@ -139,6 +140,7 @@ function applyPitchPaint(material,runoffMap) {
     FB.halfLength+FB.goalDepth)};
   const trainingLamp={value:0};
   const groundPresent={value:0};
+  const useRunoffGrass={value:false};
   material.onBeforeCompile=shader=>{
     shader.uniforms.uRunoffMap={value:runoffMap};
     shader.uniforms.uRunoffRepeat={value:runoffMap.repeat};
@@ -151,6 +153,7 @@ function applyPitchPaint(material,runoffMap) {
     shader.uniforms.uPitchGoalHalf=goalHalf;
     shader.uniforms.uTrainingLamp=trainingLamp;
     shader.uniforms.uGroundPresent=groundPresent;
+    shader.uniforms.uUseRunoffGrass=useRunoffGrass;
     shader.vertexShader='varying vec2 vPitchPoint;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nvPitchPoint = position.xz;');
     shader.fragmentShader='uniform sampler2D uRunoffMap;\nuniform vec2 uRunoffRepeat, uGoalTurfExtent;\n'+PITCH_PAINT_FRAGMENT+shader.fragmentShader.replace('#include <map_fragment>', `
@@ -158,7 +161,7 @@ function applyPitchPaint(material,runoffMap) {
       // the net. Differentiate before the branch for stable mip selection.
       vec2 turfDx=dFdx(vMapUv),turfDy=dFdy(vMapUv);
       vec2 fieldPoint=abs(vPitchPoint);
-      if(uGroundPresent<.5 || all(lessThanEqual(fieldPoint,uPitchExtent)) ||
+      if(!uUseRunoffGrass || all(lessThanEqual(fieldPoint,uPitchExtent)) ||
          all(lessThanEqual(fieldPoint,uGoalTurfExtent)))
         diffuseColor *= textureGrad(map,vMapUv,turfDx,turfDy);
       else
@@ -204,7 +207,7 @@ function applyPitchPaint(material,runoffMap) {
   };
   material.customProgramCacheKey=()=> 'football-half-pitch-paint-lighting';
   material.userData.pitchPaint=PITCH_PAINT;
-  material.userData.pitchLighting={flood,ambient,horizon,trainingLamp,groundPresent};
+  material.userData.pitchLighting={flood,ambient,horizon,trainingLamp,groundPresent,useRunoffGrass};
   return material;
 }
 

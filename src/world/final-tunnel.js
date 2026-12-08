@@ -4,7 +4,8 @@ import {grandstandProfile} from './grandstand-profile.js';
 
 // Bay coordinates are metres. Positive depth leads away from the pitch.
 const halfPassage=2.45,portal=3.20,back=16.65,ground=.038;
-const doorStart=9,doorEnd=11.15,doorHead=2.22,roomSide=-8.60,roomFront=8.15,roomBack=15.65;
+const doorStart=9.525,doorEnd=10.625,doorHead=2.14,jamb=.035;
+const roomSide=-8.60,roomFront=8.15,roomBack=15.65;
 const bayLights=[3.38,6.66,8.48,12.50,15.70];
 const mouth=d=>halfPassage+1.20*Math.max(0,1-d/portal);
 const topOfBridge=d=>d<=portal?.16+(3.04-.16)*d/portal:
@@ -76,7 +77,7 @@ function buildEntryBanks(builder,section,p){
   pen('structure','concrete');
   // A continuous lower concourse includes the roof of the tunnel beyond row seven.
   floor(-half,half,lowerY,lowerBack,lowerWall,0x747e7d);
-  buildGalleryWindows(builder,point,-half,half,lowerY,gallery-.19,lowerWall);
+  buildGalleryWindows(builder,point,-half,half,lowerY,gallery-.19,lowerWall,{plainGlass:true});
   pen('structure','concrete');
   for(const s of [-1,1]){
     // Two cheeks rise from the apron, framing the mouth even at pitch level.
@@ -173,11 +174,21 @@ function dressingRoom(p){
   const {pen,quad,floor,front,side,box}=p;
   const far=roomSide,near=-halfPassage-.19,ceiling=2.40;
   pen('structure','concrete');
-  // Door lining connects both sides of the actual wall opening.
+  // The runner and room floor meet at a flush threshold. The folded steel
+  // lining occupies the reveal itself on both sides of the wall.
   floor(near,-halfPassage,ground,doorStart,doorEnd,0x7d8383,.50);
-  floor(-halfPassage,near,doorHead,doorStart,doorEnd,0x7d8587,.48);
-  front(-halfPassage,near,ground,doorHead,doorStart,0x687379,.52);
-  front(near,-halfPassage,ground,doorHead,doorEnd,0x687379,.52);
+  const clearStart=doorStart+jamb,clearEnd=doorEnd-jamb,clearHead=doorHead-jamb;
+  pen('metal','paint');
+  for(const u of [near,-halfPassage]){
+    const face=(b,t,d,e)=>side(u,b,t,u===near?e:d,u===near?d:e,0x526874,.60);
+    face(ground,clearHead,doorStart,clearStart);
+    face(ground,clearHead,clearEnd,doorEnd);
+    face(clearHead,doorHead,doorStart,doorEnd);
+  }
+  floor(-halfPassage,near,clearHead,clearStart,clearEnd,0x839296,.55);
+  front(-halfPassage,near,ground,clearHead,clearStart,0x70858a,.56);
+  front(near,-halfPassage,ground,clearHead,clearEnd,0x70858a,.56);
+  pen('structure','concrete');
   for(const [a,b] of [[roomFront,doorStart],[doorEnd,roomBack]])side(near,ground,ceiling,b,a,0x829094,.51);
   side(near,doorHead,ceiling,doorEnd,doorStart,0x829094,.51);
   front(near,far,ground,ceiling,roomFront,0x72828c,.54);
@@ -190,25 +201,41 @@ function dressingRoom(p){
     floor(far+i*w,far+(i+1)*w,ground,roomFront+j*d,roomFront+(j+1)*d,
       (i+j)%3===0?0x555f63:0x586266,.56);
   }
-  // The open door is hinged on the rear jamb and folded into the room.
-  // A framed upper window is divided into smoked glass and solid steel.
-  const hingeU=near-.02,hingeD=doorEnd-.045;
-  const leaf=(w,y,v)=>[hingeU-w*.990-v*.139,y,hingeD-w*.139+v*.990];
+  // A single, human-sized door swings just past 90 degrees into the room.
+  const width=clearEnd-clearStart-.015,leafTop=clearHead-.008,thickness=.022;
+  const hingeU=near-.025,hingeD=clearEnd-.010;
+  const angle=96*Math.PI/180,alongU=-Math.sin(angle),alongD=-Math.cos(angle);
+  const leaf=(w,y,v)=>[hingeU+w*alongU+v*alongD,y,hingeD+w*alongD-v*alongU];
   function leafFace(a,b,y,h,v,c,reverse=false){
     const corners=[leaf(a,y,v),leaf(b,y,v),leaf(b,h,v),leaf(a,h,v)];
     quad(...(reverse?corners.reverse():corners),c,.57);
   }
-  pen('metal','paint');
-  for(const v of [-.038,.038]){
+  for(const v of [-thickness,thickness]){
     const rev=v>0;
-    leafFace(0,2.09,.075,1.20,v,0x466671,rev);
-    leafFace(0,.35,1.2,1.92,v,0x466671,rev);leafFace(1.63,2.09,1.2,1.92,v,0x466671,rev);
-    leafFace(.35,1.63,1.2,1.92,v,0x849a9b,rev);leafFace(0,2.09,1.92,2.18,v,0x466671,rev);
+    pen('metal','paint');
+    leafFace(0,width,.055,1.25,v,0x526e79,rev);
+    leafFace(0,width,1.86,leafTop,v,0x526e79,rev);
+    leafFace(0,.49,1.25,1.86,v,0x526e79,rev);leafFace(.76,width,1.25,1.86,v,0x526e79,rev);
+    pen('metal','none');
+    leafFace(.49,.76,1.25,1.86,v,0xa0b2b0,rev);
   }
-  const a=leaf(0,2.18,-.038),b=leaf(2.09,2.18,-.038),c=leaf(2.09,2.18,.038),d=leaf(0,2.18,.038);
-  quad(a,b,c,d,0x667778);quad(leaf(2.09,.075,-.038),leaf(2.09,.075,.038),c,b,0x819393);
+  pen('metal','paint');
+  for(const [y,flip] of [[.055,true],[leafTop,false]]){
+    const edge=[leaf(0,y,-thickness),leaf(width,y,-thickness),leaf(width,y,thickness),leaf(0,y,thickness)];
+    quad(...(flip?edge.reverse():edge),0x6d8188);
+  }
+  for(const w of [0,width]){
+    const edge=[leaf(w,.055,-thickness),leaf(w,.055,thickness),leaf(w,leafTop,thickness),leaf(w,leafTop,-thickness)];
+    quad(...(w===0?edge.reverse():edge),0x819393);
+  }
+  // Integral lever and return, with a grip on either side of the leaf.
   pen('metal','metal');
-  leafFace(1.79,1.97,.94,.98,-.085,0xc0c7c1);
+  for(const sign of [-1,1]){
+    const outer=sign*.074,inner=sign*thickness;
+    quad(leaf(.84,.966,inner),leaf(.84,.966,outer),leaf(.87,.966,outer),leaf(.87,.966,inner),0x98a6a7);
+    quad(leaf(.84,.993,inner),leaf(.87,.993,inner),leaf(.87,.993,outer),leaf(.84,.993,outer),0xbdc7c5);
+    leafFace(.74,.87,.966,.993,outer,0xb6c4c2,sign>0);
+  }
   // Changing-room marker: a pressed shirt silhouette on an enamel plate.
   const badge=doorStart-.45;
   side(-halfPassage+.012,1.36,1.77,badge-.18,badge+.18,0x334c5a,.65);
