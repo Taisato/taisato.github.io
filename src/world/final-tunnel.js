@@ -357,12 +357,32 @@ function dressingRoomDoor(p,point,near,clearStart,clearEnd,clearHead){
     face([leaf(0,y,-halfThickness),leaf(width,y,-halfThickness),leaf(width,y,halfThickness),leaf(0,y,halfThickness)],
       0x6d8188,y===bottom);
   }
-  for(const w of [0,width]){
-    face([leaf(w,bottom,-halfThickness),leaf(w,bottom,halfThickness),leaf(w,top,halfThickness),leaf(w,top,-halfThickness)],
-      0x70858a,w===width);
-  }
+  // The door's local width and depth form a left-handed basis. The free
+  // edge faces increasing width; the hinge edge faces decreasing width.
+  const edge=(w,low,high,v0,v1,colour)=>face(
+    [leaf(w,low,v0),leaf(w,low,v1),leaf(w,high,v1),leaf(w,high,v0)],
+    colour,w===0,.54);
+  edge(0,bottom,top,-halfThickness,halfThickness,0x59737d);
+  const spindle=width-.084,height=1.015;
+  const lockBottom=height-.068,lockTop=height+.068,plateHalf=.012;
+  for(const [low,high,v0,v1] of [
+    [bottom,lockBottom,-halfThickness,halfThickness],[lockTop,top,-halfThickness,halfThickness],
+    [lockBottom,lockTop,-halfThickness,-plateHalf],[lockBottom,lockTop,plateHalf,halfThickness]
+  ])edge(width,low,high,v0,v1,0x59737d);
   pen('metal','metal');
-  const spindle=width-.084,height=1.015,vertical=new FT.Vector3(0,1,0);
+  // A flush lock faceplate occupies the opening in the folded paintwork.
+  const boltLow=height-.010,boltHigh=height+.010,boltHalf=.007,boltTip=width+.006;
+  for(const [low,high,v0,v1] of [
+    [lockBottom,boltLow,-plateHalf,plateHalf],[boltHigh,lockTop,-plateHalf,plateHalf],
+    [boltLow,boltHigh,-plateHalf,-boltHalf],[boltLow,boltHigh,boltHalf,plateHalf]
+  ])edge(width,low,high,v0,v1,0x98a6a8);
+  const latch=y=>[leaf(width,y,-boltHalf),leaf(width,y,boltHalf),leaf(boltTip,y,boltHalf)];
+  const [lowToe,lowHeel,lowTip]=latch(boltLow),[highToe,highHeel,highTip]=latch(boltHigh);
+  face([lowToe,lowTip,highTip,highToe],0xb0bcbc);
+  face([lowTip,lowHeel,highHeel,highTip],0x75868c);
+  p.triangle(lowToe,lowHeel,lowTip,0x75868c,.54);
+  p.triangle(highTip,highHeel,highToe,0xb0bcbc,.54);
+  const vertical=new FT.Vector3(0,1,0);
   for(const sign of [-1,1]){
     const tube=(path,sides,colour)=>bentRod(p,path.map(([w,y,v,radius])=>[...leaf(w,y,sign*v),radius]),vertical,sides,colour);
     // Brushed, bevelled rose and a narrower spindle hub, all on the same axis.

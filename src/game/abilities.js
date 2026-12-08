@@ -1,4 +1,19 @@
+import { ENHANCED_PHASES } from './enhanced-abilities.js';
+
 const PHASE_LABELS = ['I', 'II', 'III'];
+
+function makePhases(treeId, name, phases, enhanced = false) {
+  return Object.freeze(phases.map(([description, effects], index) => Object.freeze({
+    id: index === 0 ? treeId : `${treeId}-${index + 1}`,
+    treeId,
+    treeName: name,
+    name: `${name} ${PHASE_LABELS[index]}`,
+    phase: index + 1,
+    enhanced,
+    description,
+    effects: Object.freeze(effects)
+  })));
+}
 
 const THREE_TOUCH_TREES = Object.freeze([
   ['first-time-finish', 'First-Time Finish', [
@@ -106,15 +121,8 @@ const THREE_TOUCH_TREES = Object.freeze([
   name,
   unlockAt,
   previousId,
-  phases: Object.freeze(phases.map(([description, effects], index) => Object.freeze({
-    id: index === 0 ? treeId : `${treeId}-${index + 1}`,
-    treeId,
-    treeName: name,
-    name: `${name} ${PHASE_LABELS[index]}`,
-    phase: index + 1,
-    description,
-    effects: Object.freeze(effects)
-  })))
+  phases: makePhases(treeId, name, phases),
+  enhancedPhases: makePhases(treeId, name, ENHANCED_PHASES[treeId], true)
 })));
 
 const THREE_TOUCH_RARES = Object.freeze([
@@ -198,14 +206,18 @@ function addAbilityEffects(effects, added, multiplier = 1) {
   for (const [stat, amount] of Object.entries(added)) effects[stat] += amount * multiplier;
 }
 
-function buildAbilityEffects(levels) {
+function buildAbilityEffects(levels, enhancedIds = []) {
   const normalized = normalizeAbilityLevels(levels);
+  const enhanced = new Set(enhancedIds);
   const effects = {...THREE_TOUCH_BASE_EFFECTS};
   for (const ability of THREE_TOUCH_ABILITIES) {
     const level = normalized[ability.id];
     if (!level) continue;
     if (ability.rare) addAbilityEffects(effects, ability.effects, level);
-    else for (let index = 0; index < level; index++) addAbilityEffects(effects, ability.phases[index].effects);
+    else {
+      const phases = enhanced.has(ability.id) ? ability.enhancedPhases : ability.phases;
+      for (let index = 0; index < level; index++) addAbilityEffects(effects, phases[index].effects);
+    }
   }
   return effects;
 }

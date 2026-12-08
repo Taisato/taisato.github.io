@@ -16,8 +16,8 @@ function levelRow(entry){
     skipped:entry.attempts===0};
 }
 function abilityRow(pick){
-  const tier=pick.rare?(pick.stack>1?'Rare ×'+pick.stack:'Rare'):'Phase '+PHASES[pick.phase-1];
-  return {name:pick.name,detail:tier+'  ·  At '+pick.atGoals+(pick.atGoals===1?' goal':' goals'),rare:pick.rare};
+  const tier=pick.rare?(pick.stack>1?'Rare ×'+pick.stack:'Rare'):(pick.enhanced?'Enhanced · Phase ':'Phase ')+PHASES[pick.phase-1];
+  return {name:pick.name,detail:tier+'  ·  At '+pick.atGoals+(pick.atGoals===1?' goal':' goals'),rare:pick.rare,enhanced:pick.enhanced};
 }
 
 class RunRecap {
@@ -90,7 +90,7 @@ class RunRecap {
           label(c,row.detail,x+width,y+24,23,row.skipped?UI.lilac:UI.mint,'right',row.skipped?550:650);
         }else{
           label(c,row.name,x,y+17,23,UI.white,'left',650,width);
-          label(c,row.detail,x,y+45,19,row.rare?'#efc877':UI.muted,'left',550,width);
+          label(c,row.detail,x,y+45,19,row.enhanced?'#dbbdff':row.rare?'#efc877':UI.muted,'left',550,width);
         }
       });
       if(total>1){
@@ -132,6 +132,7 @@ class RunRecap {
         name.textContent=row.name;detail.textContent=row.detail;
         if(row.skipped)item.className='skipped';
         if(row.rare)item.className='rare';
+        if(row.enhanced)item.className='enhanced';
         item.append(name,detail);return item;
       });
       if(!elements.length){const item=document.createElement('li');item.className='empty';item.textContent=empty;elements.push(item);}

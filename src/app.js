@@ -23,7 +23,7 @@ import { FootballRewardPicker } from "./ui/rewards.js";
 import { FootballChallenge } from "./game/challenge.js";
 import { LoreNotes } from "./game/lore-notes.js";
 import { FootballProgression, PROGRESSION_KEY } from "./game/progression.js";
-import { normalizeAbilityLevels } from "./game/abilities.js";
+import { normalizeAbilityLevels, THREE_TOUCH_TREES } from "./game/abilities.js";
 import { FootballAbilitySwitcher } from "./ui/ability-switcher.js";
 import { FootballAudio } from "./audio.js";
 import { prepareStartupAudio } from "./audio/startup.js";
@@ -37,15 +37,24 @@ const HEAVY_WIND_SCORE = 50;
 const FULL_HEAVY_VOLUME_SCORE = 60;
 const CHANCE_KICK_DELAY = .5;
 const practiceKey=epoch=>epoch?PRACTICE_STORAGE+'.'+epoch:PRACTICE_STORAGE;
-function readPracticeLevels(highScore,epoch,extraTreeIds) {
+function equippedEnhancements(levels,ids) {
+  const requested=new Set(ids);
+  return new Set(THREE_TOUCH_TREES.filter(tree=>levels[tree.id]&&requested.has(tree.id)).map(tree=>tree.id));
+}
+function practiceSave(levels,enhanced) {
+  return JSON.stringify(enhanced.size?{...levels,_enhanced:[...enhanced]}:levels);
+}
+function readPracticeBuild(highScore,epoch,extraTreeIds) {
   try {
     const key=practiceKey(epoch),stored=localStorage.getItem(key);
-    const levels=normalizeAbilityLevels(JSON.parse(stored||'{}'),highScore,extraTreeIds);
-    if(stored&&JSON.stringify(levels)!==stored){
-      try {localStorage.setItem(key,JSON.stringify(levels));} catch {}
+    const saved=JSON.parse(stored||'{}'),levels=normalizeAbilityLevels(saved,highScore,extraTreeIds);
+    const enhanced=equippedEnhancements(levels,Array.isArray(saved?._enhanced)?saved._enhanced:[]);
+    const normalized=practiceSave(levels,enhanced);
+    if(stored&&stored!==normalized){
+      try {localStorage.setItem(key,normalized);} catch {}
     }
-    return levels;
-  } catch {return {};}
+    return {levels,enhanced};
+  } catch {return {levels:{},enhanced:new Set()};}
 }
 
 class FootballApp {
@@ -87,7 +96,7 @@ class FootballApp {
     this.chanceBootsToClear=new Set();this.chanceBallFeet=[];
     this.victoryPending=false;
     this.practice=new FootballChallenge({drafts:false,highScore,extraTreeIds});
-    this.practiceLevels=readPracticeLevels(highScore,this.progressEpoch,extraTreeIds);
+    ({levels:this.practiceLevels,enhanced:this.practiceEnhanced}=readPracticeBuild(highScore,this.progressEpoch,extraTreeIds));
     this.hasPracticeAbilities=Object.keys(this.practiceLevels).length>0;
     this.practiceSpawn=new FT.Vector3();this.practicePlayer=new FT.Vector3();this.practiceYaw=0;
     this.practiceForward=new FT.Vector3();
@@ -118,7 +127,7 @@ class FootballApp {
       abilities:()=>this.setMenuPage('abilities'),'abilities-back':()=>this.setMenuPage('settings'),
       obstacles:()=>this.setMenuPage('obstacles'),'obstacles-back':()=>this.setMenuPage('settings',false,'gameplay'),
       'spawn-obstacle':kind=>this.selectPracticeObstacle(kind),'clear-obstacles':()=>this.clearObstacleSelection(),
-      'ability-level':(id,level)=>this.setPracticeLevels({...this.practiceLevels,[id]:level}),
+      'ability-level':(id,level,enhanced)=>this.setPracticeAbility(id,level,enhanced),
       'abilities-clear':()=>this.setPracticeLevels({}),
       'abilities-seen':ids=>this.markAbilitiesSeen(ids),
       'progress-action':action=>this.applyProgressAction(action),
@@ -153,7 +162,7 @@ class FootballApp {
     this.menuPages.bindRunRecap(this.interface.recap,id=>this.interface.select(id));
     this.onTreeUnlock=()=>this.audio.treeUnlock();
     this.rewardPicker=new FootballRewardPicker(this.scene,(id,hand)=>this.chooseReward(id,hand),
-      ()=>this.rerollReward(),()=>this.audio.reelTick());
+      ()=>this.rerollReward(),()=>this.audio.reelTick(),()=>this.audio.rewardReveal());
     this.optics=new FootballOptics(this.renderer,this.scene,this.camera);
     this.motion=new FootballMotionSources(this.field,this.controls,this.goalkeeper);
     this.optics.setMotionSources(this.motion.sources);this.optics.setHUD(this.hud.mesh);
@@ -187,11 +196,11 @@ class FootballApp {
     this.ui.surroundings.append(...SURROUNDINGS_OPTIONS.map(option=>new Option(option.name,option.id)));
     this.ui.vrResolution.append(...VR_RESOLUTION_OPTIONS.map(({scale,label})=>new Option(label,String(scale))));
     this.abilitySwitcher=new FootballAbilitySwitcher(document.querySelector('#abilities-page'),{
-      change:(id,level)=>this.setPracticeLevels({...this.practiceLevels,[id]:level}),
+      change:(id,level,enhanced)=>this.setPracticeAbility(id,level,enhanced),
       clear:()=>this.setPracticeLevels({}),seen:ids=>this.markAbilitiesSeen(ids)
     });
-    this.abilitySwitcher.setLevels(this.practiceLevels);
-    this.interface.setAbilityLevels(this.practiceLevels);
+    this.abilitySwitcher.setLevels(this.practiceLevels,this.practiceEnhanced);
+    this.interface.setAbilityLevels(this.practiceLevels,this.practiceEnhanced);
     this.menuPages.onProgressAction=action=>this.applyProgressAction(action);
     this.menuPages.onDeckSwap=(outId,inId)=>this.swapDeck(outId,inId);
     this.menuPages.onStatBuy=key=>this.buyStat(key);
@@ -451,11 +460,11 @@ class FootballApp {
       this.progressEpoch=epoch;
       this.soundtrack.setEpoch(epoch);this.creditsRoll.stop();this.victoryPending=false;
       this.hud.clearUnlocks();
-      this.practiceLevels=readPracticeLevels(highScore,epoch,extraTreeIds);
+      ({levels:this.practiceLevels,enhanced:this.practiceEnhanced}=readPracticeBuild(highScore,epoch,extraTreeIds));
       this.hasPracticeAbilities=Object.keys(this.practiceLevels).length>0;
-      this.practice.stop();this.practice.setPracticeBuild(this.practiceLevels);
-      this.abilitySwitcher.setLevels(this.practiceLevels);
-      this.interface.setAbilityLevels(this.practiceLevels);
+      this.practice.stop();this.practice.setPracticeBuild(this.practiceLevels,this.practiceEnhanced);
+      this.abilitySwitcher.setLevels(this.practiceLevels,this.practiceEnhanced);
+      this.interface.setAbilityLevels(this.practiceLevels,this.practiceEnhanced);
       const leavingRun=this.mode==='challenge';
       this.mode='freeroam';
       if(this.active&&leavingRun){
@@ -464,7 +473,7 @@ class FootballApp {
         if(menu){this.setMenu(true);this.setMenuPage(page==='recap'?'main':page,false,category);}
       }else if(this.active){
         this.hud.resetScore();this.keeperBlood.clear();this.goalkeeper.reset();
-        if(this.hasPracticeAbilities)this.practice.practiceBall(this.practiceLevels);
+        if(this.hasPracticeAbilities)this.practice.practiceBall(this.practiceLevels,this.practiceEnhanced);
         this.applyChallengeEffects();
       }else this.applyModeSky();
     }
@@ -556,21 +565,29 @@ class FootballApp {
     this.ui.challenge.setAttribute('aria-pressed',String(this.mode==='challenge'));
     this.interface.setState(this.snapshot);
   }
-  setPracticeLevels(levels) {
+  setPracticeAbility(id,level,enhanced=this.practiceEnhanced.has(id)) {
+    const selected=new Set(this.practiceEnhanced);
+    if(enhanced)selected.add(id);else selected.delete(id);
+    this.setPracticeLevels({...this.practiceLevels,[id]:level},selected);
+  }
+  setPracticeLevels(levels,enhanced=this.practiceEnhanced) {
     if(this.mode!=='freeroam')return;
     const next=normalizeAbilityLevels(levels,this.progression.highScore,this.progression.extraTreeIds),ids=Object.keys(next);
-    if(ids.length===Object.keys(this.practiceLevels).length&&ids.every(id=>next[id]===this.practiceLevels[id]))return;
+    const selected=equippedEnhancements(next,enhanced);
+    if(ids.length===Object.keys(this.practiceLevels).length&&ids.every(id=>next[id]===this.practiceLevels[id])
+      &&selected.size===this.practiceEnhanced.size&&[...selected].every(id=>this.practiceEnhanced.has(id)))return;
+    this.practiceEnhanced=selected;
     this.practiceLevels=next;this.hasPracticeAbilities=ids.length>0;
     if(!this.hasPracticeAbilities)this.hud.resetScore();
-    this.abilitySwitcher.setLevels(this.practiceLevels);
-    this.interface.setAbilityLevels(this.practiceLevels);
-    try {localStorage.setItem(practiceKey(this.progressEpoch),JSON.stringify(this.practiceLevels));} catch {}
+    this.abilitySwitcher.setLevels(this.practiceLevels,this.practiceEnhanced);
+    this.interface.setAbilityLevels(this.practiceLevels,this.practiceEnhanced);
+    try {localStorage.setItem(practiceKey(this.progressEpoch),practiceSave(this.practiceLevels,this.practiceEnhanced));} catch {}
     if(this.active) {
       if(this.practice.active){
-        this.practice.setPracticeBuild(this.practiceLevels);
+        this.practice.setPracticeBuild(this.practiceLevels,this.practiceEnhanced);
       }else if(this.hasPracticeAbilities){
         this.goalkeeper.resetAbilityChance();
-        this.practice.practiceBall(this.practiceLevels);
+        this.practice.practiceBall(this.practiceLevels,this.practiceEnhanced);
       }
       this.applyChallengeEffects();
     }
@@ -855,7 +872,7 @@ class FootballApp {
       this.practiceSpawn.copy(this.spawnPoint);
     }
     if(this.hasPracticeAbilities||this.practice.active){
-      this.practice.practiceBall(this.practiceLevels);this.applyChallengeEffects();
+      this.practice.practiceBall(this.practiceLevels,this.practiceEnhanced);this.applyChallengeEffects();
     }
     if(this.goalkeeper.incapacitated)this.resetChanceKeeper();
     else{

@@ -1,5 +1,6 @@
 import {UI,button,label,panel,shape} from './theme.js';
 import {drawUnlockMark,UNLOCK_GOLD} from './ability-switcher.js';
+import {LUCK_CAP,rareDraftChance} from '../game/ability-draft.js';
 
 const TABS=[['stats','Stats'],['trees','Tree deck'],['rares','Rare deck']];
 const STATS=[
@@ -62,7 +63,7 @@ class CareerMenu {
   if(action==='career-tab'){this.tab=value;this.resetList();return;}
   if(action==='career-buy-tree')return this.purchaseTree();
   if(action==='career-buy'){
-   if(this.data.balance>=this.data.upgradeCosts[value]&&(value!=='luck'||this.data.stats.luck<80))this.buy(value);
+   if(this.data.balance>=this.data.upgradeCosts[value]&&(value!=='luck'||this.data.stats.luck<LUCK_CAP))this.buy(value);
    return;
   }
   if(action==='career-page'){this.pages[value]+=Number(step);return;}
@@ -104,15 +105,15 @@ class CareerMenu {
   TABS.forEach(([key,name],i)=>control('career-tab:'+key,name,48+i*294,96,276,54,{selected:this.tab===key}));
   if(this.tab==='stats'){
    const {curve,power,luck}=data.upgradeCosts;
-   const missing=Math.min(curve,power,data.stats.luck<80?luck:Infinity)-data.balance;
+   const missing=Math.min(curve,power,data.stats.luck<LUCK_CAP?luck:Infinity)-data.balance;
    if(!data.balance)footerNote='Goals are banked at the end of each run.';
    else if(missing>0)footerNote=missing+' more '+(missing===1?'goal':'goals')+' to upgrade';
    STATS.forEach(([key,name,description],i)=>{
-    const level=data.stats[key],max=key==='luck'&&level>=80,top=182+i*120;
+    const level=data.stats[key],max=key==='luck'&&level>=LUCK_CAP,top=182+i*120;
     if(i)line(top);
     text(name,48,top+40,30,{weight:700});
     text('+'+level+'%',356,top+40,28,{align:'right',color:UI.mint});
-    text(key==='luck'?'Rare draft chance  '+Math.min(100,20+level)+'%':description,48,top+78,22,{color:UI.muted});
+    text(key==='luck'?'Rare draft chance  '+Math.round(100*rareDraftChance(level))+'%':description,48,top+78,22,{color:UI.muted});
     const cost=data.upgradeCosts[key];
     if(!max)text(cost+' goals',689,top+57,24,{align:'right',w:160});
     control('career-buy:'+key,max?'Max':'Buy +1%',714,top+25,198,66,{disabled:max||data.balance<cost,

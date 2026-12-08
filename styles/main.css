@@ -92,6 +92,8 @@
 .ability-choice[aria-pressed=true]{border-color:var(--mint);background:var(--mint);color:var(--ink)}
 .ability-choice[aria-pressed=true]:hover:not(:disabled){background:#c0ffe8;border-color:#c0ffe8}
 .ability-choice[data-level="0"][aria-pressed=true]{border-color:#5f7490;background:#23334c;color:var(--white)}
+.ability-choice[data-enhancement]{grid-column:1/-1}
+.ability-choice[data-enhancement][aria-pressed=true]{background:#32253f;border-color:#efc877;color:#e4ceff}
 .ability-value{display:grid;place-items:center;color:var(--lilac);font-variant-numeric:tabular-nums}
 .ability-controls.rare-controls .ability-choice{font-size:19px}
 .ability-page .settings-actions{flex:none;margin-top:16px}
@@ -149,6 +151,19 @@
 .reward-card[data-accent=rare]{--reward-edge:#efc877;border-color:var(--reward-edge);box-shadow:inset 0 0 0 1px var(--reward-edge),0 0 9px #efc87740}
 .reward-card[data-accent=rare] .reward-stage{color:var(--reward-edge)}
 .reward-card:not(:disabled):hover,.reward-card:focus-visible{border-color:var(--reward-edge,var(--mint));background:#182e38}
+.reward-card[data-accent=enhanced]{
+  --foil-face:linear-gradient(35deg,#2b203f,#1c1d32 59%,#302739);
+  border:2px solid transparent;
+  background:var(--foil-face) padding-box,linear-gradient(35deg,#ab80e9,#dbbdff 43%,#efc877 78%,#ffe4ad) border-box;
+  box-shadow:0 0 8px #cfa3e740
+}
+.reward-card[data-accent=enhanced]:not(:disabled):hover,.reward-card[data-accent=enhanced]:focus-visible{
+  --foil-face:linear-gradient(35deg,#392b4b,#2b2839 59%,#413448);
+  border-color:transparent;
+  background:var(--foil-face) padding-box,linear-gradient(35deg,#ab80e9,#dbbdff 43%,#efc877 78%,#ffe4ad) border-box
+}
+.reward-card[data-accent=enhanced] .reward-stage{color:#dbbdff}
+.reward-card[data-accent=enhanced]::before{background:#443453;border-bottom-color:#efc877}
 .reward-card:focus-visible{outline:2px solid var(--white);outline-offset:3px}
 .reward-card::before{content:"";position:absolute;inset:0;z-index:-1;transform:scaleX(var(--held,0));transform-origin:left;background:#26564d;border-bottom:3px solid var(--mint)}
 .reward-key{align-self:start;justify-self:start;color:var(--mint);font-size:12px;font-weight:800;font-variant-numeric:tabular-nums}
@@ -497,6 +512,7 @@ html.xr-handoff::after{
 .recap-lists [data-recap-group=abilities] li{align-items:flex-start;flex-direction:column}
 .recap-lists [data-recap-group=abilities] li span{color:var(--muted);font-size:.875em}
 .recap-lists [data-recap-group=abilities] li.rare span{color:#efc877}
+.recap-lists [data-recap-group=abilities] li.enhanced span{color:#dbbdff}
 .recap-lists nav{display:flex;align-items:center;justify-content:center;gap:10px}
 .recap-lists nav button{width:44px;min-height:44px;padding:0}
 .recap-actions{border-top:1px solid var(--line);padding-top:16px}

@@ -1,7 +1,12 @@
 import {THREE_TOUCH_TREES,availableRares,availableTrees,normalizeDeck} from './abilities.js';
 
 const SLOT_COUNT=3;
-const RARE_CHANCE=.20;
+const LUCK_CAP=80;
+const ENHANCED_TREE_CHANCE=.05;
+
+function rareDraftChance(luck=0) {
+  return (10+Math.min(LUCK_CAP,Math.max(0,Number.isFinite(luck)?luck:0)))/100;
+}
 
 function emptyAbilitySlots() {
   return Array(SLOT_COUNT).fill(null);
@@ -29,23 +34,23 @@ function draftAbilityChoices(slots,random,highScore=0,effects={},previous=[],dec
   const pool=openPool(slots,highScore,effects,deck,extraTreeIds);
   const trees=pool.trees.filter(tree=>!replace.has(tree.id));
   const rares=pool.rares.filter(rare=>!replace.has(rare.id));
-  const chance=RARE_CHANCE+Math.min(80,Math.max(0,luck||0))/100;
-  const rareSlot=openSlots.length&&rares.length&&random()<chance
+  const rareSlot=openSlots.length&&rares.length&&random()<rareDraftChance(luck)
     ?openSlots[Math.floor(random()*openSlots.length)]:-1;
   return Object.freeze(slots.map((owned,slot)=>{
     if(owned!==null) {
       if(previous[slot])return previous[slot];
       const tree=THREE_TOUCH_TREES.find(entry=>entry.id===owned.treeId);
-      const next=tree.phases[owned.phase];
+      const next=(owned.enhanced?tree.enhancedPhases:tree.phases)[owned.phase];
       return Object.freeze(next?{...next,slot,pinned:true,reel:false}
-        :{id:null,name:'Complete',description:'',closed:true,masteredName:tree.name,slot,reel:false});
+        :{id:null,name:'Complete',description:'',closed:true,enhanced:!!owned.enhanced,masteredName:tree.name,slot,reel:false});
     }
     if(slot===rareSlot) {
       return Object.freeze({...rares[Math.floor(random()*rares.length)],slot,reel:true});
     }
     const [tree]=trees.splice(Math.floor(random()*trees.length),1);
-    return Object.freeze({...tree.phases[0],slot,reel:true});
+    const phases=random()<ENHANCED_TREE_CHANCE?tree.enhancedPhases:tree.phases;
+    return Object.freeze({...phases[0],slot,reel:true});
   }));
 }
 
-export {abilityReelPool,draftAbilityChoices,emptyAbilitySlots};
+export {abilityReelPool,draftAbilityChoices,emptyAbilitySlots,rareDraftChance,LUCK_CAP};

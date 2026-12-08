@@ -444,6 +444,10 @@ class FootballAudio {
   }
   whistle(){return this.available()&&this.play('whistle_start_01',.65,null);}
   treeUnlock(){return !!this.voice(this.unlockChime,.69,null);}
+  rewardReveal(){
+    const cue=FootballAudio.bank.get('reward_shimmer');
+    return !!(cue?.buffer&&this.voice(cue.buffer,cue.definition.gain,null,1,false,null,undefined,false));
+  }
   reelTick(){
     // The reel moves in menu time even while the world and its sound slow down.
     return !!this.voice(this.reelClick,.085,null,this.variation()/this.timeScale);

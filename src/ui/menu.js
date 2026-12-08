@@ -121,7 +121,7 @@ class FootballInterface {
   }
   if(this.visible)this.drawMenu();
  }
- setAbilityLevels(levels){this.abilityLevels=levels;if(this.visible&&this.page==='abilities')this.drawMenu();}
+ setAbilityLevels(levels,enhancedIds=[]){this.abilityLevels=levels;this.enhancedIds=new Set(enhancedIds);if(this.visible&&this.page==='abilities')this.drawMenu();}
  setCareer(snapshot){this.career.setData(snapshot);if(this.visible&&this.page==='progression')this.drawMenu();}
  setRunRecap(report){
   this.recap.load(report,this.highScore);
@@ -333,7 +333,7 @@ class FootballInterface {
   if(this.page==='soundtrack'){this.drawSoundtrack();return;}
   if(this.page==='obstacles'){this.drawObstacles();return;}
   if(this.page==='abilities'){
-   this.buttons=drawAbilitySwitcher(this.ctx,this.abilityPages,this.abilityPage,this.abilityLevels,this.hover,this.highlights);
+   this.buttons=drawAbilitySwitcher(this.ctx,this.abilityPages,this.abilityPage,this.abilityLevels,this.hover,this.highlights,this.enhancedIds);
    this.texture.needsUpdate=true;
    if(this.visible){
     const seen=this.abilityPages[this.abilityPage].filter(tree=>this.unseen.delete(tree.id)).map(tree=>tree.id);
@@ -403,7 +403,7 @@ class FootballInterface {
   if(target?.category){this.callbacks['settings-category']?.(target.category);return;}
   if(target?.scale){this.callbacks['vr-resolution']?.(target.scale);return;}
   if(target.turnMode){this.callbacks['turn-mode']?.(target.turnMode);return;}
-  if(target?.abilityId){this.callbacks['ability-level']?.(target.abilityId,target.level);return;}
+  if(target?.abilityId){this.callbacks['ability-level']?.(target.abilityId,target.level,!!target.enhanced);return;}
   if(target.trackId){this.callbacks['preview-track']?.(target.trackId);return;}
   if(target.obstacle){this.callbacks['spawn-obstacle']?.(target.obstacle);return;}
   if(id==='ability-page-prev'||id==='ability-page-next'){

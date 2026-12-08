@@ -117,11 +117,11 @@ Your first goal earns an ability pick. Further picks come at 10, 20, 30 goals an
 
 Picking Phase I pins that tree in the same slot. Its next phase stays available until you take it. Phase III completes the tree and closes the slot. When all three trees are complete, the run continues with the finished build. A new run resets the slots and effects.
 
-Lilac outlines identify pinned upgrades. Rare upgrades have a gold outline with a soft glow.
+Lilac outlines identify ordinary pinned upgrades. A newly rolled tree has a 5% chance to appear as **Enhanced**, with a violet-to-gold outline. Taking it keeps that tree enhanced through all three phases. A gold outline marks a **Rare**. The first rare or enhanced reveal in a draw plays a shimmer with a short stereo echo.
 
-Each draft with an open slot and an eligible rare starts at a 20% chance to offer one rare. Each point of Luck raises this by one percentage point, up to 100%. The starting choices are **1 Life Slot**, **Extra Touch** and **Power Strike**. Three more rares unlock at personal bests of 25, 50 and 75. Each copy of Power Strike adds 25% shot power. Picking a rare leaves its slot open. A rare that grants a once-per-draft action or a multiplier can be equipped once. Other rares stack.
+Each draft with an open slot and an eligible rare starts at a 10% chance to offer one rare. Each point of Luck raises this by one percentage point, reaching 90% at 80 Luck. The starting choices are **1 Life Slot**, **Extra Touch** and **Power Strike**. Three more rares unlock at personal bests of 25, 50 and 75. Each copy of Power Strike adds 25% shot power. Picking a rare leaves its slot open. A rare that grants a once-per-draft action or a multiplier can be equipped once. Other rares stack.
 
-Add the base goal and all qualifying extra goals first. Volley Boost and Half Volley share one extra goal if a shot qualifies for both. Then apply each earned multiplier. For example, a top-corner finish with Top Bins III earns four goals (one for scoring, one for the upper third, then double for the corner). The Double Goals rare takes that finish to eight. Top corners are the intersections of the upper third and the outer thirds of the goal. Healing from a finish is capped at your current life slots. Up to two bonus touches from a goal can carry into the next chance.
+Add the base goal and all qualifying extra goals first. For Volley Boost and Half Volley, apply the larger qualifying bonus once. Then apply each earned multiplier. An ordinary Top Bins III corner earns four goals. An enhanced Top Bins III corner earns nine (one for scoring, two for the upper third, then triple for the corner). The Double Goals rare doubles either total. Top corners are the intersections of the upper third and the outer thirds of the goal. Healing is capped at your current life slots. The goal bonuses from Top Bins II and Clutch Captain II can carry up to four touches when both are enhanced.
 
 Each run mixes the order of its cooler skies. The sky and pitch lighting change every ten goals, after the ability pick or when the next chance begins if the build is complete. The opening pick at one goal leaves the sky as it was. From 50 goals, the colors grow warmer, reaching Crimson at 90. Beyond 100 goals, the skies continue rotating through the warmest colors.
 
@@ -165,7 +165,7 @@ Room Runner compares each strike with the same swing and contact at ordinary mov
 
 ### Freeroam ability switcher
 
-Open **Settings → Gameplay → Abilities** in Freeroam. Select I, II or III to equip a tree through that phase, combine any trees and adjust rare counts with the minus and plus buttons. Select **Off** to remove one tree or **Clear** to empty the loadout. Your Freeroam choices are saved in this browser.
+Open **Settings → Gameplay → Abilities** in Freeroam. Select I, II or III to equip a tree through that phase. Select **Enhanced** on an equipped tree to try its enhanced effects. You can combine trees and adjust rare counts with the minus and plus buttons. Select **Off** to remove one tree or **Clear** to empty the loadout. Your Freeroam choices are saved in this browser.
 
 A gold outline and question mark flag newly unlocked abilities. Open Abilities to jump to the first unread entry. Each marker lasts through its first viewing. Practice goals stay separate from your 3 Touch record.
 

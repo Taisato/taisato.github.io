@@ -6,6 +6,7 @@ import { UI, label, panel, shape, tracked } from './theme.js';
 const WIDTH = 1080, HEIGHT = 430, PLANE_WIDTH = 1.76, PLANE_HEIGHT = PLANE_WIDTH * HEIGHT / WIDTH;
 const HOLD_SECONDS = .78;
 const RARE_GOLD = '#efc877';
+const ENHANCED_LILAC = '#dbbdff';
 const CARDS = Array.from({length: 3}, (_, i) => ({x: 38 + i * 340, y: 152, w: 324, h: 200}));
 const REROLL = {x: 778, y: 365, w: 264, h: 52};
 const REROLL_INDEX = CARDS.length;
@@ -16,6 +17,7 @@ function cardTitle(choice) {
 
 function cardAccent(choice, state) {
   if (state.next) return '';
+  if (choice.enhanced) return 'enhanced';
   if (choice.rare) return 'rare';
   return choice.pinned ? 'pinned' : '';
 }
@@ -61,10 +63,11 @@ function linesFor(context, text, width) {
 }
 
 class FootballRewardPicker {
-  constructor(scene, onChoose, onReroll, onReelClick) {
+  constructor(scene, onChoose, onReroll, onReelClick, onSpecialReveal) {
     this.onChoose = onChoose;
     this.onReroll = onReroll;
     this.onReelClick = onReelClick;
+    this.onSpecialReveal = onSpecialReveal;
     this.rerollsLeft = 0;
     this.active = false;
     this.visible = false;
@@ -158,13 +161,13 @@ class FootballRewardPicker {
   show(choices, catalog, controls, score, rerollsLeft = 0) {
     this.hide();
     this.score = score;
-    this.scoreLabel.textContent = `${score} GOALS`;
+    this.scoreLabel.textContent = score + (score === 1 ? ' GOAL' : ' GOALS');
     this.setRoll(choices, catalog, rerollsLeft);
     this.active = true;
     this.present(controls);
   }
 
-  setRoll(choices, catalog, rerollsLeft) {
+  setRoll(choices, catalog, rerollsLeft, reroll = false) {
     this.commitAt = Infinity;
     this.resetHold();
     this.choices = choices;
@@ -176,6 +179,13 @@ class FootballRewardPicker {
       else card.removeAttribute('aria-description');
     });
     this.reels = choices.map((choice, lane) => makeReel(catalog, choice, lane));
+    // Pinned cards are visible immediately and survive rerolls in place.
+    // One flourish per draw, timed to its first newly revealed special card.
+    this.specialRevealTime = Infinity;
+    choices.forEach((choice, lane) => {
+      if (!choice.closed && (choice.enhanced || choice.rare) && !(reroll && choice.pinned))
+        this.specialRevealTime = Math.min(this.specialRevealTime, this.reels[lane].end);
+    });
     // Let the last moving reel drive a single mechanical click for the panel.
     const lastReel = this.reels.reduce((longest, reel) => reel.end > longest.end ? reel : longest);
     this.rollDuration = lastReel.end;
@@ -194,7 +204,7 @@ class FootballRewardPicker {
   }
 
   reroll(choices, catalog, rerollsLeft) {
-    this.setRoll(choices, catalog, rerollsLeft);
+    this.setRoll(choices, catalog, rerollsLeft, true);
     if (this.desktop) this.overlay.focus({preventScroll: true});
     this.paint();
   }
@@ -322,6 +332,10 @@ class FootballRewardPicker {
   }
 
   paint() {
+    if (this.visible && this.elapsed >= this.specialRevealTime) {
+      this.specialRevealTime = Infinity;
+      this.onSpecialReveal?.();
+    }
     const progress = this.heldFor / HOLD_SECONDS;
     const frame = this.ready ? '-' : Math.floor(this.elapsed * (this.desktop ? 60 : 36));
     const key = `${frame}|${this.hover}|${this.hold?.index ?? '-'}|${Math.round(progress * 60)}`;
@@ -361,43 +375,64 @@ class FootballRewardPicker {
 
   stageLabel(choice) {
     if (choice.closed) return 'Complete';
-    if (choice.rare) return 'Rare · Slot stays open';
+    if (choice.rare) return 'Rare';
     const numeral = ['I','II','III'][choice.phase - 1];
-    return 'Phase ' + numeral;
+    return (choice.enhanced ? 'Enhanced · Phase ' : 'Phase ') + numeral;
   }
 
   paintWorld(states, progress) {
     const c = this.context;
     panel(c, WIDTH, HEIGHT);
     tracked(c, '3 TOUCH', 38, 44, 18, UI.mint, 3);
-    label(c, `${this.score} GOALS`, WIDTH - 38, 44, 21, UI.lilac, 'right', 750);
+    label(c, this.scoreLabel.textContent, WIDTH - 38, 44, 21, UI.lilac, 'right', 750);
     label(c, 'Choose an ability', 38, 102, 46, UI.white, 'left', 850);
     states.forEach((state, i) => {
       const {x, y, w, h} = CARDS[i], cx = x + w / 2;
       const choice = this.choices[i];
       const accent = cardAccent(choice, state);
       const hot = !choice.closed && this.ready && this.hover === i;
-      shape(c, x, y, w, h, 14); c.fillStyle = hot ? '#182e38' : UI.panel; c.fill();
+      const enhanced = accent === 'enhanced';
+      shape(c, x, y, w, h, 14);
+      if (enhanced) {
+        const face = c.createLinearGradient(x, y + h, x + w, y);
+        face.addColorStop(0, hot ? '#392b4b' : '#2b203f');
+        face.addColorStop(.59, hot ? '#2b2839' : '#1c1d32');
+        face.addColorStop(1, hot ? '#413448' : '#302739');
+        c.fillStyle = face;
+      } else c.fillStyle = hot ? '#182e38' : UI.panel;
+      c.fill();
       c.save(); c.clip();
       if (this.hold?.index === i) {
-        c.fillStyle = '#26564d'; c.fillRect(x, y, w * progress, h);
-        c.fillStyle = UI.mint; c.fillRect(x, y + h - 4, w * progress, 4);
+        c.fillStyle = enhanced ? '#443453' : '#26564d'; c.fillRect(x, y, w * progress, h);
+        c.fillStyle = enhanced ? RARE_GOLD : UI.mint; c.fillRect(x, y + h - 4, w * progress, 4);
       }
       if (state.next) {
         c.beginPath(); c.rect(x + 11, y + 62, w - 22, 76); c.clip();
         label(c, cardTitle(state.entry), cx, y + 100 - 66 * state.progress, 24, UI.white, 'center', 780, w - 24);
         label(c, cardTitle(state.next), cx, y + 166 - 66 * state.progress, 24, UI.lilac, 'center', 780, w - 24);
       } else {
-        label(c, this.stageLabel(choice), cx, y + 26, 18, choice.rare ? RARE_GOLD : UI.mint, 'center', 700);
+        label(c, this.stageLabel(choice), cx, y + 26, 18, enhanced ? ENHANCED_LILAC : choice.rare ? RARE_GOLD : UI.mint, 'center', 700);
         label(c, cardTitle(choice), cx, y + 65, 24, choice.closed ? UI.muted : UI.white, 'center', 800, w - 24);
-        c.font = '500 21px Arial, "Liberation Sans", sans-serif';
-        const lines = linesFor(c, choice.description, w - 30);
-        lines.forEach((line, row) => label(c, line, cx, y + 105 + row * 23, 21, UI.muted, 'center', 500));
+        let bodySize = 21, lines;
+        do {
+          c.font = '500 ' + bodySize + 'px Arial, "Liberation Sans", sans-serif';
+          lines = linesFor(c, choice.description, w - 30);
+          if (lines.length * (bodySize + 2) <= h - 95 || bodySize <= 16) break;
+          bodySize--;
+        } while (true);
+        lines.forEach((line, row) => label(c, line, cx, y + 103 + row * (bodySize + 2), bodySize,
+          enhanced ? '#c2b9d1' : UI.muted, 'center', 500));
       }
       c.restore();
       shape(c, x, y, w, h, 14);
       c.save();
-      if (accent === 'rare') {
+      if (enhanced) {
+        const rim = c.createLinearGradient(x, y + h, x + w, y);
+        rim.addColorStop(0, '#ab80e9'); rim.addColorStop(.43, ENHANCED_LILAC);
+        rim.addColorStop(.78, RARE_GOLD); rim.addColorStop(1, '#ffe4ad');
+        c.strokeStyle = rim;
+        c.shadowColor = 'rgba(207,163,231,.46)'; c.shadowBlur = 7;
+      } else if (accent === 'rare') {
         c.strokeStyle = RARE_GOLD;
         c.shadowColor = 'rgba(239,200,119,.48)';
         c.shadowBlur = 8;

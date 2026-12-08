@@ -13,8 +13,8 @@ function levelOf(levels,ability) {
   return Number.isFinite(value)?Math.max(0,Math.min(maximum,Math.floor(value))):0;
 }
 
-function abilityDescription(ability,level) {
-  return ability.rare?ability.description:ability.phases[Math.max(0,level-1)].description;
+function abilityDescription(ability,level,enhanced=false) {
+  return ability.rare?ability.description:(enhanced?ability.enhancedPhases:ability.phases)[Math.max(0,level-1)].description;
 }
 
 function abilityPages(trees,rares=BASE_RARES) {
@@ -33,7 +33,7 @@ class FootballAbilitySwitcher {
     this.count=section.querySelector('#abilities-count');
     this.clear=section.querySelector('#abilities-clear');
     this.catalog=section.querySelector('.ability-catalog');
-    this.levels={};this.enabled=false;this.rows=[];this.unseen=new Set();
+    this.levels={};this.enhanced=new Set();this.enabled=false;this.rows=[];this.unseen=new Set();
     this.open=false;this.highlights=new Set();this.seenFrame=0;
     this.abort=new AbortController();
     this.groups={trees:section.querySelector('#ability-trees'),rares:section.querySelector('#ability-rares')};
@@ -79,6 +79,8 @@ class FootballAbilitySwitcher {
         if(level)item.title=ability.phases[level-1].description;
         controls.append(item);record.buttons.push(item);
       }
+      const toggle=makeButton('Enhanced','Toggle enhanced phases for '+ability.name);
+      toggle.dataset.enhancement='';controls.append(toggle);record.toggle=toggle;
     }
     row.append(name,mark,description,controls);this.rows.push(record);
     return row;
@@ -89,8 +91,13 @@ class FootballAbilitySwitcher {
     if(!this.enabled||!row||button.disabled)return;
     const ability=this.rows.find(entry=>entry.row===row)?.ability;
     if(!ability)return;
-    const level=ability.rare?levelOf(this.levels,ability)+Number(button.dataset.delta):Number(button.dataset.level);
-    this.callbacks.change(ability.id,level);
+    const current=levelOf(this.levels,ability);
+    if(button.hasAttribute('data-enhancement')) {
+      this.callbacks.change(ability.id,current,!this.enhanced.has(ability.id));
+      return;
+    }
+    const level=ability.rare?current+Number(button.dataset.delta):Number(button.dataset.level);
+    this.callbacks.change(ability.id,level,level>0&&this.enhanced.has(ability.id));
   }
 
   setEnabled(enabled) {
@@ -99,7 +106,7 @@ class FootballAbilitySwitcher {
     this.enabled=next;this.opener.disabled=!next;this.refresh();
   }
 
-  setLevels(levels) {this.levels=levels;this.refresh();}
+  setLevels(levels,enhancedIds=[]) {this.levels=levels;this.enhanced=new Set(enhancedIds);this.refresh();}
 
   setProgression(trees,unseenIds,rares=BASE_RARES) {
     const roster=[...trees,...rares];
@@ -148,20 +155,24 @@ class FootballAbilitySwitcher {
     const count=this.rows.filter(record=>levelOf(this.levels,record.ability)>0).length;
     this.count.textContent=count?`${count} equipped`:'None equipped';
     this.clear.disabled=!this.enabled||count===0;
-    for(const {row,ability,mark,description,buttons,value} of this.rows) {
+    for(const {row,ability,mark,description,buttons,value,toggle} of this.rows) {
       const level=levelOf(this.levels,ability);
+      const enhanced=level>0&&this.enhanced.has(ability.id);
       mark.hidden=!this.highlights.has(ability.id);
       row.dataset.new=String(!mark.hidden);
       row.dataset.equipped=String(level>0);
-      description.textContent=abilityDescription(ability,level);
+      description.textContent=abilityDescription(ability,level,enhanced);
       if(ability.rare){
         value.value=String(level);
         buttons[0].disabled=!this.enabled||level===0;
         buttons[1].disabled=!this.enabled||level>=(ability.maxStacks??Number.MAX_SAFE_INTEGER);
         continue;
       }
+      toggle.disabled=!this.enabled||!level;
+      toggle.setAttribute('aria-pressed',String(enhanced));
       buttons.forEach((item,index)=>{
         item.disabled=!this.enabled;
+        if(index)item.title=abilityDescription(ability,index,enhanced);
         item.setAttribute('aria-pressed',String(index===level));
         item.dataset.included=String(index>0&&index<level);
       });
@@ -181,7 +192,7 @@ function wrap(canvas,text,limit) {
   return lines;
 }
 
-function drawAbilitySwitcher(canvas,pages,page,levels,hover,highlights) {
+function drawAbilitySwitcher(canvas,pages,page,levels,hover,highlights,enhancedIds=new Set()) {
   panel(canvas,960,660);brand(canvas,48,58);tracked(canvas,'FREEROAM',731,58,18,UI.mint,2);
   canvas.fillStyle=UI.line;canvas.fillRect(48,106,864,1);
   const section=pages[page],rare=!!section[0].rare;
@@ -198,13 +209,14 @@ function drawAbilitySwitcher(canvas,pages,page,levels,hover,highlights) {
 
   for(const [index,ability] of section.entries()) {
     const y=192+index*102, level=levelOf(levels,ability);
+    const enhanced=level>0&&enhancedIds.has(ability.id);
     shape(canvas,48,y,864,96,12);canvas.fillStyle=level?'#102635':UI.panel;canvas.fill();
     const isNew=highlights.has(ability.id);
-    canvas.strokeStyle=isNew?UNLOCK_GOLD:level?'#52736f':UI.line;canvas.lineWidth=isNew?2.5:1.5;canvas.stroke();
+    canvas.strokeStyle=isNew?UNLOCK_GOLD:enhanced?'#a488bf':level?'#52736f':UI.line;canvas.lineWidth=isNew?2.5:1.5;canvas.stroke();
     if(isNew)drawUnlockMark(canvas,499,y+27);
     label(canvas,ability.name,66,y+26,26,rare?UI.lilac:UI.white,'left',800);
     let size=20;
-    const detail=abilityDescription(ability,level);
+    const detail=abilityDescription(ability,level,enhanced);
     canvas.font=`550 ${size}px Arial, "Liberation Sans", sans-serif`;
     let description=wrap(canvas,detail,440);
     if(description.length>2){
@@ -221,9 +233,18 @@ function drawAbilitySwitcher(canvas,pages,page,levels,hover,highlights) {
       add({...control,id:`ability-${ability.id}-plus`,label:'+',x:795,level:level+1,disabled:level>=(ability.maxStacks??Number.MAX_SAFE_INTEGER)});
     }else{
       for(let phase=0;phase<=ability.phases.length;phase++){
-        add({id:`ability-${ability.id}-${phase}`,label:PHASE_LABELS[phase],x:534+phase*89,y:y+18,w:80,h:56,
-          abilityId:ability.id,level:phase},(phase>0&&phase<level)||(phase===0&&level===0),phase>0&&phase===level);
+        add({id:`ability-${ability.id}-${phase}`,label:PHASE_LABELS[phase],x:528+phase*60,y:y+18,w:54,h:56,
+          abilityId:ability.id,level:phase,enhanced:phase>0&&enhanced},(phase>0&&phase<level)||(phase===0&&level===0),phase>0&&phase===level);
       }
+      const toggle={id:'ability-enhance-'+ability.id,abilityId:ability.id,level,enhanced:!enhanced,
+        label:'Enhanced',x:775,y:y+18,w:122,h:56,disabled:!level};
+      buttons.push(toggle);
+      canvas.save();if(toggle.disabled)canvas.globalAlpha=.38;
+      shape(canvas,toggle.x,toggle.y,toggle.w,toggle.h,10);
+      canvas.fillStyle=enhanced?'#32253f':hover===toggle.id?UI.raised:UI.panel;canvas.fill();
+      canvas.strokeStyle=enhanced?UNLOCK_GOLD:hover===toggle.id?UI.lilac:UI.line;canvas.lineWidth=enhanced?2.5:1.5;canvas.stroke();
+      label(canvas,toggle.label,toggle.x+toggle.w/2,toggle.y+toggle.h/2,22,enhanced?'#e4ceff':UI.muted,'center',700);
+      canvas.restore();
     }
   }
   add({id:'abilities-back',label:'Back',x:48,y:520,w:222,h:66},false,true);

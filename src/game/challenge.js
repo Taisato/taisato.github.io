@@ -1,13 +1,12 @@
 import { FB, footballClamp, KEEPER_FREEROAM_LEVEL, CHALLENGE_SKIES } from '../config.js';
 import { outsidePenaltyArea } from '../physics/shot-surface.js';
-import { THREE_TOUCH_BASE_EFFECTS, addAbilityEffects, buildAbilityEffects, continuesTouchWindow, normalizeAbilityLevels } from './abilities.js';
+import { THREE_TOUCH_TREES, THREE_TOUCH_BASE_EFFECTS, addAbilityEffects, buildAbilityEffects, continuesTouchWindow, normalizeAbilityLevels } from './abilities.js';
 import { abilityReelPool, draftAbilityChoices, emptyAbilitySlots } from './ability-draft.js';
 
 const EMPTY_REWARDS=Object.freeze([]);
 const GOALS_PER_REWARD=10;
 const SHOT_BONUS_PER_LEVEL=.0025;
 const DISTANCE_BANK_METERS=23;
-const MAX_GOAL_CARRY_TOUCHES=2;
 const AWAY_FROM_GOAL_SECONDS=3;
 // A chord between two contact-resolved samples can cut a rounded post by a
 // fraction of a millimetre. Allow 2 mm on actual woodwork deflections.
@@ -35,7 +34,7 @@ class FootballChallenge {
     this._lastPhysicalTouchTime=-Infinity;this._lastTouchGentle=false;
     this._motion=null;this._motionObserved=false;
     this.effects={...THREE_TOUCH_BASE_EFFECTS};
-    this._practiceLevels={};this.runSummary=null;
+    this._practiceLevels={};this._practiceEnhancedIds=[];this.runSummary=null;
     this.rewardSlots=emptyAbilitySlots();this.rewardChoices=EMPTY_REWARDS;this._acceptedRewards=0;this.rerollsLeft=0;
     this._chanceBonusTouches=0;
     this._snapshot={mode:drafts?'challenge':'freeroam',practice:!drafts,phase:'idle',score:0,lives:3,touches:3,
@@ -104,14 +103,14 @@ class FootballChallenge {
     if(!reward)return false;
     addAbilityEffects(this.effects,reward.effects);
     if(reward.effects.maxLives)this.lives=Math.min(this.maxLives,this.lives+reward.effects.maxLives);
-    if(!reward.rare)this.rewardSlots[reward.slot]={treeId:reward.treeId,phase:reward.phase};
+    if(!reward.rare)this.rewardSlots[reward.slot]={treeId:reward.treeId,phase:reward.phase,enhanced:!!reward.enhanced};
     const idForRun=reward.treeId??reward.id;
     let stack=1;
     if(reward.rare){
       stack=(this._rareStacks.get(idForRun)??0)+1;
       this._rareStacks.set(idForRun,stack);
     }
-    this.runSummary.abilities.push({id:idForRun,name:reward.treeName??reward.name,rare:!!reward.rare,
+    this.runSummary.abilities.push({id:idForRun,name:reward.treeName??reward.name,rare:!!reward.rare,enhanced:!!reward.enhanced,
       phase:reward.phase??null,stack,atGoals:this.score});
     this._acceptedRewards++;
     this.rewardChoices=EMPTY_REWARDS;this.rerollsLeft=0;
@@ -120,7 +119,7 @@ class FootballChallenge {
   }
 
   start({deck=null,stats={}}={}) {
-    Object.assign(this.effects,this.drafts?THREE_TOUCH_BASE_EFFECTS:buildAbilityEffects(this._practiceLevels));
+    Object.assign(this.effects,this.drafts?THREE_TOUCH_BASE_EFFECTS:buildAbilityEffects(this._practiceLevels,this._practiceEnhancedIds));
     if(this.drafts){
       this.runSummary={goals:0,levels:[],abilities:[]};
       this._rareStacks=new Map();
@@ -134,7 +133,7 @@ class FootballChallenge {
     this.rewardSlots=emptyAbilitySlots();this.rewardChoices=EMPTY_REWARDS;this._acceptedRewards=0;this.rerollsLeft=0;
     this._chanceBonusTouches=0;
     this._goalCarry=null;
-    this._lastChanceRetries=0;this._distanceProtected=false;this._firstTouchRetryBanked=false;
+    this._lastChanceRetries=0;this._distanceProtected=0;this._firstTouchRetryBanked=0;
     this._practiceLifeCredit=this.maxLives;
     this.active=true;this.score=0;this.lives=this.maxLives;this.round=0;this.time=0;
     this.chance=null;
@@ -147,11 +146,15 @@ class FootballChallenge {
     return this.drafts?this._newChance():this._newPracticeChance();
   }
 
-  setPracticeBuild(levels) {
+  setPracticeBuild(levels,enhancedIds=this._practiceEnhancedIds) {
     if(this.drafts)return this.effects;
     this._practiceLevels=normalizeAbilityLevels(levels,this.highScore,this.extraTreeIds);
-    Object.assign(this.effects,buildAbilityEffects(this._practiceLevels));
-    if(!this.effects.firstTouchRetry)this._firstTouchRetryBanked=false;
+    const enhanced=new Set(enhancedIds);
+    this._practiceEnhancedIds=THREE_TOUCH_TREES.filter(tree=>this._practiceLevels[tree.id]&&enhanced.has(tree.id)).map(tree=>tree.id);
+    Object.assign(this.effects,buildAbilityEffects(this._practiceLevels,this._practiceEnhancedIds));
+    this._firstTouchRetryBanked=Math.min(this._firstTouchRetryBanked||0,this.effects.firstTouchRetry);
+    this._distanceProtected=Math.min(this._distanceProtected||0,this.effects.distanceProtection);
+    if(this.effects.woodworkRetry<2)this._frameRetryReserve=0;
     if(this.active){
       this.lives=Math.min(this.maxLives,this.lives+Math.max(0,this.maxLives-this._practiceLifeCredit));
       this.touches=Math.min(this.maxTouches,this.touches+Math.max(0,this.effects.maxTouches-this._practiceTouchCredit));
@@ -161,9 +164,9 @@ class FootballChallenge {
     return this.effects;
   }
 
-  practiceBall(levels=this._practiceLevels) {
+  practiceBall(levels=this._practiceLevels,enhancedIds=this._practiceEnhancedIds) {
     if(this.drafts)return null;
-    this.setPracticeBuild(levels);
+    this.setPracticeBuild(levels,enhancedIds);
     if(!this.active||this.phase==='gameover')return this.start();
     if(this.outcome==='retry'){this._resetAttempt();return this.chance;}
     return this._newPracticeChance();
@@ -220,9 +223,9 @@ class FootballChallenge {
   _prepareChance() {
     this.round++;
     const carry=this._goalCarry,e=this.effects;
-    this._chanceGoalTouches=carry?Math.min(MAX_GOAL_CARRY_TOUCHES,
-      (carry.corner?e.cornerTouch:0)+(carry.lastShot?e.lastShotCarry:0)):0;
+    this._chanceGoalTouches=carry?(carry.corner?e.cornerTouch:0)+(carry.lastShot?e.lastShotCarry:0):0;
     this._goalCarry=null;
+    this._frameRetryReserve=0;
     this._resetAttempt();
   }
 
@@ -322,7 +325,7 @@ class FootballChallenge {
     }
     if(gentle&&event.boxEntry&&this.effects.boxRefund&&!this._boxRefundUsed){
       this._boxRefundUsed=true;
-      this.touches=Math.min(this.maxTouches,this.touches+1);
+      this.touches=Math.min(this.maxTouches,this.touches+this.effects.boxRefund);
       this._lastTouchSpentFinal=false;
     }
     return false;
@@ -344,23 +347,23 @@ class FootballChallenge {
     const lastLife=this.lives===1;
     const finalStrike=!!shot&&this._lastTouchSpentFinal;
     let points=1+e.bonusGoal;
-    if(e.firstTimeFinish&&this._firstTimeQualified)points++;
-    if(e.doubleFromDistance&&this._lastTouchOutsideBox)points++;
-    if(e.curveGoal&&shot?.curved)points++;
-    if(e.woodworkGoal&&offWoodwork)points++;
-    if(e.leftFootGoalBonus&&this._lastTouchLeft)points++;
-    if(e.instepVolleyGoal&&this._lastTouchInstepVolley)points++;
-    // Both volley trees can qualify on the same bounce, for one shared goal.
-    if((e.volleyGoal&&shot?.volley)||(e.halfVolleyGoal&&shot?.halfVolley))points++;
-    if(e.switchGoal&&shot?.switchShot)points++;
-    if(e.boxGoal&&shot?.boxShot)points++;
-    if(e.reboundGoal&&shot?.reboundShot)points++;
-    if(e.farGoal&&outer&&shot?.farSide===Math.sign(x))points++;
-    if(e.dragshotGoal&&shot?.dragshot)points++;
-    if(e.highGoal&&high)points++;
-    if(e.clutchGoalOnLastLife&&lastLife)points++;
-    if(e.cornerDouble&&corner)points*=2;
-    if(e.clutchDouble&&lastLife&&finalStrike)points*=2;
+    if(this._firstTimeQualified)points+=e.firstTimeFinish;
+    if(this._lastTouchOutsideBox)points+=e.doubleFromDistance;
+    if(shot?.curved)points+=e.curveGoal;
+    if(offWoodwork)points+=e.woodworkGoal;
+    if(this._lastTouchLeft)points+=e.leftFootGoalBonus;
+    if(this._lastTouchInstepVolley)points+=e.instepVolleyGoal;
+    // Both volley trees can qualify on the same bounce. Award the higher one.
+    points+=Math.max(shot?.volley?e.volleyGoal:0,shot?.halfVolley?e.halfVolleyGoal:0);
+    if(shot?.switchShot)points+=e.switchGoal;
+    if(shot?.boxShot)points+=e.boxGoal;
+    if(shot?.reboundShot)points+=e.reboundGoal;
+    if(outer&&shot?.farSide===Math.sign(x))points+=e.farGoal;
+    if(shot?.dragshot)points+=e.dragshotGoal;
+    if(high)points+=e.highGoal;
+    if(lastLife)points+=e.clutchGoalOnLastLife;
+    if(corner)points*=1+e.cornerDouble;
+    if(lastLife&&finalStrike)points*=1+e.clutchDouble;
     if(e.doubleGoals)points*=2;
     this.goalValue=points;this.score+=points;
     if(this.drafts){
@@ -374,8 +377,8 @@ class FootballChallenge {
     const healing=1+(high?e.highHeal:0)+(lastLife?e.clutchHeal:0);
     this.lives=Math.min(this.maxLives,this.lives+healing);
     this._goalCarry={corner:corner&&!!e.cornerTouch,lastShot:finalStrike&&!!e.lastShotCarry};
-    if(e.distanceProtection&&this._shotDistance>=DISTANCE_BANK_METERS)this._distanceProtected=true;
-    if(e.firstTouchRetry&&this._firstTimeQualified)this._firstTouchRetryBanked=true;
+    if(e.distanceProtection&&this._shotDistance>=DISTANCE_BANK_METERS)this._distanceProtected=e.distanceProtection;
+    if(e.firstTouchRetry&&this._firstTimeQualified)this._firstTouchRetryBanked=e.firstTouchRetry;
   }
 
   _resolve(outcome,offWoodwork=false,x=0,y=0) {
@@ -383,11 +386,14 @@ class FootballChallenge {
     if(outcome==='goal'){
       this._scoreGoal(offWoodwork,x,y);
     }else if(outcome==='out'&&offWoodwork&&this.phase==='live'&&this.effects.woodworkRetry){
+      this._frameRetryReserve=this.effects.woodworkRetry-1;
       outcome='retry';
+    }else if(this._frameRetryReserve>0){
+      this._frameRetryReserve--;outcome='retry';
     }else if(outcome==='out'&&!offWoodwork&&this._directOutsideShot&&this.effects.distanceProtection&&this._distanceProtected){
-      this._distanceProtected=false;outcome='retry';
+      this._distanceProtected--;outcome='retry';
     }else if(this._firstTouchRetryBanked){
-      this._firstTouchRetryBanked=false;outcome='retry';
+      this._firstTouchRetryBanked--;outcome='retry';
     }else if(this.lives===1&&this._lastChanceRetries<this.effects.lastChance){
       this._lastChanceRetries++;outcome='retry';
     }else{
