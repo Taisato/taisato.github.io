@@ -1,6 +1,8 @@
 import { FT } from '../../vendor/three.js';
 import { OPEN_OAK } from '../config.js';
 import { createLorePaper, disposeLorePaper } from '../world/lore-paper.js';
+import { finalLockerNotePosition } from '../world/final-tunnel.js';
+import { grandstandWings } from '../world/terrace-layout.js';
 import { LoreReader } from '../ui/lore-reader.js';
 
 const NOTES = [
@@ -10,6 +12,19 @@ const NOTES = [
     position: [OPEN_OAK.x + 1.76, .0011, OPEN_OAK.z - .36],
     rotation: [-Math.PI / 2, Math.PI / 2 - .12, 0],
     text: "Ever since i was a child, my dream was to play football. I knew that not many make it, but that only enticed me. It is a goal to a life, but like with most things in life, You only ever get one shot. Don't waste it. "
+  },
+  {
+    stage: 9,
+    text: 'Lorem Ipsum',
+    placement() {
+      const tunnel = grandstandWings(true).flat().find(section => section.tunnel);
+      // The top of the printed page points toward the back of the locker.
+      const [x, z] = tunnel.out;
+      return {
+        position: finalLockerNotePosition(tunnel.point),
+        rotation: [-Math.PI / 2, Math.atan2(-x, -z), 0]
+      };
+    }
   }
 ];
 
@@ -45,9 +60,10 @@ export class LoreNotes {
       const {data} = entry;
       if (data.stage !== stage) continue;
       if (!entry.paper) {
+        const {position, rotation} = data.placement ? data.placement() : data;
         entry.paper = createLorePaper(data.text);
-        entry.paper.position.fromArray(data.position);
-        entry.paper.rotation.set(...data.rotation, 'YXZ');
+        entry.paper.position.fromArray(position);
+        entry.paper.rotation.set(...rotation, 'YXZ');
       }
       this.root.add(entry.paper);
     }

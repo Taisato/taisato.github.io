@@ -1,11 +1,21 @@
 import {buildGrandstandSeats} from './grandstand-decks.js';
 import {buildGalleryWindows} from './arena-gallery.js';
 import {grandstandProfile} from './grandstand-profile.js';
+import {FT} from '../../vendor/three.js';
+import {sceneryLightUniforms,sceneryVertexLight} from '../render/scenery-light.js';
 
 // Bay coordinates are metres. Positive depth leads away from the pitch.
 const halfPassage=2.45,portal=3.20,back=16.65,ground=.038;
 const doorStart=9.525,doorEnd=10.625,doorHead=2.14,jamb=.035;
 const roomSide=-8.60,roomFront=8.15,roomBack=15.65;
+const lockerLeft=roomSide+.27,lockerRight=-halfPassage-.19-.30,lockerBack=roomBack-.11;
+// In increasing local u (viewer's right to left): Taisato, empty, 2FootTimmy, DyadVR, Devious Fellow.
+const lockerAtlasCells=[3,null,2,0,1],emptyLocker=lockerAtlasCells.indexOf(null);
+const lockerCount=lockerAtlasCells.length,lockerWidth=(lockerRight-lockerLeft)/lockerCount,lockerSeatTop=.418;
+const lockerCentre=i=>lockerLeft+(i+.5)*lockerWidth;
+export function finalLockerNotePosition(point){
+  return point(lockerCentre(emptyLocker),lockerSeatTop+.003,lockerBack-.35);
+}
 const bayLights=[3.38,6.66,8.48,12.50,15.70];
 const mouth=d=>halfPassage+1.20*Math.max(0,1-d/portal);
 const topOfBridge=d=>d<=portal?.16+(3.04-.16)*d/portal:
@@ -13,10 +23,11 @@ const topOfBridge=d=>d<=portal?.16+(3.04-.16)*d/portal:
 
 function painter(builder,point){
   const pen=(surface,finish)=>{builder.surface(surface);builder.finish(finish);};
-  const quad=(a,b,c,d,colour,light=.28)=>{
-    const vertex=([u,y,z,shade=1,tint])=>[...point(u,y,z),shade,light,tint];
-    builder.quad(vertex(a),vertex(b),vertex(c),vertex(d),colour);
-  };
+  const vertex=([u,y,z,shade=1,tint],light)=>[...point(u,y,z),shade,light,tint];
+  const quad=(a,b,c,d,colour,light=.28)=>
+    builder.quad(vertex(a,light),vertex(b,light),vertex(c,light),vertex(d,light),colour);
+  const triangle=(a,b,c,colour,light=.28)=>
+    builder.triangle(vertex(a,light),vertex(b,light),vertex(c,light),colour);
   const floor=(l,r,h,d,e,c,light)=>quad([l,h,e],[r,h,e],[r,h,d],[l,h,d],c,light);
   const front=(l,r,b,t,d,c,light)=>quad([l,b,d],[l,t,d],[r,t,d],[r,b,d],c,light);
   const side=(u,b,t,d,e,c,light)=>quad([u,b,d],[u,t,d],[u,t,e],[u,b,e],c,light);
@@ -25,7 +36,7 @@ function painter(builder,point){
     front(l,r,b,t,d,c,light);front(r,l,b,t,e,c,light);
     side(l,b,t,e,d,c,light);side(r,b,t,d,e,c,light);
   };
-  return {pen,quad,floor,front,side,box};
+  return {pen,quad,triangle,floor,front,side,box};
 }
 
 function buildEntryBanks(builder,section,p){
@@ -170,7 +181,151 @@ function corridor(p){
   }
 }
 
-function dressingRoom(p){
+function makeLockerShirts(field,point,shirts,depth){
+  const positions=[],uvs=[],indices=[],cols=12,rows=5,size=.92;
+  for(const {cell,centre} of shirts){
+    const first=positions.length/3;
+    for(let row=0;row<=rows;row++)for(let col=0;col<=cols;col++){
+      const x=col/cols,v=row/rows;
+      const fold=Math.cos(x*15+.8*cell+(1-v)*.8);
+      const drape=.026*Math.sin(Math.PI*x)+.011*fold*(1-.5*v);
+      // Across the locker wall the viewer's right points towards decreasing u.
+      positions.push(...point(centre+(.5-x)*size,.80+v*size+.004*fold*(1-v),depth-drape));
+      uvs.push((cell+x)/4,v);
+      if(row&&col){
+        const d=first+row*(cols+1)+col,a=d-cols-2;
+        indices.push(a,a+1,d,a,d,d-1);
+      }
+    }
+  }
+  const geometry=new FT.BufferGeometry();
+  geometry.setAttribute('position',new FT.BufferAttribute(new Float32Array(positions),3));
+  geometry.setAttribute('uv',new FT.BufferAttribute(new Float32Array(uvs),2));
+  geometry.setIndex(indices);geometry.computeVertexNormals();geometry.computeBoundingSphere();
+
+  const image=typeof Image==='undefined'?null:new Image();
+  const map=new FT.CanvasTexture(image);
+  map.colorSpace=FT.SRGBColorSpace;map.anisotropy=4;
+  field.textures.add(map);
+  const material=new FT.ShaderMaterial({
+    uniforms:{kit:{value:map},...sceneryLightUniforms(field),
+      keyDir:{value:field.keyLight.position.clone().normalize()},fillDir:{value:field.fillLight.position.clone().normalize()}},
+    vertexShader:`
+      uniform vec3 keyDir,fillDir;
+      varying vec2 shirtUV;
+      varying vec3 clothLight;
+      ${sceneryVertexLight}
+      void main(){
+        vec4 weights=vec4(.5+.5*normal.y,max(0.,dot(normal,keyDir)),max(0.,dot(normal,fillDir)),.48);
+        clothLight=mix(vec3(.99,.97,.94),sceneryIrradiance(weights,position.xz),.40);
+        shirtUV=uv;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      uniform sampler2D kit;
+      varying vec2 shirtUV;
+      varying vec3 clothLight;
+      void main(){
+        vec4 cloth=texture2D(kit,shirtUV);
+        if(cloth.a<.45)discard;
+        gl_FragColor=vec4(cloth.rgb*clothLight,1.);
+        #include <colorspace_fragment>
+      }`,
+    toneMapped:false
+  });
+  const mesh=new FT.Mesh(geometry,material);
+  mesh.name='Hanging dressing-room shirts';mesh.visible=false;
+  if(image){
+    image.onload=()=>{map.needsUpdate=true;mesh.visible=true;};
+    map.addEventListener('dispose',()=>{image.onload=null;});
+    const url=new URL('../../assets/kit/locker-shirts.png',import.meta.url);
+    url.search=new URL(import.meta.url).search;
+    image.src=url.href;
+  }
+  return mesh;
+}
+
+// Sweep a round metal section along a planar bend. The shared rings keep
+// the elbow continuous, including when it is inspected from below.
+function bentRod(p,path,axis,sides,colour){
+  const rings=path.map(([u,y,d,r],i)=>{
+    const before=path[Math.max(0,i-1)],after=path[Math.min(path.length-1,i+1)];
+    const tangent=new FT.Vector3(after[0]-before[0],after[1]-before[1],after[2]-before[2]).normalize();
+    const across=tangent.cross(axis);
+    return Array.from({length:sides},(_,j)=>{
+      const angle=Math.PI*2*j/sides,a=r*Math.cos(angle),b=r*Math.sin(angle);
+      return [u+a*axis.x+b*across.x,y+a*axis.y+b*across.y,d+a*axis.z+b*across.z];
+    });
+  });
+  for(let i=1;i<rings.length;i++)for(let j=0;j<sides;j++){
+    const k=(j+1)%sides;
+    p.quad(rings[i-1][j],rings[i-1][k],rings[i][k],rings[i][j],colour,.38);
+  }
+  const end=rings.length-1,tip=path[end].slice(0,3);
+  for(let j=0;j<sides;j++)p.triangle(rings[end][j],rings[end][(j+1)%sides],tip,colour,.40);
+}
+
+function lockerHanger(p,mid,wall,depth,occupied){
+  const {pen,quad,triangle}=p;
+  pen('metal','metal');
+  // Stamped backplate, clipped at the corners with a bright rolled bevel.
+  const outline=[[-.033,-.085],[-.045,-.072],[-.045,.072],[-.033,.085],
+    [.033,.085],[.045,.072],[.045,-.072],[.033,-.085]];
+  const plate=(i,scale,d)=>[mid+outline[i][0]*scale,1.662+outline[i][1]*scale,d];
+  const face=wall-.010;
+  for(let i=0;i<outline.length;i++){
+    const j=(i+1)%outline.length;
+    quad(plate(i,1,wall),plate(j,1,wall),plate(j,1,face+.003),plate(i,1,face+.003),0x63767b,.42);
+    quad(plate(i,1,face+.003),plate(j,1,face+.003),plate(j,.94,face),plate(i,.94,face),0xb9c6c5,.47);
+    triangle(plate(i,.94,face),plate(j,.94,face),[mid,1.662,face],0x8c9da0,.46);
+  }
+  // Two countersunk hex screws. The dark socket sits inside the head and
+  // has its own walls, so the detail holds up when seen at a shallow angle.
+  for(const height of [1.602,1.722]){
+    const ring=(i,r,z)=>[mid+r*Math.cos(i*Math.PI/3),height-r*Math.sin(i*Math.PI/3),z];
+    for(let i=0;i<6;i++){
+      const j=(i+1)%6,cap=face-.003;
+      quad(ring(i,.009,face),ring(j,.009,face),ring(j,.0078,cap),ring(i,.0078,cap),0xb6c0bf,.50);
+      quad(ring(i,.0078,cap),ring(j,.0078,cap),ring(j,.0033,cap),ring(i,.0033,cap),0xc4cdca,.48);
+      quad(ring(i,.0033,cap),ring(j,.0033,cap),ring(j,.0033,face-.0008),ring(i,.0033,face-.0008),0x47575b,.43);
+      triangle(ring(i,.0033,face-.0008),ring(j,.0033,face-.0008),[mid,height,face-.0008],0x48565a,.41);
+    }
+  }
+  const seat=depth+.006;
+  // The load bears on the horizontal saddle, behind the upturned nose.
+  bentRod(p,[
+    [mid,1.656,face,.024],[mid,1.654,face-.024,.019],
+    [mid,1.642,seat+.045,.014],[mid,1.641,seat-.008,.014],
+    [mid,1.645,seat-.020,.015],[mid,1.657,seat-.030,.015],
+    [mid,1.677,seat-.036,.013],[mid,1.684,seat-.037,.008],
+    [mid,1.686,seat-.037,.004]
+  ],new FT.Vector3(1,0,0),8,0x98a9aa);
+  if(!occupied)return;
+  // A separate spring-steel crook curves around the saddle. The lower stem
+  // enters the hanger at its centre; the open end is visible beside the peg.
+  bentRod(p,[
+    [mid,1.563,seat,.0046],[mid,1.602,seat,.0046],[mid+.005,1.613,seat,.0046],
+    [mid+.020,1.625,seat,.0046],[mid+.024,1.638,seat,.0046],[mid+.019,1.651,seat,.0046],
+    [mid+.010,1.658,seat,.0046],[mid,1.660,seat,.0046],[mid-.012,1.656,seat,.0046],
+    [mid-.020,1.647,seat,.0046],[mid-.021,1.634,seat,.004]
+  ],new FT.Vector3(0,0,1),6,0xc3cbc7);
+  pen('wood','wood');
+  const shoulder=[[-.24,1.497,.009],[-.19,1.518,.014],[-.055,1.562,.018],
+    [0,1.566,.020],[.055,1.562,.018],[.19,1.518,.014],[.24,1.497,.009]];
+  const at=(s,h,sign)=>[mid+s[0],s[1]+h*s[2],seat+sign*s[2]];
+  for(let i=1;i<shoulder.length;i++){
+    const a=shoulder[i-1],b=shoulder[i];
+    quad(at(a,-1,-1),at(a,1,-1),at(b,1,-1),at(b,-1,-1),0x9b8166,.59);
+    quad(at(b,-1,1),at(b,1,1),at(a,1,1),at(a,-1,1),0x89715c,.56);
+    quad(at(a,1,1),at(b,1,1),at(b,1,-1),at(a,1,-1),0xb29676,.62);
+    quad(at(a,-1,-1),at(b,-1,-1),at(b,-1,1),at(a,-1,1),0x806a56,.47);
+  }
+  const a=shoulder[0],b=shoulder.at(-1);
+  quad(at(a,-1,1),at(a,1,1),at(a,1,-1),at(a,-1,-1),0x8b7158,.55);
+  quad(at(b,-1,-1),at(b,1,-1),at(b,1,1),at(b,-1,1),0x8b7158,.55);
+}
+
+function dressingRoom(p,field,point){
   const {pen,quad,floor,front,side,box}=p;
   const far=roomSide,near=-halfPassage-.19,ceiling=2.40;
   pen('structure','concrete');
@@ -251,36 +406,23 @@ function dressingRoom(p){
   box(-halfPassage,-halfPassage+.085,2.246,2.325,doorStart+.03,doorEnd-.03,0x566774,.53);
   side(-halfPassage+.087,2.257,2.308,doorStart+.13,doorEnd-.13,0xffe5b6,.99);
 
-  // Five open timber lockers share a kickboard, seat and shoe shelf. The
-  // open fronts, hanging kit and a low bench give the room a human scale.
-  const l=far+.27,r=near-.30,bay=(r-l)/5,backPanel=roomBack-.11;
+  // All five timber lockers share a continuous seat and top shelf.
+  const l=lockerLeft,r=lockerRight,bay=lockerWidth,backPanel=lockerBack;
+  const shirts=[],shirtDepth=backPanel-.22;
   pen('wood','wood');
   box(l,r,.095,.35,backPanel-.47,backPanel,0x594a40,.47);
-  box(l,r,.36,.418,backPanel-.60,backPanel,0xb49269,.62);
+  box(l,r,.36,lockerSeatTop,backPanel-.60,backPanel,0xb49269,.62);
   box(l,r,1.83,1.89,backPanel-.43,backPanel,0x947b60,.55);
   box(l,r,2.16,2.22,backPanel-.43,backPanel,0xa18a6c,.55);
-  for(let i=0;i<=5;i++){
+  for(let i=0;i<=lockerCount;i++){
     const u=l+i*bay;
     for(const [bottom,top] of [[.42,1.83],[1.89,2.16]])box(u-.025,u+.025,bottom,top,backPanel-.43,backPanel,0xa18a6c,.56);
-    if(i===5)break;
-    const mid=u+bay/2;
+    if(i===lockerCount)break;
+    const mid=lockerCentre(i);
     pen('metal','paint');
     front(u+.025,u+bay-.025,.419,1.83,backPanel-.025,i%2?0x435768:0x475c6b,.55);
-    box(mid-.052,mid+.052,1.59,1.67,backPanel-.075,backPanel-.028,0xa1adab,.67);
-    box(mid-.024,mid+.024,1.60,1.62,backPanel-.15,backPanel-.075,0xb9c4c0,.67);
-    if(i===1||i===3){
-      // Folded towels on the shoe bench, showing two soft overlapping hems.
-      box(mid-.21,mid+.18,.42,.465,backPanel-.45,backPanel-.19,0xb8c3b9,.65);
-      box(mid-.19,mid+.19,.465,.50,backPanel-.44,backPanel-.20,0xd7d9c8,.68);
-    }else{
-      const z=backPanel-.22,shirt=i===2?0xb7bdba:0x3c6b96;
-      box(mid-.016,mid+.016,1.54,1.613,z+.008,backPanel-.15,0x7d8c8d,.62);
-      quad([mid-.17,.91,z],[mid-.19,1.36,z],[mid+.19,1.36,z],[mid+.17,.91,z],shirt,.62);
-      quad([mid-.19,1.36,z],[mid-.13,1.54,z],[mid+.13,1.54,z],[mid+.19,1.36,z],shirt,.62);
-      quad([mid-.19,1.36,z],[mid-.29,1.30,z],[mid-.345,1.43,z],[mid-.13,1.54,z],shirt,.62);
-      quad([mid+.19,1.36,z],[mid+.13,1.54,z],[mid+.345,1.43,z],[mid+.29,1.30,z],shirt,.62);
-      front(mid-.074,mid+.074,1.51,1.54,z-.005,0x80969b,.65);
-    }
+    if(i!==emptyLocker)shirts.unshift({cell:lockerAtlasCells[i],centre:mid});
+    lockerHanger(p,mid,backPanel-.025,shirtDepth,i!==emptyLocker);
     pen('wood','wood');
   }
   // A second bench faces the hanging kit, clear of the door swing.
@@ -292,11 +434,12 @@ function dressingRoom(p){
   }
   pen('wood','wood');
   for(const u of [bu-.157,bu,bu+.157])box(u-.072,u+.072,.39,.45,roomFront+.95,roomFront+4.10,0xa68a66,.62);
+  return makeLockerShirts(field,point,shirts,shirtDepth);
 }
 
-export function buildFinalTunnel(builder,section){
+export function buildFinalTunnel(builder,section,field){
   const p=painter(builder,section.point);
   buildEntryBanks(builder,section,p);
   corridor(p);
-  dressingRoom(p);
+  return dressingRoom(p,field,section.point);
 }

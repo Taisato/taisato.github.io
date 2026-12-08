@@ -276,13 +276,14 @@ export function createGrandstand(field,stage=7){
   const name=final?'Finals Stadium':arena?'Floodlight Arena':'Grandstand';
   const back=grandstandProfile(arena,final).rear+.065;
   const lamps=[];
+  let shirts=null;
   const wings=grandstandWings(final).map((modules,i)=>makeGround(field,name+' wing '+i,builder=>{
     for(const module of modules){
       const section={...module,arena,final};
       apron(builder,section,{back,pitchside:false});
       if(section.cornerAtRight===undefined)buildGrandstandDecks(builder,section);
       else buildGrandstandCorner(builder,section);
-      if(section.tunnel)buildFinalTunnel(builder,section);
+      if(section.tunnel)shirts=buildFinalTunnel(builder,section,field);
       buildGrandstandRoof(builder,section,lamps);
       buildGrandstandEndRails(builder,section,arena,final);
     }
@@ -290,6 +291,7 @@ export function createGrandstand(field,stage=7){
   const [ground,...sections]=wings;
   ground.name=name;
   for(const mesh of sections){mesh.userData.surface='scenery';ground.add(mesh);}
+  if(shirts)ground.add(shirts);
   ground.add(createSceneryHalos(name+' floodlights',halo=>{
     for(const {position,direction,width} of lamps)
       halo(position,width*1.10,arena?0xe9f2ff:0xffefd5,.16*pitchFloodlight(0,position[2],1),direction);
