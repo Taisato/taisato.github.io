@@ -9,6 +9,8 @@
     },
     {"id":"cardboard_thump","file":"cardboard_thump.wav","gain":0.92,"channels":"mono"},
     {"id":"cardboard_tear","file":"cardboard_tear.wav","gain":0.96,"channels":"mono"},
+    {"id":"plastic_impact","file":"plastic_impact.mp3","gain":0.60,"channels":"mono","trimOnset":true,"tapSeconds":0.12},
+    {"id":"wood_impact","file":"wood_impact.mp3","gain":0.19,"channels":"mono","trimOnset":true,"tapSeconds":0.30},
     {"id":"metal_pipe_falling","file":"metal_pipe_falling.wav","gain":1,"channels":"mono"},
     {
       "id": "keeper_hit_01",
