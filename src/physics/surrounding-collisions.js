@@ -3,6 +3,9 @@ import {FT} from '../../vendor/three.js';
 const CELL_SIZE=3;
 const WALKABLE_Y=.70;
 const EPS=1e-8;
+// Adjacent deck sections store their vertices as float32. At a T-junction
+// their independently rounded edges can leave a few micrometres between them.
+const FLOOR_EDGE_SLOP_SQ=.00002**2;
 const KINDS=['earth','wood','foliage','stone','metal','structure','wire'];
 const FOLIAGE=KINDS.indexOf('foliage');
 const WIRE=KINDS.indexOf('wire');
@@ -127,11 +130,12 @@ export class SurroundingCollisions {
     this.C.fromBufferAttribute(p,idx?idx[first+2]:first+2);
   }
 
-  _withinEdge(a,b,p,n) {
-    return this.cross.crossVectors(this.edge.subVectors(b,a),this.offset.subVectors(p,a)).dot(n)>=-1e-7;
+  _withinEdge(a,b,p,n,slopSq) {
+    const side=this.cross.crossVectors(this.edge.subVectors(b,a),this.offset.subVectors(p,a)).dot(n);
+    return side>=-1e-7||(slopSq>0&&side*side<=slopSq*this.edge.lengthSq());
   }
-  _inside(p,n){
-    return this._withinEdge(this.A,this.B,p,n)&&this._withinEdge(this.B,this.C,p,n)&&this._withinEdge(this.C,this.A,p,n);
+  _inside(p,n,slopSq=0){
+    return this._withinEdge(this.A,this.B,p,n,slopSq)&&this._withinEdge(this.B,this.C,p,n,slopSq)&&this._withinEdge(this.C,this.A,p,n,slopSq);
   }
 
   terrainHeight(x,z) { return this._heightAt(x,z,Infinity,null,true); }
@@ -153,7 +157,7 @@ export class SurroundingCollisions {
       const n=this.n.fromArray(planes,i),y=-(planes[i+3]+n.x*x+n.z*z)/n.y;
       if(y<height||y>maxY+1e-5)continue;
       this._vertices(id);
-      if(this._inside(this.point.set(x,y,z),n)){
+      if(this._inside(this.point.set(x,y,z),n,FLOOR_EDGE_SLOP_SQ)){
         height=y;
         if(outNormal)outNormal.copy(n);
       }

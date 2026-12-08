@@ -1,4 +1,5 @@
 import {tube} from './pine-facilities.js';
+import {grandstandProfile} from './grandstand-profile.js';
 
 // Coordinates follow the terrace cross-section. The diagonal chord pitches
 // back over the seats so the truss can be read from either the pitch or the aisle.
@@ -27,11 +28,18 @@ function web(builder,lower,upper,lowCut,highCut,gauge,colour){
   }
 }
 
-export function buildGrandstandRoof(builder,{width,point,leftEnd,rightEnd,cornerAtRight},lamps){
+export function buildGrandstandRoof(builder,{width,point:sectionPoint,leftEnd,rightEnd,cornerAtRight,arena=false,final=false},lamps){
+  const {roofLift,extension}=grandstandProfile(arena,final);
+  // Keep the front truss and lamp hardware at their manufactured size.
+  // Only the depth of the roof between its front and rear supports expands.
+  const point=arena?(u,y,d)=>{
+    const across=Math.max(0,Math.min(1,(d-.37)/(12.88-.37)));
+    return sectionPoint(u,y+roofLift,d+extension*across);
+  }:sectionPoint;
   const half=width/2;
   const corner=cornerAtRight!==undefined;
   const beam=(a,b,gauge,colour)=>tube(builder,point(...a),point(...b),gauge,colour);
-  const brace=(a,b,low,high,gauge,colour)=>web(builder,point(...a),point(...b),low,high,gauge,colour);
+  const brace=(a,b,low,high,gauge,colour)=>web(builder,point(...a),point(...b),low+roofLift,high+roofLift,gauge,colour);
   const q=(a,b,c,d,colour)=>builder.quad(a,b,c,d,colour);
   const p=(u,y,d,shade=1,glow=0)=>[...point(u,y,d),shade,glow];
   const roof=(u,d,drop=0)=>p(u,crown(d)-drop,d);
@@ -56,21 +64,30 @@ export function buildGrandstandRoof(builder,{width,point,leftEnd,rightEnd,corner
 
   // A cool wash just above the LED cluster and warmer pools at the outer
   // brackets are baked into the soffit. The rest keeps the active sky light.
-  const soffit=(u,d)=>{
-    const cool=corner?0:Math.max(0,1-(u/3.2)**2-((d-.6)/3.7)**2);
+  const soffit=(u,d,fold=0)=>{
+    const cool=corner?0:Math.max(0,1-(u/(final?4.8:3.2))**2-((d-.6)/(final?5:3.7))**2);
     const warm=Math.max(0,1-((half-Math.abs(u))/2.1)**2-((d-1.6)/3.4)**2);
-    const fill=.18*cool*cool+.26*warm*warm;
-    const v=p(u,crown(d)-.32,d,.88+.12*Math.max(cool,warm),.06+fill);
-    if(warm>0)v.push(warm>.6?0x886e51:0x6a6560);
+    const fill=(final?.38:.18)*cool*cool+.26*warm*warm;
+    const v=p(u,crown(d)-.32-fold,d,.88+.12*Math.max(cool,warm),.06+fill);
+    if(final&&cool>warm)v.push(cool>.30?0x728396:0x526372);
+    else if(warm>0)v.push(warm>.6?0x886e51:0x6a6560);
     return v;
   };
-  const depths=[EAVE,.60,2.50,5.20,9.40,REAR];
-  const slices=2*Math.ceil(width/4.5);
+  // The deep canopy uses folded steel sheets. Each seam is an actual
+  // shallow return in the soffit, with its narrow highlight facing the pitch.
+  const depths=final?[[EAVE,0]]:[[EAVE,0],[.60,0],[2.50,0],[5.20,0],[9.40,0],[REAR,0]];
+  if(final){
+    for(let d=.55;d<REAR;d+=1.38)
+      depths.push([d-.09,0],[d-.045,.080],[d,.080],[d+.035,0]);
+    depths.push([REAR,0]);
+  }
+  const slices=2*Math.ceil(width/(final?7:4.5));
   for(let j=0;j<slices;j++){
     const u0=-half+width*j/slices,u1=-half+width*(j+1)/slices;
     for(let i=1;i<depths.length;i++){
-      const d0=depths[i-1],d1=depths[i];
-      q(soffit(u0,d0),soffit(u1,d0),soffit(u1,d1),soffit(u0,d1),0x495963);
+      const [d0,f0]=depths[i-1],[d1,f1]=depths[i];
+      const colour=f1>f0?0x71808a:f0>f1?0x354550:0x495963;
+      q(soffit(u0,d0,f0),soffit(u1,d0,f0),soffit(u1,d1,f1),soffit(u0,d1,f1),colour);
     }
   }
 
@@ -132,7 +149,7 @@ export function buildGrandstandRoof(builder,{width,point,leftEnd,rightEnd,corner
   // One yoke per bank holds twelve individually framed lenses. They angle
   // down at the playing half; sighting along the catwalk shows the housing.
   const lensY=8.19,lensD=EAVE-.035;
-  const h=.55,w=Math.min(1.70,width*.24);
+  const h=final?.68:.55,w=Math.min(final?2.16:1.70,width*.24);
   const upY=.94,upD=-.341;
   const face=(u,v,offset,glow=0)=>
     p(u,lensY+v*upY+offset*upD,lensD+v*upD-offset*upY,1,glow);
@@ -157,8 +174,9 @@ export function buildGrandstandRoof(builder,{width,point,leftEnd,rightEnd,corner
     tile(l,r,-gap/2,gap/2);
     if(col<5)tile(r,r+gap,-h+rim,h-rim);
     builder.finish('none');
-    tile(l,r,-h+rim,-gap/2,col%3?0xfff3d9:0xfff7e5,1);
-    tile(l,r,gap/2,h-rim,(col+1)%3?0xfff3d9:0xfff7e5,1);
+    const lens=arena?0xe7eeff:0xfff3d9,highlight=arena?0xf8faff:0xfff7e5;
+    tile(l,r,-h+rim,-gap/2,col%3?lens:highlight,1);
+    tile(l,r,gap/2,h-rim,(col+1)%3?lens:highlight,1);
     builder.finish('metal');
   }
   if(lamps){

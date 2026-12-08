@@ -5,6 +5,7 @@ import { applyPitchPaint, PITCH_PAINT, perimeterFloodlight, pitchFloodlight, run
 import { makeGoalMap, makeTurfMap, makeRunoffMap, TURF_TILE_METRES } from "../render/pitch-surfaces.js";
 import { createOpenGround, createPracticeGround, createPineGround, createOutpostGround, createTerraceGrounds, createGrandstand } from "./practice-ground.js";
 import {SurroundingCollisions} from '../physics/surrounding-collisions.js';
+import {grandstandBounds} from './terrace-layout.js';
 
 /* Floodlit full-size training pitch, reconstructed from the supplied reference. Units: metres. */
 class FootballField {
@@ -71,6 +72,7 @@ class FootballField {
     this.stageGrounds = [this.practiceGround,this.outpostGround,this.pineGround,...this.terraceGrounds];
     this.activeGround = null;
     this.surroundings = null;
+    this.ballLimits = EXPLORE_LIMITS;
     this.collisionCache = new WeakMap();
     for (const ground of [this.openGround,...this.stageGrounds]) this.prepareGround(ground);
   }
@@ -90,10 +92,10 @@ class FootballField {
   }
 
   setPracticeGroundStage(stage) {
-    if(stage===7&&!this.stageGrounds[6]){
-      const ground=createGrandstand(this);
-      this.prepareGround(ground).fullWidthAtZ=-8;
-      this.stageGrounds[6]=ground;
+    if(stage>=7&&stage<=9&&!this.stageGrounds[stage-1]){
+      const ground=createGrandstand(this,stage);
+      this.prepareGround(ground).standBounds=grandstandBounds(stage);
+      this.stageGrounds[stage-1]=ground;
     }
     const next = stage < 0 ? null : (this.stageGrounds[stage-1] ?? this.openGround);
     if (this.activeGround === next) return false;
@@ -107,6 +109,9 @@ class FootballField {
     }
     this.activeGround = next;
     this.surroundings = next ? this.collisionCache.get(next) : null;
+    const bounds=this.surroundings?.standBounds;
+    this.ballLimits=bounds?{halfWidth:Math.max(EXPLORE_LIMITS.halfWidth,bounds.outerX),
+      backZ:Math.min(EXPLORE_LIMITS.backZ,bounds.backZ)}:EXPLORE_LIMITS;
     this.pitchLighting.trainingLamp.value = next?.userData.floodlight ?? 0;
     const hasPerimeter = !!next && next !== this.openGround;
     this.pitchLighting.groundPresent.value = hasPerimeter ? 1 : 0;
@@ -283,7 +288,7 @@ class FootballField {
     const light = pitchFloodlight(x,z,perimeter);
     const exterior=this.surroundings&&(Math.abs(x)>FB.halfWidth||z<-FB.halfLength);
     const hasPerimeter=this.surroundings&&!this.surroundings.openPitch;
-    const outerDistance=Math.max(0,Math.abs(x)-EXPLORE_LIMITS.halfWidth,EXPLORE_LIMITS.backZ-z);
+    const outerDistance=Math.max(0,Math.abs(x)-this.ballLimits.halfWidth,this.ballLimits.backZ-z);
     const opacity = runoffOpacity(exterior && hasPerimeter ? Math.max(perimeter,Math.max(0,1-outerDistance/8)) : perimeter,z);
     // Keep the opaque depth pass for play. In deep shade let the turf or sky
     // show through the ball, including the specular highlights on its panels.

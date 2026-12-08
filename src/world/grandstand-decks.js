@@ -1,9 +1,8 @@
 // Each module follows the mitred front and back edges of the arena.
 // In section, the intermediate gallery projects over the lower concourse.
-const AISLE=1.125, FRONT=.62, LOWER_BACK=4.72, GALLERY=4.04;
-const BALCONY_FRONT=4.92, UPPER_FRONT=8.20, UPPER_BACK=12.20, REAR=12.96;
-const LOWER_Y=1.88, UPPER_Y=5.84;
-const LOWER_WALL=UPPER_FRONT-.58, REAR_WALL=REAR-.22, OUTER=REAR+.065;
+import {grandstandProfile} from './grandstand-profile.js';
+import {buildGalleryWindows} from './arena-gallery.js';
+const AISLE=1.125, FRONT=.62;
 const colours={
   blue:[0x275db6,0x2456a7,0x2a61b9,0x285aaf],
   red:[0xac312e,0xa12e2e,0xb63832,0xad3432]
@@ -89,24 +88,63 @@ export function buildGrandstandSeats(builder,point,color,rows){
   });
 }
 
-export function buildGrandstandDecks(builder,{width,point,color,leftEnd,rightEnd}){
+// Bays meet at mitres. Distribute the change of width across the seat blocks
+// so the central stair follows the bay centre at a constant physical width.
+function curvedBayFrame(width,sectionPoint){
+  const half=width/2,frames=new Map();
+  function row(d){
+    let frame=frames.get(d);
+    if(!frame){
+      const a=sectionPoint(-half,0,d),b=sectionPoint(half,0,d);
+      const dx=b[0]-a[0],dz=b[2]-a[2],span=Math.hypot(dx,dz);
+      frame={x:(a[0]+b[0])*.5,z:(a[2]+b[2])*.5,ux:dx/span,uz:dz/span,
+        stretch:(span*.5-AISLE)/(half-AISLE)};
+      frames.set(d,frame);
+    }
+    return frame;
+  }
+  const across=(u,d)=>Math.abs(u)<=AISLE?u:Math.sign(u)*AISLE+(u-Math.sign(u)*AISLE)*row(d).stretch;
+  const metric=(u,y,d)=>{
+    const r=row(d);
+    return [r.x+r.ux*u,y,r.z+r.uz*u];
+  };
+  return {across,metric,point:(u,y,d)=>metric(across(u,d),y,d)};
+}
+
+export function buildGrandstandDecks(builder,{width,point:sectionPoint,color,leftEnd,rightEnd,arena=false,final=false,tunnel=false,blueSide=0}){
+  const {lowerRows,upperRows,lowerBack:LOWER_BACK,lowerY:LOWER_Y,gallery:GALLERY,balconyFront:BALCONY_FRONT,
+    upperFront:UPPER_FRONT,upperBack:UPPER_BACK,upperY:UPPER_Y,rear:REAR,wallTop,
+    thirdGallery,thirdLip,thirdFront,thirdBack,thirdTop,thirdRows}=grandstandProfile(arena,final);
+  const LOWER_WALL=UPPER_FRONT-.58, REAR_WALL=REAR-.22, OUTER=REAR+.065;
   const half=width/2, banks=[[-half,-AISLE],[AISLE,half]], ends=[];
+  const curve=final?curvedBayFrame(width,sectionPoint):null;
+  const point=curve?curve.point:sectionPoint;
   if(leftEnd)ends.push([-half,-1]);
   if(rightEnd)ends.push([half,1]);
   const use=(type,finish)=>{builder.surface(type);builder.finish(finish);};
   const {face,vertex,floor,front,cheek,sideProfile}=grandstandFaces(builder,point);
+  const topY=final?thirdTop:UPPER_Y,topBack=final?thirdBack:UPPER_BACK;
+  const tiers=[[FRONT,LOWER_BACK,.08,LOWER_Y,lowerRows],[UPPER_FRONT,UPPER_BACK,GALLERY,UPPER_Y,upperRows]];
+  if(final)tiers.push([thirdFront,thirdBack,thirdGallery,thirdTop,thirdRows]);
   function steps(d,e,y,h,count){
     const z=(e-d)/count,rise=(h-y)/count;
     for(let i=0;i<count;i++){
       const start=d+i*z,finish=d+(i+1)*z,high=y+(i+1)*rise;
-      front(-AISLE,AISLE,high-rise,high,start,0x879293);
+      if(final&&i%3===0){
+        // Recessed aisle markers occupy the riser face at ankle height.
+        const litEdge=Math.sign(i%6-.5),mid=litEdge*(AISLE-.16),l=mid-.095,r=mid+.095;
+        front(-AISLE,l,high-rise,high,start,0x879293);
+        front(r,AISLE,high-rise,high,start,0x879293);
+        front(l,r,high-rise,high-.09,start,0x879293);front(l,r,high-.047,high,start,0x879293);
+        builder.finish('none');front(l,r,high-.09,high-.047,start,0xffdb9c,.97);builder.finish('concrete');
+      }else front(-AISLE,AISLE,high-rise,high,start,0x879293);
       floor(-AISLE,AISLE,high,start,start+.045,0xd4caae);
       floor(-AISLE,AISLE,high,start+.045,finish,0xa3a5a0);
     }
   }
-  function terrace(d,e,y,h){
-    const tread=(e-d)/5,rise=(h-y)/5;
-    for(let i=0;i<5;i++){
+  function terrace(d,e,y,h,count){
+    const tread=(e-d)/count,rise=(h-y)/count;
+    for(let i=0;i<count;i++){
       const start=d+i*tread,finish=start+tread,high=y+(i+1)*rise;
       for(const [l,r] of banks){
         front(l,r,high-rise,high,start,0x667277);
@@ -120,77 +158,111 @@ export function buildGrandstandDecks(builder,{width,point,color,leftEnd,rightEnd
       cheek(AISLE,high-rise/2,high,start,start+tread/2,-1,0x727d7e);
       for(const [x,dir] of ends)cheek(x,-.025,high,start,finish,dir,0x58646b);
     }
-    steps(d,e,y,h,10);
+    steps(d,e,y,h,2*count);
   }
 
-  use('structure','concrete');
-  front(-half,half,-.04,.08,0,0x576469);
-  floor(-half,half,.08,0,FRONT,0x8c9693);
-  terrace(FRONT,LOWER_BACK,.08,LOWER_Y);
-  for(const [l,r] of banks){
-    floor(l,r,LOWER_Y,LOWER_BACK,LOWER_WALL,0x7d8177);
-    // Balcony roof soffit and the guard at the lip leave a genuine passage
-    // above the last row, with the stairwell open till it meets the gallery.
-    floor(r,l,GALLERY-.19,BALCONY_FRONT+.095,LOWER_WALL,0x334049);
-    floor(l,r,GALLERY,BALCONY_FRONT+.095,UPPER_FRONT,0x909795);
-    front(l,r,GALLERY-.34,GALLERY+.10,BALCONY_FRONT,0x495760,.24);
-    front(r,l,GALLERY-.34,GALLERY-.19,BALCONY_FRONT+.095,0x55616a);
-    front(r,l,GALLERY,GALLERY+.10,BALCONY_FRONT+.095,0x55616a);
-    floor(r,l,GALLERY-.34,BALCONY_FRONT,BALCONY_FRONT+.095,0x637177);
-    floor(l,r,GALLERY+.10,BALCONY_FRONT,BALCONY_FRONT+.095,0x829094);
-  }
-  // The cut between the seating banks gives the access stair enough run
-  // to make the intermediate climb using twelve ordinary eighteen-cm rises.
-  const start=LOWER_BACK+.70,run=UPPER_FRONT-start,climb=GALLERY-LOWER_Y;
-  const slab=.18,exposed=start+run*slab/climb;
-  const underside=d=>Math.max(LOWER_Y,LOWER_Y+climb*(d-start)/run-slab);
-  floor(-AISLE,AISLE,LOWER_Y,LOWER_BACK,start,0x93968f);
-  steps(start,UPPER_FRONT,LOWER_Y,GALLERY,12);
-  // The concrete underside emerges from the lower landing. A continuous
-  // floor and a back wall finish the accessible space below the flight.
-  floor(-AISLE,AISLE,LOWER_Y,exposed,UPPER_FRONT,0x737a75);
-  face(vertex(-AISLE,LOWER_Y,exposed),vertex(AISLE,LOWER_Y,exposed),
-    vertex(AISLE,underside(UPPER_FRONT),UPPER_FRONT),vertex(-AISLE,underside(UPPER_FRONT),UPPER_FRONT),0x526069);
-  front(-AISLE,AISLE,LOWER_Y,underside(UPPER_FRONT),UPPER_FRONT,0x48565e);
-  for(const x of [-AISLE,AISLE]){
-    const inward=x<0?1:-1;
-    cheek(x,GALLERY-.34,GALLERY+.10,BALCONY_FRONT,BALCONY_FRONT+.095,inward,0x667478);
-    cheek(x,GALLERY-.19,GALLERY,BALCONY_FRONT+.095,LOWER_WALL,inward,0x667478);
-    for(let i=0;i<12;i++){
-      const d=start+run*i/12,e=start+run*(i+1)/12,h=LOWER_Y+climb*(i+1)/12;
-      const cuts=[d,...[exposed,LOWER_WALL].filter(v=>v>d+1e-8&&v<e-1e-8),e];
-      for(let j=1;j<cuts.length;j++){
-        const a=cuts[j-1],b=cuts[j];
-        if(a<LOWER_WALL){
-          sideProfile(x,a,b,underside(a),h,underside(b),h,-inward,0x748087);
-        }else{
-          sideProfile(x,a,b,LOWER_Y,underside(a),LOWER_Y,underside(b),inward,0x4a5861);
-          if(h<GALLERY-1e-8)cheek(x,h,GALLERY,a,b,inward,0x667478);
+  function connectTiers(back,base,lip,height,next,bridge=false){
+    const wallDepth=next-.58;
+    const start=back+.70,run=next-start,climb=height-base;
+    const slab=.18,exposed=start+run*slab/climb;
+    for(const [l,r] of (bridge?[[-half,half]]:banks)){
+      if(!bridge){
+        // The aisle gently rotates across a curved bay. The two floor
+        // strips sharing its edge need the same breaks along the mitre.
+        const cuts=curve?[back,start,exposed,wallDepth]:[back,wallDepth];
+        for(let i=1;i<cuts.length;i++)floor(l,r,base,cuts[i-1],cuts[i],0x7d8177);
+      }
+      // Balcony roof soffit and the guard at the lip leave a genuine passage
+      // above the last row, with the stairwell open till it meets the gallery.
+      floor(r,l,height-.19,lip+.095,bridge?next:wallDepth,0x334049);
+      floor(l,r,height,lip+.095,next,0x909795);
+      front(l,r,height-.34,height+.10,lip,0x495760,.24);
+      front(r,l,height-.34,height-.19,lip+.095,0x55616a);
+      front(r,l,height,height+.10,lip+.095,0x55616a);
+      floor(r,l,height-.34,lip,lip+.095,0x637177);
+      floor(l,r,height+.10,lip,lip+.095,0x829094);
+    }
+    if(bridge)return;
+    // The cut between the seating banks gives the access stair enough run
+    // to make the intermediate climb using twelve ordinary eighteen-cm rises.
+    const underside=d=>Math.max(base,base+climb*(d-start)/run-slab);
+    floor(-AISLE,AISLE,base,back,start,0x93968f);
+    steps(start,next,base,height,12);
+    // The concrete underside emerges from the lower landing. A continuous
+    // floor and a back wall finish the accessible space below the flight.
+    if(curve){
+      floor(-AISLE,AISLE,base,exposed,wallDepth,0x737a75);
+      floor(-AISLE,AISLE,base,wallDepth,next,0x737a75);
+    }else floor(-AISLE,AISLE,base,exposed,next,0x737a75);
+    face(vertex(-AISLE,base,exposed),vertex(AISLE,base,exposed),
+      vertex(AISLE,underside(next),next),vertex(-AISLE,underside(next),next),0x526069);
+    front(-AISLE,AISLE,base,underside(next),next,0x48565e);
+    for(const x of [-AISLE,AISLE]){
+      const inward=x<0?1:-1;
+      cheek(x,height-.34,height+.10,lip,lip+.095,inward,0x667478);
+      cheek(x,height-.19,height,lip+.095,wallDepth,inward,0x667478);
+      for(let i=0;i<12;i++){
+        const d=start+run*i/12,e=start+run*(i+1)/12,h=base+climb*(i+1)/12;
+        const cuts=[d,...[exposed,wallDepth].filter(v=>v>d+1e-8&&v<e-1e-8),e];
+        for(let j=1;j<cuts.length;j++){
+          const a=cuts[j-1],b=cuts[j];
+          if(a<wallDepth){
+            sideProfile(x,a,b,underside(a),h,underside(b),h,-inward,0x748087);
+          }else{
+            sideProfile(x,a,b,base,underside(a),base,underside(b),inward,0x4a5861);
+            if(h<height-1e-8)cheek(x,h,height,a,b,inward,0x667478);
+          }
         }
       }
     }
   }
-  terrace(UPPER_FRONT,UPPER_BACK,GALLERY,UPPER_Y);
-  floor(-half,half,UPPER_Y,UPPER_BACK,REAR_WALL,0x939794);
+
+  use('structure','concrete');
+  if(!tunnel){
+    front(-half,half,-.04,.08,0,0x576469);
+    floor(-half,half,.08,0,FRONT,0x8c9693);
+    terrace(FRONT,LOWER_BACK,.08,LOWER_Y,lowerRows);
+  }
+  connectTiers(LOWER_BACK,LOWER_Y,BALCONY_FRONT,GALLERY,UPPER_FRONT,tunnel);
+  terrace(UPPER_FRONT,UPPER_BACK,GALLERY,UPPER_Y,upperRows);
+  if(final){
+    connectTiers(UPPER_BACK,UPPER_Y,thirdLip,thirdGallery,thirdFront);
+    terrace(thirdFront,thirdBack,thirdGallery,thirdTop,thirdRows);
+  }
+  floor(-half,half,topY,topBack,REAR_WALL,0x939794);
   for(const [x,dir] of ends){
     cheek(x,-.025,.08,0,FRONT,dir,0x657077);
     cheek(x,-.025,LOWER_Y,LOWER_BACK,UPPER_FRONT,dir,0x59666c);
     cheek(x,LOWER_Y,GALLERY,LOWER_WALL,UPPER_FRONT,dir,0x59666c);
     cheek(x,GALLERY-.34,GALLERY+.10,BALCONY_FRONT,BALCONY_FRONT+.095,dir,0x5e6a71);
     cheek(x,GALLERY-.19,GALLERY,BALCONY_FRONT+.095,LOWER_WALL,dir,0x5e6a71);
-    cheek(x,-.025,UPPER_Y,UPPER_BACK,OUTER,dir,0x576268);
-    cheek(x,UPPER_Y,8.40,REAR_WALL,OUTER,dir,0x46525b);
+    if(final){
+      cheek(x,-.025,UPPER_Y,UPPER_BACK,thirdFront,dir,0x59666c);
+      cheek(x,UPPER_Y,thirdGallery,thirdFront-.58,thirdFront,dir,0x59666c);
+      cheek(x,thirdGallery-.34,thirdGallery+.10,thirdLip,thirdLip+.095,dir,0x5e6a71);
+      cheek(x,thirdGallery-.19,thirdGallery,thirdLip+.095,thirdFront-.58,dir,0x5e6a71);
+    }
+    cheek(x,-.025,topY,topBack,OUTER,dir,0x576268);
+    cheek(x,topY,wallTop,REAR_WALL,OUTER,dir,0x46525b);
   }
   // The outer cladding closes the stadium from beyond the stands.
-  front(half,-half,-.025,8.40,OUTER,0x43515b);
-  floor(-half,half,8.40,REAR_WALL,OUTER,0x61717a);
+  front(half,-half,-.025,wallTop,OUTER,0x43515b);
+  floor(-half,half,wallTop,REAR_WALL,OUTER,0x61717a);
 
   const rows=[];
-  for(const [d,e,y,h] of [[FRONT,LOWER_BACK,.08,LOWER_Y],[UPPER_FRONT,UPPER_BACK,GALLERY,UPPER_Y]]){
-    for(let i=0;i<5;i++)for(const [left,right] of banks)
-      rows.push({depth:d+(i+.73)*(e-d)/5,height:y+(i+1)*(h-y)/5,index:i,left,right});
+  for(const [d,e,y,h,count] of tiers){
+    if(tunnel&&d===FRONT)continue;
+    for(let i=0;i<count;i++){
+      const depth=d+(i+.73)*(e-d)/count;
+      for(const [l,r] of banks)rows.push({depth,height:y+(i+1)*(h-y)/count,index:i,
+        left:curve?curve.across(l,depth):l,right:curve?curve.across(r,depth):r});
+    }
   }
-  buildGrandstandSeats(builder,point,color,rows);
+  const seatPoint=curve?curve.metric:point;
+  if(blueSide){
+    for(const side of [-1,1])buildGrandstandSeats(builder,seatPoint,side===blueSide?'blue':'red',
+      rows.filter(row=>Math.sign(row.left)===side));
+  }else buildGrandstandSeats(builder,seatPoint,color,rows);
 
   // Recesses have real reveals, tinted jambs and a shaded back wall.
   // Their warm lamps and local pools are baked into the same opaque draw.
@@ -255,45 +327,69 @@ export function buildGrandstandDecks(builder,{width,point,color,leftEnd,rightEnd
     use('metal','none');
     front(mid-w,mid+w,low+.017,lintel-.035,d,0xffdf9e,1);
   }
-  for(const [l,r] of banks)portalWall(l,r,LOWER_Y,GALLERY-.19,LOWER_WALL,UPPER_FRONT-.025);
-  for(const [l,r] of [[-half,0],[0,half]])portalWall(l,r,UPPER_Y,8.40,REAR_WALL,REAR+.045);
+  function windows(l,r,base,top,d){
+    if(!curve){buildGalleryWindows(builder,point,l,r,base,top,d);return;}
+    // Sample the real width at the glass. The shallow window reveals still
+    // meet the sides of each tapered bay, including the last mullion.
+    const left=curve.across(l,d),right=curve.across(r,d),scale=(r-l)/(right-left);
+    const panePoint=(u,y,depth)=>point(l+(u-left)*scale,y,depth);
+    buildGalleryWindows(builder,panePoint,left,right,base,top,d);
+  }
+  if(arena){
+    if(!tunnel)for(const [l,r] of banks)windows(l,r,LOWER_Y,GALLERY-.19,LOWER_WALL);
+    if(final){
+      for(const [l,r] of banks)windows(l,r,UPPER_Y,thirdGallery-.19,thirdFront-.58);
+      // The top seats back onto the metal-lined rear wall under the roof.
+      use('structure','metal');front(-half,half,topY,wallTop,REAR_WALL,0x445661);
+    }else buildGalleryWindows(builder,point,-half,half,UPPER_Y,wallTop,REAR_WALL);
+  }else{
+    for(const [l,r] of banks)portalWall(l,r,LOWER_Y,GALLERY-.19,LOWER_WALL,UPPER_FRONT-.025);
+    // One upper entrance serves both seating blocks from the central aisle.
+    portalWall(-half,half,UPPER_Y,wallTop,REAR_WALL,REAR+.045);
+  }
 
   // Balcony balustrade wraps the stairwell with a clear opening where the
   // stair arrives. Pitchside rails likewise terminate beside the aisle.
   use('metal','metal');
-  function post(x,y,h,d){
-    const l=x-.027,r=x+.027,a=d-.027,b=d+.027;
+  function post(x,y,h,d,radius=.027){
+    const l=x-radius,r=x+radius,a=d-.027,b=d+.027;
     front(l,r,y,h,a,0x828f90);front(r,l,y,h,b,0x828f90);
     cheek(l,y,h,a,b,-1,0x828f90);cheek(r,y,h,a,b,1,0x828f90);
     floor(l,r,h,a,b,0x98a3a1);
   }
   function rail(l,r,y,d,high){
-    const n=Math.max(1,Math.ceil((r-l)/2.0));
+    const length=curve?curve.across(r,d)-curve.across(l,d):r-l;
+    const n=Math.max(1,Math.ceil(length/2.0)),radius=.027*((r-l)/length);
     const posts=[];
     for(let i=0;i<=n;i++){
-      const x=l+.027+(r-l-.054)*i/n;posts.push(x);post(x,y,y+high+.041,d);
+      const x=l+radius+(r-l-2*radius)*i/n;posts.push(x);post(x,y,y+high+.041,d,radius);
     }
     // Terminate each bar against its post instead of overlapping its skin.
     for(let i=0;i<n;i++)for(const dy of [.27,high*.67,high]){
-      const a=posts[i]+.027,b=posts[i+1]-.027,low=y+dy-.022,h=y+dy+.022;
+      const a=posts[i]+radius,b=posts[i+1]-radius,low=y+dy-.022,h=y+dy+.022;
       front(a,b,low,h,d-.022,0x9aa8a6);front(b,a,low,h,d+.022,0x9aa8a6);
       floor(a,b,h,d-.022,d+.022,0x9aa8a6);floor(b,a,low,d-.022,d+.022,0x8c9a98);
     }
   }
-  for(const [l,r] of banks){
-    rail(l+.04,r-.04,.08,.105,.76);
-    rail(l+.04,r-.04,GALLERY+.10,BALCONY_FRONT+.06,.84);
-  }
-  for(const s of [-1,1]){
-    const x=s*(AISLE+.067),e=UPPER_FRONT-.49,d=BALCONY_FRONT+.06;
-    const supports=[d,(d+e)/2,e],base=GALLERY+.10;
-    // The front end shares the existing corner post. Both rails meet it at
-    // the same elevation as the corresponding transverse rails.
-    for(const z of supports.slice(1))post(x,GALLERY,base+.881,z);
-    for(let i=0;i<2;i++)for(const dy of [.84*.67,.84]){
-      const a=supports[i]+.027,b=supports[i+1]-.027,y=base+dy-.022,h=base+dy+.022;
-      cheek(x-.022,y,h,a,b,-1,0x9aa8a6);cheek(x+.022,y,h,a,b,1,0x9aa8a6);
-      floor(x-.022,x+.022,h,a,b,0x9aa8a6);floor(x+.022,x-.022,y,a,b,0x8c9a98);
+  function galleryRails(lip,height,next,bridge=false){
+    for(const [l,r] of (bridge?[[-half,half]]:banks)){
+      if(lip===BALCONY_FRONT&&!bridge)rail(l+.04,r-.04,.08,.105,.76);
+      rail(l+.04,r-.04,height+.10,lip+.06,.84);
+    }
+    if(bridge)return;
+    for(const s of [-1,1]){
+      const x=s*(AISLE+.067),e=next-(final?.92:.49),d=lip+.06;
+      const supports=[d,(d+e)/2,e],base=height+.10;
+      // The front end shares the existing corner post. Both rails meet it at
+      // the same elevation as the corresponding transverse rails.
+      for(const z of supports.slice(1))post(x,height,base+.881,z);
+      for(let i=0;i<2;i++)for(const dy of [.84*.67,.84]){
+        const a=supports[i]+.027,b=supports[i+1]-.027,y=base+dy-.022,h=base+dy+.022;
+        cheek(x-.022,y,h,a,b,-1,0x9aa8a6);cheek(x+.022,y,h,a,b,1,0x9aa8a6);
+        floor(x-.022,x+.022,h,a,b,0x9aa8a6);floor(x+.022,x-.022,y,a,b,0x8c9a98);
+      }
     }
   }
+  galleryRails(BALCONY_FRONT,GALLERY,UPPER_FRONT,tunnel);
+  if(final)galleryRails(thirdLip,thirdGallery,thirdFront);
 }

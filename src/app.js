@@ -1,5 +1,5 @@
 import { FT } from "../vendor/three.js";
-import { FB, EXPLORE_LIMITS, footballClamp, openPitchWestLimit, BASE_GAME_GOALS, SKY_OPTIONS, CHALLENGE_SKIES, SURROUNDINGS_OPTIONS } from "./config.js";
+import { FB, footballClamp, openPitchWestLimit, BASE_GAME_GOALS, SKY_OPTIONS, CHALLENGE_SKIES, SURROUNDINGS_OPTIONS } from "./config.js";
 import { FootballField } from "./world/field.js";
 import { FootballSky } from "./world/sky.js";
 import { FootballPhysics, challengeWindStrength } from "./physics/ball.js";
@@ -816,8 +816,8 @@ class FootballApp {
       this.practiceYaw=Math.atan2(-this.controls.forward.x,-this.controls.forward.z);
       this.spawnPoint.copy(this.controls.headWorld).addScaledVector(this.controls.forward,.72);
       const extended=scenery&&!scenery.openPitch;
-      const side=extended?EXPLORE_LIMITS.halfWidth:(scenery&&Math.abs(this.practicePlayer.x)>FB.halfWidth?FB.halfWidth+5:FB.halfWidth-.5);
-      this.spawnPoint.z=footballClamp(this.spawnPoint.z,extended?EXPLORE_LIMITS.backZ:-FB.halfLength+.7,-FB.freeroamSpawnInset);
+      const side=extended?this.field.ballLimits.halfWidth:(scenery&&Math.abs(this.practicePlayer.x)>FB.halfWidth?FB.halfWidth+5:FB.halfWidth-.5);
+      this.spawnPoint.z=footballClamp(this.spawnPoint.z,extended?this.field.ballLimits.backZ:-FB.halfLength+.7,-FB.freeroamSpawnInset);
       const west=scenery?.openPitch&&this.practicePlayer.x < -FB.halfWidth?openPitchWestLimit(this.spawnPoint.z):-side;
       this.spawnPoint.x=footballClamp(this.spawnPoint.x,west,side);
       this.spawnPoint.y=FB.ballRadius+.025;
@@ -1134,7 +1134,7 @@ class FootballApp {
           if(!rules){
             const p=this.physics.ball.position;
             const beyondScenery=this.physics.surroundings&&
-              (Math.abs(p.x)>EXPLORE_LIMITS.halfWidth+8||p.z<EXPLORE_LIMITS.backZ-8);
+              (Math.abs(p.x)>this.field.ballLimits.halfWidth+8||p.z<this.field.ballLimits.backZ-8);
             if(this.freeroamBallInVoid||p.z>=FB.voidEdgeZ||beyondScenery)this.spawnBall(false);
           }
           if(rules){

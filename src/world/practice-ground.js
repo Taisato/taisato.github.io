@@ -12,10 +12,12 @@ import {buildPineFenceFrame,createFenceFabric} from './pine-fence.js';
 import {buildOutpostForest} from './outpost-forest.js';
 import {buildOutpostBuildings} from './outpost-buildings.js';
 import {buildBeaconTower,createOutpostHalos,createSceneryHalos} from './outpost-tower.js';
-import {apron,buildTerraceLayout,grandstandWings} from './terrace-layout.js';
+import {apron,buildGrandstandEndRails,buildTerraceLayout,grandstandWings} from './terrace-layout.js';
 import {buildGrandstandDecks} from './grandstand-decks.js';
 import {buildGrandstandCorner} from './grandstand-corners.js';
 import {buildGrandstandRoof} from './grandstand-roof.js';
+import {buildFinalTunnel} from './final-tunnel.js';
+import {grandstandProfile} from './grandstand-profile.js';
 import {buildTerraceVerge,buildTerraceMast,createTerraceHalos} from './terrace-verge.js';
 
 // Each facet stores its response to the fixed pitch lights. A sky change only
@@ -94,14 +96,16 @@ function makeGround(field,name,build,hasLamps=false,fadeAtHalfway=false) {
       page.finishStyle[2*i]=style.channel;page.finishStyle[2*i+1]=style.gain;
       const rgb=localTint===undefined?faceTint:linearTint(localTint);
       const t=tintSize*i;
-      const exposure=fadeAtHalfway?shade*grandstandFade(z):shade;
-      page.tint[t]=Math.round(rgb[0]*exposure);page.tint[t+1]=Math.round(rgb[1]*exposure);
-      page.tint[t+2]=Math.round(rgb[2]*exposure);
+      page.tint[t]=Math.round(rgb[0]*shade);page.tint[t+1]=Math.round(rgb[1]*shade);
+      page.tint[t+2]=Math.round(rgb[2]*shade);
       if(hasLamps)page.tint[t+3]=Math.round((1-selfLit)*65535);
       const spill=perimeterFloodlight(x,z);
       const l=4*i;
       page.lightWeights[l]=sky;page.lightWeights[l+1]=key;page.lightWeights[l+2]=fill;
-      page.lightWeights[l+3]=Math.round(255*pitchFloodlight(x,z,spill));
+      // Covered terraces receive reflected light from the gallery and roof fixtures.
+      // Their longitudinal falloff is applied once to the finished colour below.
+      const fieldLight=fadeAtHalfway?Math.max(.48,spill):pitchFloodlight(x,z,spill);
+      page.lightWeights[l+3]=Math.round(255*fieldLight);
       // Match the flat grass on the inner lip, then bring in the bank's own colour.
       if(grassEdge){
         const outside=Math.max(0,Math.abs(x)-FB.halfWidth,-z-FB.halfLength);
@@ -147,6 +151,7 @@ function makeGround(field,name,build,hasLamps=false,fadeAtHalfway=false) {
   geometry.setIndex(indices);geometry.computeBoundingSphere();
   const [grainMap,plantMap]=getSceneryMaps(field);
   const material=new FT.ShaderMaterial({
+    defines:fadeAtHalfway?{STADIUM_EDGE:1}:{},
     uniforms:{
       grainMap:{value:grainMap},plantMap:{value:plantMap},
       ...sceneryLightUniforms(field),pitch:field.pitchLighting.flood
@@ -160,6 +165,9 @@ function makeGround(field,name,build,hasLamps=false,fadeAtHalfway=false) {
       uniform vec3 pitch;
       ${sceneryVertexLight}
       varying vec3 litColour;
+      #ifdef STADIUM_EDGE
+        varying float fieldZ;
+      #endif
       void main(){
         float spill=lightWeights.w;
         vec3 lighting=sceneryIrradiance(lightWeights,position.xz);
@@ -170,18 +178,31 @@ function makeGround(field,name,build,hasLamps=false,fadeAtHalfway=false) {
         float haze=sceneryHaze(eye.xyz,spill)*tint.a;
         litColour=mix(litColour,horizon,haze);
         detail=vec4(grainUV,finishStyle.x,finishStyle.y*(1.0/255.0)*tint.a*(1.0-haze));
+        #ifdef STADIUM_EDGE
+          fieldZ=position.z;
+        #endif
         gl_Position=projectionMatrix*eye;
       }`,
     fragmentShader:`
       varying vec3 litColour;
       varying vec4 detail;
       uniform sampler2D grainMap,plantMap;
+      #ifdef STADIUM_EDGE
+        varying float fieldZ;
+        uniform vec3 horizon;
+      #endif
       void main(){
         vec2 uv=detail.xy,dx=dFdx(uv),dy=dFdy(uv);
         int channel=int(detail.z+.5);
         vec4 tile=channel<4?textureGrad(grainMap,uv,dx,dy):textureGrad(plantMap,uv,dx,dy);
         float albedo=1.0+detail.w*(2.0*tile[channel%4]-1.0);
         gl_FragColor=vec4(litColour*albedo,1.0);
+        #ifdef STADIUM_EDGE
+          // Use the turf's fade after texturing. Wide roofs, narrow seat shells and
+          // luminous lenses now have the same exposure at the same field position.
+          float halfLight=smoothstep(0.0,${FB.halfwayFadeMetres.toFixed(1)},-fieldZ);
+          gl_FragColor.rgb=mix(horizon,gl_FragColor.rgb,halfLight);
+        #endif
         #include <colorspace_fragment>
       }`,
     toneMapped:false
@@ -250,27 +271,28 @@ export function createTerraceGrounds(field,options){
   });
 }
 
-function grandstandFade(z){
-  const t=Math.max(0,Math.min(1,(-z-8)/15));
-  return .015+.985*t*t*(3-2*t);
-}
-
-export function createGrandstand(field){
+export function createGrandstand(field,stage=7){
+  const arena=stage>=8,final=stage===9;
+  const name=final?'Finals Stadium':arena?'Floodlight Arena':'Grandstand';
+  const back=grandstandProfile(arena,final).rear+.065;
   const lamps=[];
-  const wings=grandstandWings().map((modules,i)=>makeGround(field,'Grandstand wing '+i,builder=>{
-    for(const section of modules){
-      apron(builder,section,{back:13,pitchside:false});
+  const wings=grandstandWings(final).map((modules,i)=>makeGround(field,name+' wing '+i,builder=>{
+    for(const module of modules){
+      const section={...module,arena,final};
+      apron(builder,section,{back,pitchside:false});
       if(section.cornerAtRight===undefined)buildGrandstandDecks(builder,section);
       else buildGrandstandCorner(builder,section);
+      if(section.tunnel)buildFinalTunnel(builder,section);
       buildGrandstandRoof(builder,section,lamps);
+      buildGrandstandEndRails(builder,section,arena,final);
     }
   },true,true));
   const [ground,...sections]=wings;
-  ground.name='Grandstand';
+  ground.name=name;
   for(const mesh of sections){mesh.userData.surface='scenery';ground.add(mesh);}
-  ground.add(createSceneryHalos('Grandstand floodlights',halo=>{
+  ground.add(createSceneryHalos(name+' floodlights',halo=>{
     for(const {position,direction,width} of lamps)
-      halo(position,width*1.10,0xffefd5,.16*grandstandFade(position[2]),direction);
+      halo(position,width*1.10,arena?0xe9f2ff:0xffefd5,.16*pitchFloodlight(0,position[2],1),direction);
   }));
   return ground;
 }

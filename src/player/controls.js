@@ -663,7 +663,7 @@ class FootballControls {
     const localYaw=Math.atan2(-this.temp.x,-this.temp.z);
     this.rig.rotation.set(0,yaw-localYaw,0);this.rig.position.set(0,this.groundLevel-this.floorY,0);this.rig.updateWorldMatrix(false,false);
     this.temp.copy(this.headLocal).applyMatrix4(this.rig.matrixWorld);
-    this.rig.position.set(position.x-this.temp.x,this.groundLevel-this.floorY,position.z-this.temp.z);
+    this.rig.position.set(this.walk.x-this.temp.x,this.groundLevel-this.floorY,this.walk.z-this.temp.z);
     this.velocity.set(0,0,0);this.invalidate();this.refreshHead();
   }
   prepareFeet(dt,blocked) {

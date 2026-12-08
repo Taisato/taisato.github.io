@@ -1,6 +1,8 @@
 import {buildGrandstandSeats} from './grandstand-decks.js';
+import {grandstandProfile} from './grandstand-profile.js';
+import {buildGalleryWindows} from './arena-gallery.js';
 
-// This width sets both the square pier and the seating cutback on its two wings.
+// The two stadiums share the same corner bay width.
 export const towerDimensions={width:2.4,height:8.57};
 
 function buildCornerPier(builder,x,z){
@@ -39,9 +41,11 @@ function buildCornerPier(builder,x,z){
   builder.quad(...outline.map(([x,z])=>[x,top,z,1,.20]),0x6a7579);
 }
 
-export function buildGrandstandCorner(builder,{point,width,color,cornerAtRight}){
+export function buildGrandstandCorner(builder,{point,width,color,cornerAtRight,arena=false,final=false}){
   const left=-width/2,right=width/2,end=cornerAtRight?left:right;
-  const rear=12.96,wallTop=8.40;
+  const {lowerRows,upperRows,lowerBack,lowerY,gallery,balconyFront,upperFront,upperBack,upperY,
+    rear,wallTop,thirdRows,thirdFront,thirdBack,thirdTop,thirdLip,thirdGallery}=grandstandProfile(arena,final);
+  const lowerWall=upperFront-.58,topY=final?thirdTop:upperY;
   const set=(surface,finish)=>{builder.surface(surface);builder.finish(finish);};
   const p=(u,y,d,shade=1,fill=.14)=>[...point(u,y,d),shade,fill];
   const q=(a,b,c,d,tint)=>builder.quad(a,b,c,d,tint);
@@ -73,9 +77,9 @@ export function buildGrandstandCorner(builder,{point,width,color,cornerAtRight})
     const a=Math.min(from(d),to(d)),b=Math.max(from(d),to(d));
     q(metric(a,low,d),metric(a,high,d),metric(b,high,d),metric(b,low,d),colour);
   }
-  function stair(start,finish,bottom,top,approach=false){
-    const tread=(finish-start)/5,rise=(top-bottom)/5;
-    for(let i=0;i<5;i++){
+  function stair(start,finish,bottom,top,count,approach=false){
+    const tread=(finish-start)/count,rise=(top-bottom)/count;
+    for(let i=0;i<count;i++){
       const d=start+i*tread,m=d+tread/2,e=d+tread,y=bottom+i*rise,h=y+rise;
       const crossAisle=approach&&i<2,inner=crossAisle?fixed:bankEdge;
       if(!crossAisle){
@@ -105,54 +109,82 @@ export function buildGrandstandCorner(builder,{point,width,color,cornerAtRight})
   set('structure','concrete');
   wall(left,right,-.04,.08,0,0x616d74);
   floor(left,right,.08,0,.62,0x899392);
-  stair(.62,4.72,.08,1.88,true);
-  floor(left,right,1.88,4.72,7.62,0x7d8177);
-  wall(left,right,1.88,3.85,7.62,0x35434d);
-  floor(right,left,3.85,5.015,7.62,0x334049);
-  wall(left,right,3.70,4.14,4.92,0x495760,.86,.24);
-  wall(right,left,3.70,3.85,5.015,0x55616a);
-  wall(right,left,4.04,4.14,5.015,0x55616a);
-  floor(left,right,4.14,4.92,5.015,0x829094);
-  floor(right,left,3.70,4.92,5.015,0x637177);
-  floor(left,right,4.04,5.015,8.20,0x909795);
-  stair(8.20,12.20,4.04,5.84);
-  floor(left,right,5.84,12.20,rear-.22,0x939794);
-  wall(left,right,5.84,wallTop,rear-.22,0x46525c);
+  // The Grandstand splits its entry around a pier. In the arena the
+  // diagonal aisle runs straight to the front row between the two banks.
+  stair(.62,lowerBack,.08,lowerY,lowerRows,!arena);
+  function balcony(back,baseY,fascia,height,next){
+    const lip=fascia+.095,wallDepth=next-.58;
+    floor(left,right,baseY,back,wallDepth,0x7d8177);
+    floor(right,left,height-.19,lip,wallDepth,0x334049);
+    wall(left,right,height-.34,height+.10,fascia,0x495760,.86,.24);
+    wall(right,left,height-.34,height-.19,lip,0x55616a);
+    wall(right,left,height,height+.10,lip,0x55616a);
+    floor(left,right,height+.10,fascia,lip,0x829094);
+    floor(right,left,height-.34,fascia,lip,0x637177);
+    floor(left,right,height,lip,next,0x909795);
+  }
+  balcony(lowerBack,lowerY,balconyFront,gallery,upperFront);
+  stair(upperFront,upperBack,gallery,upperY,upperRows);
+  if(final){
+    balcony(upperBack,upperY,thirdLip,thirdGallery,thirdFront);
+    stair(thirdFront,thirdBack,thirdGallery,thirdTop,thirdRows);
+  }
+  floor(left,right,topY,final?thirdBack:upperBack,rear-.22,0x939794);
+  if(arena){
+    // Use real metres along the face rather than stretching one window
+    // across the entire expanding width of the corner.
+    const galleries=[[lowerY,gallery-.19,lowerWall],
+      final?[upperY,thirdGallery-.19,thirdFront-.58]:[upperY,wallTop,rear-.22]];
+    for(const [y,h,d] of galleries){
+      const span=width+d;
+      const cornerPoint=(u,v,z)=>point(u*width/span,v,z);
+      buildGalleryWindows(builder,cornerPoint,-span/2,span/2,y,h,d);
+    }
+    if(final){set('structure','metal');wall(left,right,topY,wallTop,rear-.22,0x445661);}
+    set('structure','concrete');
+  }else{
+    wall(left,right,lowerY,gallery-.19,lowerWall,0x35434d);
+    wall(left,right,upperY,wallTop,rear-.22,0x46525c);
+  }
   wall(right,left,-.035,wallTop,rear+.065,0x43515b);
   floor(left,right,wallTop,rear-.22,rear+.065,0x61717a);
   buildGrandstandSeats(builder,metric,color,rows);
 
   // The straight-standing banks and corner balcony share the same gallery lip.
   set('metal','metal');
-  const d=4.98,y=4.14,h=.84;
-  const a=point(left,0,d),b=point(right,0,d);
-  const length=Math.hypot(b[0]-a[0],b[2]-a[2]),count=Math.ceil(length/1.85);
-  const scale=width/length,gauge=.027*scale;
-  // At the straight ends the bars reach the face of the neighboring
-  // bank's terminal post. At the miter the other half supplies the return.
-  const start=cornerAtRight?left-.043*scale:left,finish=cornerAtRight?right:right+.043*scale;
-  function bars(l,r){
-    for(const dy of [.27,h*.67,h]){
-      const low=y+dy-.022,high=y+dy+.022;
-      wall(l,r,low,high,d-.022,0x9aa8a6);
-      wall(r,l,low,high,d+.022,0x9aa8a6);
-      floor(l,r,high,d-.022,d+.022,0x9aa8a6);
-      floor(r,l,low,d-.022,d+.022,0x8c9a98);
+  function galleryRails(fascia,height){
+    const d=fascia+.06,y=height+.10,h=.84;
+    const a=point(left,0,d),b=point(right,0,d);
+    const length=Math.hypot(b[0]-a[0],b[2]-a[2]),count=Math.ceil(length/1.85);
+    const scale=width/length,gauge=.027*scale;
+    // At the straight ends the bars reach the face of the neighboring
+    // bank's terminal post. At the miter the other half supplies the return.
+    const start=cornerAtRight?left-.043*scale:left,finish=cornerAtRight?right:right+.043*scale;
+    function bars(l,r){
+      for(const dy of [.27,h*.67,h]){
+        const low=y+dy-.022,high=y+dy+.022;
+        wall(l,r,low,high,d-.022,0x9aa8a6);
+        wall(r,l,low,high,d+.022,0x9aa8a6);
+        floor(l,r,high,d-.022,d+.022,0x9aa8a6);
+        floor(r,l,low,d-.022,d+.022,0x8c9a98);
+      }
     }
+    let spanStart=start;
+    for(let i=0;i<count;i++){
+      const u=left+width*(i+.50)/count,l=u-gauge,r=u+gauge,top=y+h+.041;
+      bars(spanStart,l);
+      wall(l,r,y,top,d-.027,0x828f90);
+      wall(r,l,y,top,d+.027,0x828f90);
+      q(p(l,y,d+.027),p(l,top,d+.027),p(l,top,d-.027),p(l,y,d-.027),0x828f90);
+      q(p(r,y,d-.027),p(r,top,d-.027),p(r,top,d+.027),p(r,y,d+.027),0x828f90);
+      floor(l,r,top,d-.027,d+.027,0x98a3a1);
+      spanStart=r;
+    }
+    bars(spanStart,finish);
   }
-  let spanStart=start;
-  for(let i=0;i<count;i++){
-    const u=left+width*(i+.50)/count,l=u-gauge,r=u+gauge,top=y+h+.041;
-    bars(spanStart,l);
-    wall(l,r,y,top,d-.027,0x828f90);
-    wall(r,l,y,top,d+.027,0x828f90);
-    q(p(l,y,d+.027),p(l,top,d+.027),p(l,top,d-.027),p(l,y,d-.027),0x828f90);
-    q(p(r,y,d-.027),p(r,top,d-.027),p(r,top,d+.027),p(r,y,d+.027),0x828f90);
-    floor(l,r,top,d-.027,d+.027,0x98a3a1);
-    spanStart=r;
-  }
-  bars(spanStart,finish);
-  if(cornerAtRight){
+  galleryRails(balconyFront,gallery);
+  if(final)galleryRails(thirdLip,thirdGallery);
+  if(cornerAtRight&&!arena){
     const [x,,z]=point(right,0,0);
     buildCornerPier(builder,x,z);
   }

@@ -1,5 +1,6 @@
 import {buildCoveredStand,standDepth} from './covered-stand.js';
 import {towerDimensions} from './grandstand-corners.js';
+import {grandstandProfile} from './grandstand-profile.js';
 import {box} from './pine-facilities.js';
 
 // Each pair is an x/z coordinate at the front of a stand, running from the
@@ -16,10 +17,10 @@ function miter(a,b){
   const scale=1/(1+a[0]*b[0]+a[1]*b[1]);
   return [(a[0]+b[0])*scale,(a[1]+b[1])*scale];
 }
-function stand(a,b,rows,color,before=null,after=null){
+function stand(a,b,rows,color,before=null,after=null,joins=null){
   const width=Math.hypot(b[0]-a[0],b[1]-a[1]),out=normal(a,b);
-  const left=before?miter(normal(before,a),out):out;
-  const right=after?miter(out,normal(b,after)):out;
+  const left=joins?joins[0]:before?miter(normal(before,a),out):out;
+  const right=joins?joins[1]:after?miter(out,normal(b,after)):out;
   // Neighbouring wedges land on the same roof/terrace seam at every depth.
   const point=(u,y,d)=>{
     const t=.5+u/width;
@@ -141,9 +142,106 @@ export function buildTerraceLayout(builder,stage,lamps=[]){
 
 // The seating banks stay rectangular. Only the corner galleries and roof
 // share a mitre where the two straight wings meet.
-export function grandstandWings(){
-  const side=40.8,endZ=-59.5,tower=towerDimensions.width,endBank=side-tower;
-  const sideEnds=[-8,-21.8,-35.6,-46,endZ+tower];
+const standSide=40.8,standGoalEnd=-59.5,standVoidEnd=-8;
+
+export function grandstandBounds(stage){
+  const outerDepth=grandstandProfile(stage>=8,stage===9).rear+.065;
+  if(stage===9){
+    const bays=finalsWings().flat();
+    const outer=bays.map(b=>b.point(-b.width/2,0,outerDepth));
+    const last=bays.at(-1);
+    outer.push(last.point(last.width/2,0,outerDepth));
+    const outerPath=outer.map(([x,,z])=>[x,z]);
+    return {frontX:bays[0].a[0],endZ:standVoidEnd,
+      outerX:Math.max(...outerPath.map(([x])=>Math.abs(x))),
+      backZ:Math.min(...outerPath.map(([,z])=>z)),outerPath};
+  }
+  return {frontX:standSide,endZ:standVoidEnd,outerX:standSide+outerDepth,backZ:standGoalEnd-outerDepth};
+}
+
+// Finish the exposed landings with the same slender steel rails as the balcony.
+export function buildGrandstandEndRails(builder,{leftEnd,rightEnd,width,point},arena,final=false){
+  if(!leftEnd&&!rightEnd)return;
+  const {lowerY,lowerBack,balconyFront,gallery,upperFront,upperBack,upperY,rear}=grandstandProfile(arena);
+  const u=(leftEnd?-1:1)*(width/2-.055);
+  builder.surface('metal');builder.finish('metal');
+  // Open the contact faces where the treads support the posts and where
+  // the bars meet them. The painted caps have a small highlight at the top.
+  function member(y,h,d,e,r,post){
+    const a=point(u-r,y,d),b=point(u+r,y,d),c=point(u+r,h,d),f=point(u-r,h,d);
+    const g=point(u-r,y,e),i=point(u+r,y,e),j=point(u+r,h,e),k=point(u-r,h,e);
+    builder.quad(f,k,j,c,0x9ca9a6);
+    builder.quad(g,k,f,a,0x748584);builder.quad(b,c,j,i,0x7d8d8a);
+    if(post){
+      builder.quad(a,f,c,b,0x778783);builder.quad(i,j,k,g,0x778783);
+    }else builder.quad(i,g,a,b,0x586968);
+  }
+  const landings=[[lowerY,lowerBack+.05,upperFront-.76],
+    [gallery,balconyFront+.14,upperFront-.08],[upperY,upperBack+.05,rear-.31]];
+  if(final){
+    const top=grandstandProfile(arena,true);
+    landings.push([top.thirdGallery,top.thirdLip+.14,top.thirdFront-.08],
+      [top.thirdTop,top.thirdBack+.05,top.rear-.31]);
+  }
+  for(const [floor,start,end] of landings){
+    const steps=Math.ceil((end-start)/1.70),radius=.024;
+    for(let i=0;i<=steps;i++){
+      const depth=start+(end-start)*i/steps;
+      member(floor,floor+.96,depth-radius,depth+radius,radius,true);
+      if(i)for(const y of [.34,.65,.92])
+        member(floor+y-.018,floor+y+.018,depth-(end-start)/steps+radius,depth-radius,.018,false);
+    }
+  }
+}
+
+// Build one half of the horseshoe, then reflect it. The two shoulders are
+// matching diagonal bays. A straight radial frame keeps the tunnel walls
+// parallel while the neighbouring banks widen toward the upper seats.
+function finalsWings(){
+  const {lowerRows,upperRows,thirdRows}=grandstandProfile(true,true);
+  const rows=lowerRows+upperRows+thirdRows,portalWidth=18;
+  const diagonal=portalWidth*.5*Math.SQRT1_2;
+  const shoulder=[38.5,-57];
+  const sideEnd=[shoulder[0]+diagonal,shoulder[1]+diagonal];
+  const goalStart=[shoulder[0]-diagonal,shoulder[1]-diagonal];
+  const half=[[43,standVoidEnd]];
+  function curve(controlA,controlB,end,knots){
+    const start=half.at(-1);
+    for(const t of knots){
+      const s=1-t;
+      half.push(start.map((v,k)=>s*s*s*v+3*s*s*t*controlA[k]+3*s*t*t*controlB[k]+t*t*t*end[k]));
+    }
+  }
+  // Give the terminal bay a longer run: the halfway cut shortens its top row.
+  curve([43,-23],[sideEnd[0]+7,sideEnd[1]+7],sideEnd,[.28,.46,.64,.82,1]);
+  const sideBays=half.length-1;
+  half.push(goalStart);
+  curve([goalStart[0]-6,goalStart[1]-6],[11,-70.3],[0,-70.3],[1/3,2/3,1]);
+  const joints=[...half,...half.slice(0,-1).reverse().map(([x,z])=>[-x,z])];
+  const normals=joints.slice(1).map((b,i)=>normal(joints[i],b));
+  const westShoulder=normals.length-1-sideBays;
+  const joins=joints.map((_,i)=>{
+    // Both terminal walls end exactly at the void cut at every height.
+    if(i===0||i===normals.length)return [1/normals[i===0?0:i-1][0],0];
+    if(i===sideBays||i===sideBays+1)return normals[sideBays];
+    if(i===westShoulder||i===westShoulder+1)return normals[westShoulder];
+    return miter(normals[i-1],normals[i]);
+  });
+  const bays=joints.slice(1).map((b,i)=>{
+    const color=i<sideBays||i>westShoulder?'blue':'red';
+    const section=stand(joints[i],b,rows,color,joints[i-1],joints[i+2],[joins[i],joins[i+1]]);
+    if(i===sideBays)section.blueSide=-1;
+    if(i===westShoulder){section.blueSide=1;section.tunnel=true;}
+    return section;
+  });
+  return [bays.slice(0,sideBays),[bays[sideBays]],bays.slice(sideBays+1,westShoulder),
+    [bays[westShoulder]],bays.slice(westShoulder+1)];
+}
+
+export function grandstandWings(final=false){
+  if(final)return finalsWings();
+  const side=standSide,endZ=standGoalEnd,tower=towerDimensions.width,endBank=side-tower;
+  const sideEnds=[standVoidEnd,-21.8,-35.6,-46,endZ+tower];
   const joints=[...sideEnds.map(z=>[side,z]),[side,endZ],
     [endBank,endZ],[endBank/2,endZ],[0,endZ],[-endBank/2,endZ],[-endBank,endZ],
     [-side,endZ],...sideEnds.slice().reverse().map(z=>[-side,z])];
