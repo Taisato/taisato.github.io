@@ -1174,7 +1174,21 @@ class FootballApp {
           }
           if(playerPresent){
             const impact=this.goalkeeper.collidePlayer(feet,sampleAlpha,inputRate);
-            if(impact)this.handleEvent(impact);
+            if(impact){
+              this.handleEvent(impact);
+              if(impact.bootKnockdown&&rules===this.challenge){
+                const count=rules.recordKeeperKnockdown();
+                if(count>=2)this.hud.showFoul(count);
+                const sentOff=rules.phase==='gameover';
+                if(count===3||sentOff)this.audio.whistle(false);
+                if(sentOff){
+                  this.keeperBlood.clear();
+                  this.showRunRecap();
+                  this.accumulator-=FB.fixedStep;
+                  break;
+                }
+              }
+            }
           }
           const props=this.trainingProps.props.length?this.trainingProps:null;
           if(props)props.step(FB.fixedStep,playerPresent?this.controls.headWorld:null,playerPresent?feet:null,

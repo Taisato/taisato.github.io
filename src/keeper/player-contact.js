@@ -75,12 +75,14 @@ class FootballKeeperPlayerContact {
       body.previous.copy(body.position);
     } else this.bodyContact.hit = false;
     if (!best.score) return null;
+    const wasDown=keeper.ragdoll.active;
     const knocked=keeper.receiveImpact(best.velocity,best.point,best.capsule);
     const injury=keeper.graphicViolence&&best.footId&&keeper.wounds.kick(best.capsule,best.point,best.outward,best.swing,best.strikeSpeed);
     if(!knocked&&!injury)return null;
     const wound=injury?{type:'keeper-wound',...injury,normal:injury.direction,speed:best.strikeSpeed,time:keeper.time}:null;
     return {type: 'keeper-contact', time: keeper.time, position: best.point.clone(), speed: best.speed,
-      surface: best.capsule.kind, footId: best.footId, wound};
+      surface: best.capsule.kind, footId: best.footId, wound,
+      bootKnockdown: best.footId!==null && knocked && !wasDown};
   }
 
   near(keeper, current, previous) {

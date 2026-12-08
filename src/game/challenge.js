@@ -8,6 +8,7 @@ const GOALS_PER_REWARD=10;
 const SHOT_BONUS_PER_LEVEL=.0025;
 const DISTANCE_BANK_METERS=23;
 const AWAY_FROM_GOAL_SECONDS=3;
+const RED_CARD_FOUL=5;
 // A chord between two contact-resolved samples can cut a rounded post by a
 // fraction of a millimetre. Allow 2 mm on actual woodwork deflections.
 const FRAME_SWEEP_SLOP=.002;
@@ -121,6 +122,7 @@ class FootballChallenge {
   start({deck=null,stats={}}={}) {
     Object.assign(this.effects,this.drafts?THREE_TOUCH_BASE_EFFECTS:buildAbilityEffects(this._practiceLevels,this._practiceEnhancedIds));
     if(this.drafts){
+      this.keeperFouls=0;
       this.runSummary={goals:0,levels:[],abilities:[]};
       this._rareStacks=new Map();
       // A run keeps its starting deck and permanent stats through all of its drafts.
@@ -172,9 +174,17 @@ class FootballChallenge {
     return this._newPracticeChance();
   }
 
-  endRun() {
+  recordKeeperKnockdown() {
+    if(!this.drafts||!this.active||(this.phase!=='ready'&&this.phase!=='live'))return 0;
+    const count=++this.keeperFouls;
+    if(count===RED_CARD_FOUL)this.endRun('red-card');
+    return count;
+  }
+
+  endRun(reason) {
     if(!this.drafts||!this.active||this.phase==='gameover')return false;
-    this.phase='gameover';this.outcome='ended';this.resultAge=0;this.goalValue=0;
+    this.phase='gameover';this.outcome=reason??'ended';this.resultAge=0;this.goalValue=0;
+    if(reason)this.runSummary.endReason=reason;
     this.rewardChoices=EMPTY_REWARDS;this.rerollsLeft=0;
     this._motion=null;this._motionObserved=false;
     return true;

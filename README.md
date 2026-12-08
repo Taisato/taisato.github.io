@@ -26,7 +26,7 @@ Choose **Settings** in the headset menu. Settings opens on **Graphics**, with ta
 
 To calibrate your floor and playing stance, open **Settings → Gameplay → Calibrate**. On the floor step, press **X** on the left controller to use the headset floor while standing, or touch both controllers to the floor to measure it manually. At the playing-position step, hold the controllers in your normal grip, squeeze both triggers until the bar fills, then release them.
 
-In Freeroam, choose **Settings → Gameplay → Spectator mode** or press **A** to fly. Steer with the left stick, squeeze the right trigger to rise and the left trigger to descend. You can pass through scenery. Press **A** again to return to your boots where you started.
+In Freeroam, choose **Settings → Gameplay → Spectator mode** or press **X** on the left controller to fly. Steer with the left stick, squeeze the right trigger to rise and the left trigger to descend. You can pass through scenery. Press **X** again to return to your boots where you started.
 
 | Setting | Options | Default |
 | --- | --- | --- |
@@ -63,7 +63,7 @@ In Freeroam, open **Settings → Audio** to choose the wind strength and either 
 
 In Freeroam, **Settings → Graphics → Sky** changes the sky and its lighting. Use **Surroundings** on the same screen to choose the ground. Both controls take effect immediately, and each choice is saved for your next visit.
 
-To explore Woodland, use the fence opening behind the goal near the dugout. Pine ground and Forest outpost have an open service gate to the right of the goal. You can follow the bank or take the ball outside with you. Press **X** to recall it on your side of the fence. Changing grounds while out among the trees brings you back to the pitch apron.
+To explore Woodland, use the fence opening behind the goal near the dugout. Pine ground and Forest outpost have an open service gate to the right of the goal. You can follow the bank or take the ball outside with you. Press **A** to recall it on your side of the fence. Changing grounds while out among the trees brings you back to the pitch apron.
 
 Turn on **Shot Trace** to see the path the ball takes after each strike for up to 2.5 seconds. The setting applies in both Freeroam and 3 Touch.
 
@@ -75,7 +75,7 @@ In **Settings → Audio → Soundtrack**, select a song you've heard to play it.
 
 Reaching 100 goals completes the base game. After the first victory credits, you can continue the same run. **Settings → Other → Reset progress** clears your listening history and resets the soundtrack's opening and ending.
 
-**Freeroam** starts you on the lit attacking half, facing the goalkeeper. Behind you, the turf and its markings fade into the sky's horizon colour over the final 28 metres before halfway. When the ball disappears there, it returns to playable turf. With Ability demo active, crossing that boundary counts as an out. To spawn a new ball yourself, press **X** on the left controller.
+**Freeroam** starts you on the lit attacking half, facing the goalkeeper. Behind you, the turf and its markings fade into the sky's horizon colour over the final 28 metres before halfway. When the ball disappears there, it returns to playable turf. With Ability demo active, crossing that boundary counts as an out. To spawn a new ball yourself, press **A** on the right controller.
 
 Open **Settings → Gameplay → Obstacles** beside **Abilities** to place a **Cardboard player**, **Yellow steel mannequin**, or **Low hurdle** on open turf in front of you. You can place up to six, including obstacles selected before entering the pitch. Damage stays when you respawn the ball. Choose **Clear obstacles** to remove the setup.
 
@@ -90,6 +90,8 @@ Faster glancing shots can leave streaks. At 70 m/s or above, a direct ball hit c
 In Freeroam, spawning a ball lets the keeper finish his movement or get back up. He keeps any bruises and smaller wounds. A fresh keeper takes his place if he has lost a body part or has an open torso wound. In 3 Touch, every new chance restores him, including a same-spot retry. Blood stains stay on the pitch between chances and clear when you lose your last life, restart or leave.
 
 **3 TOUCH** starts each chance with a stationary ball and the player facing the guarded goal. You have three touches and three lives. Opening chances are central, 11–15 metres from the goal line. Scoring gradually introduces longer approaches, tighter angles and a more capable keeper. At 15 goals, starts average about 20.7 metres from the goal line, roughly 4.2 metres outside the penalty area. Starting depth remains bounded at 27 metres.
+
+Knocking the keeper down with a direct boot hit counts as a foul for that run. The first is silent. The second brings a warning, the third a yellow card and whistle, and the fourth a final warning. Play continues through all four. The fifth brings a red card and whistle, ends the run, and banks the goals already scored.
 
 From 10 through 20 goals, each new score has a 50% chance of putting training obstacles on the pitch. The chance then rises steadily to 90% at 50 goals and stays there. Most obstacles stand square to the pitch, with some turned toward the shooter. A firm drive can punch through a cardboard player. Steel mannequins and low hurdles can tip, bend, or break at the welds. A retry preserves the field, including an empty pitch, fallen equipment, and openings torn by earlier shots.
 
@@ -169,7 +171,7 @@ Open **Settings → Gameplay → Abilities** in Freeroam. Select I, II or III to
 
 A gold outline and question mark flag newly unlocked abilities. Open Abilities to jump to the first unread entry. Each marker lasts through its first viewing. Practice goals stay separate from your 3 Touch record.
 
-With abilities equipped, the HUD shows practice goals, touches and lives for shots at the guarded goal. Press **X** on the left controller for the next ball. Starting-touch bonuses apply when you spawn the next ball. A protected retry returns to the original spot. A new ball after the last life starts fresh practice counters.
+With abilities equipped, the HUD shows practice goals, touches and lives for shots at the guarded goal. Press **A** on the right controller for the next ball. Starting-touch bonuses apply when you spawn the next ball. A protected retry returns to the original spot. A new ball after the last life starts fresh practice counters.
 
 ## Net damage
 

@@ -1,4 +1,4 @@
-import {UI, button, label, panel} from './theme.js';
+import {UI, button, label, panel, shape} from './theme.js';
 import {GoalMeter, drawScoreDrum} from './hud.js';
 
 const PAGE_SIZE={levels:5,abilities:4};
@@ -8,6 +8,7 @@ const COLUMNS=[
 ];
 const PHASES=['I','II','III'];
 const GOAL_WHEEL={x:802,y:92,scale:1.16};
+const SENT_OFF='Red card · Sent off';
 
 function levelRow(entry){
   const first=entry.from,last=entry.to;
@@ -67,7 +68,11 @@ class RunRecap {
   }
   draw(c,hover){
     panel(c,960,660);
-    label(c,'Run summary',48,64,43,UI.white,'left',750);
+    if(this.report?.endReason==='red-card'){
+      c.save();c.translate(62,63);c.rotate(-.11);
+      shape(c,-12,-19,24,38,3);c.fillStyle='#ff6678';c.fill();c.restore();
+      label(c,SENT_OFF,92,64,43,UI.white,'left',750);
+    }else label(c,'Run summary',48,64,43,UI.white,'left',750);
     label(c,'High score '+this.highScore,49,111,24,UI.muted,'left',550);
     label(c,'Goals banked',GOAL_WHEEL.x,36,22,UI.mint,'center',700);
     this.drawWheel(c);
@@ -121,6 +126,9 @@ class RunRecap {
   }
   renderDOM(){
     if(!this.section)return;
+    const sentOff=this.report?.endReason==='red-card',heading=this.section.querySelector('#recap-title');
+    heading.textContent=sentOff?SENT_OFF:'Run summary';
+    heading.classList.toggle('sent-off',sentOff);
     this.section.querySelector('[data-recap-best]').textContent='High score '+this.highScore;
     this.section.querySelector('canvas').setAttribute('aria-label',(this.report?.goals||0)+' goals banked');
     for(const {key,empty} of COLUMNS){

@@ -501,6 +501,7 @@ html.xr-handoff::after{
 .recap-header,.recap-lists,.recap-actions{display:grid;grid-template-columns:1fr 1fr;gap:22px}
 .recap-header{align-items:center;border-bottom:1px solid var(--line);padding-bottom:18px}
 .recap-header h2,.recap-header p,.recap-lists h3{margin:0}
+.recap-header h2.sent-off::before{content:"";display:inline-block;width:.48em;height:.77em;margin-right:.32em;transform:rotate(-6deg);border-radius:2px;background:#ff6678}
 .recap-header p,.recap-lists .empty,.recap-lists .skipped b{color:var(--muted)}
 .recap-goals{text-align:center;color:var(--mint)}
 .recap-goals canvas{display:block;width:100%;height:auto;margin:auto}

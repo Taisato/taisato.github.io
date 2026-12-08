@@ -6,6 +6,7 @@ import { PitchWalk } from "./pitch-walk.js";
 import { createInterfaceMaterial } from "../render/optics.js";
 
 const VR_BOOT_DROP=.05;
+const SPECTATOR_SPEED_MULTIPLIER=1.5;
 
 function xrPose(frame,space,base) {
   if(frame&&space&&base)try{return frame.getPose(space,base);}catch{}
@@ -58,7 +59,7 @@ class FootballControls {
       const selection=this._xrMenuSelections.get(source);
       if(selection)selection.ended=true;
     };
-    this.edges={ball:false,menu:false,spectator:false};this.left={x:0,y:0};this.turn=0;this.turnSpeedMultiplier=1;this.speedMultiplier=1;this.sprint=false;
+    this.edges={ball:false,menu:false,spectator:false,headsetFloor:false};this.left={x:0,y:0};this.turn=0;this.turnSpeedMultiplier=1;this.speedMultiplier=1;this.sprint=false;
     this.turnMode=DEFAULT_SETTINGS.turnMode;this.snapArmed=false;
     this.hands=['left','right'].map((name,index)=>{
       const visual=field.makeFoot(name);scene.add(visual.root);visual.root.visible=false;
@@ -232,7 +233,12 @@ class FootballControls {
     hand.trigger=this.button(pad,0);hand.instep=hand.trigger;hand.instepInput=this.buttonValue(pad,0);hand.grip=this.button(pad,1);
     hand.select=hand.trigger&&!hand.previousTrigger;hand.previousTrigger=hand.trigger;this.sprint=this.sprint||hand.grip;
     const a=hand.name==='right'&&this.button(pad,4),x=hand.name==='left'&&this.button(pad,4),menu=hand.name==='left'&&(this.button(pad,5)||this.button(pad,6));
-    if(a&&!hand.lastA)this.edges.spectator=true;if(x&&!hand.lastX)this.edges.ball=true;if(menu&&!hand.lastMenu)this.edges.menu=true;
+    if(a&&!hand.lastA)this.edges.ball=true;
+    if(x&&!hand.lastX){
+      if(this.canUseHeadsetFloor)this.edges.headsetFloor=true;
+      else this.edges.spectator=true;
+    }
+    if(menu&&!hand.lastMenu)this.edges.menu=true;
     hand.lastA=a;hand.lastX=x;hand.lastMenu=menu;
   }
   sampleControllerPose(hand,frame,reference,dt) {
@@ -438,10 +444,10 @@ class FootballControls {
     if(this.calibrationPaused){
       this.requireCalibrationRelease();calibration.reason='Release both triggers.';return;
     }
-    if(this.canUseHeadsetFloor&&this.edges.ball){
+    if(this.canUseHeadsetFloor&&this.edges.headsetFloor){
       // In the calibration panel X accepts the headset floor. Both hands
       // are still measured in the following stance step.
-      this.edges.ball=false;
+      this.edges.headsetFloor=false;
       this.beginStance(0,null);return;
     }
     if(released){
@@ -680,7 +686,7 @@ class FootballControls {
     this.temp.copy(this.forward).multiplyScalar(-this.left.y).addScaledVector(this.right,this.left.x);
     if(this.spectator){
       if(!sticksEnabled)this.temp.set(0,0,0);
-      this.fly(dt,this.temp,baseSpeed);return;
+      this.fly(dt,this.temp,baseSpeed*SPECTATOR_SPEED_MULTIPLIER);return;
     }
     const speed=baseSpeed*this.speedMultiplier;
     const inputLength=this.temp.length();
@@ -894,7 +900,7 @@ class FootballControls {
     if(actuator?.pulse)try{const p=actuator.pulse(footballClamp(strength,0,1),duration);p?.catch?.(()=>{});}catch{}
   }
   invalidate(){this.requireCalibrationRelease();this._xrMenuSelections.clear();for(const hand of this.hands){this.resetFootHistory(hand);hand.ready=false;hand.foot.enabled=false;hand.poseAge=this.trackingHoldSeconds;}this.velocity.set(0,0,0);this.flightTurn=0;this.runBonusSpeed=0;this.runBonusSample.copy(this.runBonusTravel);}
-  clearEdges(){this.edges.ball=false;this.edges.menu=false;this.edges.spectator=false;}
+  clearEdges(){this.edges.ball=false;this.edges.menu=false;this.edges.spectator=false;this.edges.headsetFloor=false;}
   dispose(){this.abort.abort();this._setXRMenuSession(null);for(const hand of this.hands){hand.ray.geometry.dispose();hand.ray.material.dispose();hand.ray.removeFromParent();hand.visual.root.removeFromParent();}}
 }
 

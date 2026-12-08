@@ -383,10 +383,10 @@ class FootballAudio {
     if(wind){voice.windPosition=0;voice.windTime=start;}
     source.start(start);return voice;
   }
-  play(id,level,position,rate=1){
+  play(id,level,position,rate=1,worldTime=true){
     const entry=FootballAudio.bank.get(id);
     if(!entry?.buffer)return false;
-    return !!this.voice(entry.buffer,level*footballClamp(entry.definition.gain??1,0,4),position,rate);
+    return !!this.voice(entry.buffer,level*footballClamp(entry.definition.gain??1,0,4),position,rate,false,null,undefined,worldTime);
   }
   kick(value=5,position,pitchRate=1){
     if(!this.available())return false;const speed=this.speed(value);if(speed<.05)return false;
@@ -442,7 +442,7 @@ class FootballAudio {
     const id='goal_net_0'+(1+(this.netVariant++%3)),level=footballClamp(.15+speed*.018,.15,.72)*(footId!=null ? .55 : 1);
     return this.play(id,level,position,this.variation())||!!this.voice(this.fallbackNet,level,position);
   }
-  whistle(){return this.available()&&this.play('whistle_start_01',.65,null);}
+  whistle(worldTime=true){return this.available()&&this.play('whistle_start_01',.65,null,1,worldTime);}
   treeUnlock(){return !!this.voice(this.unlockChime,.69,null);}
   rewardReveal(){
     const cue=FootballAudio.bank.get('reward_shimmer');

@@ -164,7 +164,7 @@ class FootballInterface {
    const i=TURN_MODES.findIndex(option=>option.id===s.turnMode),n=TURN_MODES.length;
    const rows=[action('calibrate','Calibrate')];
    if(freeroam&&this.spectatorAvailable)rows.push(toggle('toggle-spectator','Spectator mode',this.spectatorEnabled,
-    'Left stick to fly. Right trigger up, left trigger down. A to toggle.'));
+    'Left stick to fly. Right trigger up, left trigger down. X to toggle.'));
    rows.push(step('Stick turning',TURN_MODES[i].label,
     {id:'turn-mode-prev',label:'‹',turnMode:TURN_MODES[(i+n-1)%n].id},
     {id:'turn-mode-next',label:'›',turnMode:TURN_MODES[(i+1)%n].id}));
