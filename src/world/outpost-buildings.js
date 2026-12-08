@@ -1,4 +1,5 @@
 import {box,plate,tube} from './pine-facilities.js';
+import {benchSections} from './bench-sections.js';
 
 export const outpostLamps={
   dugout:[-41.98,2.50,-36.3],
@@ -57,9 +58,11 @@ function dugout(builder){
   builder.finish?.('wood');
   const lengths=[-3.98,-1.34,1.34,3.98];
   for(let i=1;i<lengths.length;i++){
-    const z=(lengths[i]+lengths[i-1])/2,length=lengths[i]-lengths[i-1]-.016;
-    for(const x of [-.79,-.62,-.45])part(x,.56,z,.157,.075,length,i===2?0xa28559:0x887151);
-    part(-.875,.94,z,.082,.20,length,i===2?0xa88a5b:0x907553);
+    const a=lengths[i-1]+.008,b=lengths[i]-.008;
+    benchSections(builder,'wood',a,b,3,(l,r)=>{
+      for(const x of [-.79,-.62,-.45])part(x,.56,(l+r)/2,.157,.075,r-l,i===2?0xa28559:0x887151);
+    });
+    benchSections(builder,'wood',a,b,3,(l,r)=>part(-.875,.94,(l+r)/2,.082,.20,r-l,i===2?0xa88a5b:0x907553));
   }
   builder.finish?.('paint');
   plate(builder,lampX-.115,lampY+.013,cz,.20,.175,1.19,0x504d40);

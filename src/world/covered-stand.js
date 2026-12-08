@@ -141,7 +141,9 @@ export function buildCoveredStand(builder,{width,point,rows=4,color='blue',leftE
       for(let j=0;j<seats;j++){
         const x=l+.08+(j+.5)*pitch;
         const variant=(j*31+i*13+Math.floor(j/3))%4;
+        const seatStart=builder.beginSeat?.();
         mouldedSeat(builder,point,x,h,z,seatColours[variant],warmBounce(x,z));
+        builder.endSeat?.(seatStart,'plastic');
       }
     }
   }

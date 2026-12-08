@@ -45,12 +45,26 @@ function grandstandFaces(builder,point){
 
 // All dimensions here are orthogonal world metres, even for the tapered
 // banks at a corner. Their rows get longer, but every shell has the same size.
-export function buildGrandstandSeats(builder,point,color,rows){
+export function buildGrandstandSeats(builder,point,color,rows,obstructed){
   const {face,vertex,floor,front,cheek}=grandstandFaces(builder,point);
+  const banks=[];
+  for(const row of rows){
+    const n=Math.max(1,Math.floor((row.right-row.left-.16)/.565)),spacing=(row.right-row.left-.16)/n;
+    const add=(first,end)=>banks.push({row,first,end,spacing,left:row.left+first*spacing,right:row.right-(n-end)*spacing});
+    if(!obstructed){add(0,n);continue;}
+    let first=0;
+    for(let j=0;j<n;j++){
+      const x=row.left+.08+(j+.5)*spacing;
+      if(!obstructed(point(x,row.height+1.2,row.depth)))continue;
+      if(first<j)add(first,j);
+      first=j+1;
+    }
+    if(first<n)add(first,n);
+  }
   function seats(){
     builder.surface('structure');builder.finish('paint');
-    for(const {depth:d,height:y,index:i,left:l,right:r} of rows){
-      const n=Math.max(1,Math.floor((r-l-.16)/.565)),spacing=(r-l-.16)/n;
+    for(const {row,first,end,spacing,left:l,right:r} of banks){
+      const {depth:d,height:y,index:i}=row;
       // The pressed pans bolt onto a common weathered carrier.
       front(l+.12,r-.12,y+.23,y+.31,d-.045,0x4d575b);
       floor(l+.12,r-.12,y+.31,d-.045,d+.035,0x555f60);
@@ -58,10 +72,10 @@ export function buildGrandstandSeats(builder,point,color,rows){
       floor(r-.12,l+.12,y+.23,d-.045,d+.035,0x41494e);
       cheek(l+.12,y+.23,y+.31,d-.045,d+.035,-1,0x495459);
       cheek(r-.12,y+.23,y+.31,d-.045,d+.035,1,0x495459);
-      for(let j=0;j<n;j++){
-        const x=l+.08+(j+.5)*spacing;
+      for(let j=first;j<end;j++){
+        const x=row.left+.08+(j+.5)*spacing;
         const base=colours[color][(j+Math.floor(j/3)+i*3)%4];
-        const pool=Math.max(0,1-Math.abs(x-(l+r)*.5)*.49)*(i/4);
+        const pool=Math.max(0,1-Math.abs(x-(row.left+row.right)*.5)*.49)*(i/4);
         const c=blendColour(base,0xdaaa70,pool*.10);
         const pair=(w,dy,dz,shade)=>[
           vertex(x-w,y+dy,d+dz,shade,.18),vertex(x+w,y+dy,d+dz,shade,.18)];
@@ -70,18 +84,20 @@ export function buildGrandstandSeats(builder,point,color,rows){
         const [sl,sr]=pair(.220,.704,.124,.93);
         const [tl,tr]=pair(.167,.770,.145,1);
         const [el,er]=pair(.214,.307,.136,.46);
+        const seatStart=builder.beginSeat?.();
         face(pl,bl,br,pr,c);face(bl,sl,sr,br,c);face(sl,tl,tr,sr,c);
         face(er,tr,tl,el,c);face(pl,pr,er,el,c);
         builder.triangle(pr,br,er,c);builder.triangle(br,sr,er,c);
         builder.triangle(pl,el,bl,c);builder.triangle(bl,el,sl,c);
         builder.triangle(sr,tr,er,c);builder.triangle(sl,el,tl,c);
+        builder.endSeat?.(seatStart,'plastic');
       }
     }
   }
   // Balls meet each shell. Walking meets the back of the occupied row so
   // the small spaces between individual seats cannot trap the player.
   builder.withWalkSurface(seats,walk=>{
-    for(const {depth,height,left,right} of rows){
+    for(const {row:{depth,height},left,right} of banks){
       const y=height,h=y+.775,z=depth+.12;
       walk.quad(point(left+.09,y,z),point(left+.09,h,z),point(right-.09,h,z),point(right-.09,y,z));
     }

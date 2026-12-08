@@ -1,3 +1,5 @@
+import {benchSections} from './bench-sections.js';
+
 // All dimensions are metres. Rings run anticlockwise when seen from above.
 function extrude(builder, low, high, color, cap=color, underside=true) {
   for(let i=0;i<low.length;i++){
@@ -140,12 +142,17 @@ function shelter(builder){
     part(x,.10,-.69,x+.13,.49,-.13,0x49473c);
   }
   builder.finish?.('wood');
-  for(const z of [-.67,-.39])part(-3.15,.48,z,3.03,.55,z+.235,seatWood);
-  part(-3.15,.80,-.84,3.03,.97,-.75,0x7b684f);
-  // A pair of folded training bibs on one end of the seat.
-  builder.finish?.('none');
-  part(1.64,.55,-.56,2.15,.59,-.13,0x817549);
-  part(1.68,.37,-.148,2.12,.566,-.113,0x85774d);
+  benchSections(builder,'wood',-3.15,3.03,7,(l,r,i)=>{
+    builder.finish?.('wood');
+    for(const z of [-.67,-.39])part(l,.48,z,r,.55,z+.235,seatWood);
+    if(i===5){
+      builder.finish?.('none');
+      part(1.64,.55,-.56,2.15,.59,-.13,0x817549);
+      part(1.68,.37,-.148,2.12,.566,-.113,0x85774d);
+    }
+  });
+  builder.finish?.('wood');
+  benchSections(builder,'wood',-3.15,3.03,7,(l,r)=>part(l,.80,-.84,r,.97,-.75,0x7b684f));
 }
 
 export function buildBoundary(builder){

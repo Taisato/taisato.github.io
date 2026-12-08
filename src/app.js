@@ -58,6 +58,15 @@ function readPracticeBuild(highScore,epoch,extraTreeIds) {
 }
 
 class FootballApp {
+  fragmentTap={speed:0,position:new FT.Vector3(),material:'plastic'};
+  nextFragmentTap=-Infinity;
+  hearFragmentContact=(a,b,point,normal,impulse)=>{
+    const speed=impulse*(a.invMass+(b?.invMass??0));
+    if(speed<=1.35||speed<=this.fragmentTap.speed)return;
+    this.fragmentTap.speed=speed;
+    this.fragmentTap.position.copy(point);
+    this.fragmentTap.material=(a.kind==='metal'||b?.kind==='metal')?'metal':a.kind;
+  };
   constructor(menuPages,progression=new FootballProgression()) {
     this.settings=readSettings();this.menuPages=menuPages;
     this.scene=new FT.Scene();this.camera=new FT.PerspectiveCamera(90,1,.035,230);this.rig=new FT.Group();
@@ -641,7 +650,9 @@ class FootballApp {
       if(this.disposed||this.session!==session)return;
       this.reference=this.renderer.xr.getReferenceSpace();this.reference?.addEventListener('reset',this.onReferenceReset);
       this.controls.calibrationHeadsetFloorAvailable=!!this.reference;
-      this.controls.setDesktop(false);this.active=true;this.paused=false;this.lastTime=0;
+      this.controls.setDesktop(false);
+      this.calibrationRevision=this.controls.calibration.revision;
+      this.active=true;this.paused=false;this.lastTime=0;
       this.mode=this.entryMode;this.start({whistle:false});this.onXRVisibility();
       this.renderer.xr.setAnimationLoop(this.frame);
     }catch(error){
@@ -698,7 +709,7 @@ class FootballApp {
     this.runPayout=0;this.interface.setRunRecap(null);
     this.motion.reset();this.clearChallengePresentation(this.mode==='freeroam');
     this.practice.stop();
-    // The first tracked pose and calibration must be available before centering a VR player.
+    // Center VR players using a measured headset pose in their reference space.
     this.pendingInitialPlacement=!this.controls.desktop;this.calibrationCompletePending=false;
     this.calibrationFromGameover=false;
     this.pendingStartWhistle=whistle;
@@ -822,7 +833,8 @@ class FootballApp {
     this.spawnPoint.set(chance.player.x,0,chance.player.z);this.controls.place(this.spawnPoint,chance.yaw);
     this.spawnPoint.set(chance.ball.x,chance.ball.y,chance.ball.z);
     this.audio.resetBall();this.physics.reset(this.spawnPoint);
-    this.chanceKickAfter=this.lastTime?this.lastTime+CHANCE_KICK_DELAY:null;
+    // Hidden startup time must not consume the opening kick grace period.
+    this.chanceKickAfter=this.lastTime&&!this.optics.xrEntryObscured?this.lastTime+CHANCE_KICK_DELAY:null;
     for(const foot of this.controls.feet)this.chanceBootsToClear.add(foot);
     this.goalkeeper.setDifficulty(chance.difficulty);this.resetChanceKeeper();
     // Automatic chances advance after this frame's feet were prepared. Move
@@ -959,6 +971,11 @@ class FootballApp {
         const strength=metal?.09+.48*impact:.05+.28*impact;
         this.controls.pulse(event.footId,strength,metal?30+15*impact:16+9*impact);
       }
+    }else if(event.type==='seatImpact'){
+      this.audio.seatImpact(event.material,event.stage,speed??0,position);
+      if(event.footId)this.controls.pulse(event.footId,event.stage==='tap'?.11:.32,23);
+      if(event.material==='wood'&&event.stage!=='tap'&&event.stage!=='crack')
+        this.loreNotes.settleLockerPaper(this.field.surroundings,position);
     }else if(event.type==='scenery')this.audio.sceneryImpact(event.material,speed??0,position);
     else if(event.type==='frame')this.audio.frame(speed??2,position);
     else if(event.type==='save'){
@@ -1041,7 +1058,7 @@ class FootballApp {
     const drewEyes=this.optics.render();
     if(!this.optics.xrEntryActive)return;
     const xr=this.renderer.xr;
-    if(!drewEyes||!trackedFrame||this.session?.visibilityState!=='visible'||
+    if(this.pendingInitialPlacement||!drewEyes||!trackedFrame||this.session?.visibilityState!=='visible'||
        xr.getFrame()!==trackedFrame||xr.getSession()!==this.session){
       this.entryAudio?.pause();
       return;
@@ -1081,7 +1098,7 @@ class FootballApp {
       const tracked=this.controls.sample(frame,this.reference,this.session,inputDt),cal=this.controls.calibration;
       if(tracked&&!this.controls.desktop)trackedXRFrame=frame;
       const entryObscured=this.optics.xrEntryObscured;
-      if(tracked&&!entryObscured&&needsCalibrationMenu&&!this.menu){
+      if(tracked&&!this.optics.xrEntryActive&&needsCalibrationMenu&&!this.menu){
         this.setMenu(true);this.setMenuPage('settings',false,'gameplay');
       }
       if(this.creditsRoll.active){
@@ -1096,22 +1113,25 @@ class FootballApp {
         this.controls.invalidate();this.physics.clearContacts();this.nets.clearContacts();this.accumulator=0;
       }
       const ready=this.controls.isCalibrated&&(this.controls.desktop||!cal.awaitRelease);
-      if(tracked&&ready&&!this.menu){
-        const needsBall=this.pendingInitialPlacement||this.calibrationCompletePending;
-        if(this.pendingInitialPlacement){
-          if(this.mode==='challenge')this.placeChance(this.pendingChance);
-          else this.controls.place(this.origin,0);
-          this.pendingInitialPlacement=false;
-        }
-        if(this.calibrationCompletePending){
-          this.calibrationFromMenu=false;
-          this.calibrationCompletePending=false;this.controls.invalidate();this.physics.clearContacts();this.nets.clearContacts();this.accumulator=0;
-          this.controls.pulse('left',.35);this.controls.pulse('right',.35);
-          if(this.calibrationFromGameover){this.calibrationFromGameover=false;this.setMenu(true);}
-        }
-        if(needsBall&&this.mode==='freeroam')this.spawnBall();
-        if(this.pendingPracticeObstacles.length)this.flushPracticeObstacles();
+      const playablePose=tracked&&ready&&!this.menu;
+      // The camera needs the headset alone. Boot calibration and trigger release
+      // can arrive seconds later, when the pitch is already visible in both eyes.
+      const placeInitial=this.pendingInitialPlacement&&
+        (this.optics.xrEntryActive?tracked&&this.controls.calibrationHeadTracked:playablePose);
+      if(placeInitial){
+        if(this.mode==='challenge')this.placeChance(this.pendingChance);
+        else this.controls.place(this.origin,0);
+        this.pendingInitialPlacement=false;
       }
+      const finishedCalibration=playablePose&&this.calibrationCompletePending;
+      if(finishedCalibration){
+        this.calibrationFromMenu=false;
+        this.calibrationCompletePending=false;this.controls.invalidate();this.physics.clearContacts();this.nets.clearContacts();this.accumulator=0;
+        this.controls.pulse('left',.35);this.controls.pulse('right',.35);
+        if(this.calibrationFromGameover){this.calibrationFromGameover=false;this.setMenu(true);}
+      }
+      if((placeInitial||finishedCalibration)&&this.mode==='freeroam')this.spawnBall();
+      if(playablePose&&this.pendingPracticeObstacles.length)this.flushPracticeObstacles();
       if(!entryObscured&&this.controls.edges.menu)this.setMenu(!this.menu);
       else if(!entryObscured&&ready){
         const {spectator,ball}=this.controls.edges;
@@ -1165,6 +1185,26 @@ class FootballApp {
           const feet=this.simulationFeet(sampleAlpha,inputRate);
           const canPlayBall=!playBlocked&&!roundResult;
           const playerPresent=canPlayBall&&!spectating;
+          const stadium=this.field.surroundings;
+          if(stadium?.seatDamage){
+            const fragments=stadium.seatDamage.fragments;
+            if(fragments && stadium.seatDamage.moving){
+              fragments.onContact=stepStart>=this.nextFragmentTap?this.hearFragmentContact:null;
+              this.fragmentTap.speed=0;
+            }
+            stadium.seatDamage.step(FB.fixedStep);
+            if(this.fragmentTap.speed){
+              const {material,speed,position}=this.fragmentTap;
+              this.audio.seatImpact(material,'tap',Math.min(14,speed),position);
+              this.nextFragmentTap=stepStart+.12;
+              this.fragmentTap.speed=0;
+            }
+            if(playerPresent && rawDt<=.1)for(const boot of feet){
+              if(!boot.enabled)continue;
+              const strike=stadium.strikeBoot(boot,FB.fixedStep,stepStart);
+              if(strike)this.handleEvent(strike);
+            }
+          }
           const possession=this.goalkeeper.possession;
           if(this.mode==='freeroam'&&possession.active)possession.prepareReturn(this.practiceLocation);
           this.goalkeeper.update(FB.fixedStep,this.physics.ball,roundResult||spectating?null:this.controls.headWorld,

@@ -63,11 +63,20 @@ export class LoreNotes {
         const {position, rotation} = data.placement ? data.placement() : data;
         entry.paper = createLorePaper(data.text);
         entry.paper.position.fromArray(position);
+        entry.restingY=position[1];
         entry.paper.rotation.set(...rotation, 'YXZ');
       }
+      entry.paper.position.y=entry.restingY;
       this.root.add(entry.paper);
     }
     this.root.visible = this.root.children.length > 0;
+  }
+
+  settleLockerPaper(surroundings,impact){
+    if(this.stage!==9||!surroundings)return;
+    const entry=this.entries.find(item=>item.data.stage===9),p=entry.paper.position;
+    if(Math.hypot(p.x-impact.x,p.z-impact.z)>1.35)return;
+    p.y=surroundings.floorHeight(p.x,p.z,entry.restingY+.003)+.003;
   }
 
   update(head, floorY, viewCamera) {

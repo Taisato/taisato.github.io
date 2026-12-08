@@ -125,6 +125,8 @@ class FootballAudio {
         this.reelClick=this.makeReelClick();
         this.statChime=this.makeStatChime();
         this.unlockChime=this.makeUnlockChime();
+        this.seatSnap=this.makeSeatSnap(false);
+        this.seatFracture=this.makeSeatSnap(true);
       }
       // Called in the entry gesture, before any await.
       const resume=this.context.state==='running'?Promise.resolve():this.context.resume();
@@ -405,6 +407,41 @@ class FootballAudio {
     if(!this.available())return false;const speed=this.speed(value);if(speed<.1)return false;
     const level=footballClamp(.2+speed*.035,.2,1);
     return this.play(speed<6?'goal_frame_soft_01':'goal_frame_hard_01',level,position,this.variation())||!!this.voice(this.fallbackKick,level*.5,position);
+  }
+  makeSeatSnap(fracture){
+    const rate=this.context.sampleRate;
+    const buffer=this.context.createBuffer(1,Math.ceil(rate*(fracture?.16:.085)),rate);
+    const pcm=buffer.getChannelData(0);
+    const attacks=fracture?[0,.009,.025,.048]:[0,.007];
+    let seed=8741;
+    for(let n=0;n<attacks.length;n++){
+      const start=Math.floor(attacks[n]*rate),strength=.78/(1+n*.7);
+      let previous=0;
+      for(let i=start;i<pcm.length;i++){
+        const t=(i-start)/rate;
+        seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+        const noise=seed/2147483648-1;
+        const edge=(noise-previous)*Math.exp(-t*365);
+        const body=Math.sin(t*2*Math.PI*(fracture?480:830))*Math.exp(-t*90);
+        pcm[i]+=strength*(.33*edge+.43*body)*Math.min(1,t*9000);
+        previous=noise;
+      }
+    }
+    return buffer;
+  }
+  seatImpact(material,stage,value,position){
+    if(!this.available())return;
+    const level=footballClamp(.11+.016*value,.12,.66),rate=this.variation();
+    if(stage==='tap'){
+      if(material==='metal')this.play('goal_frame_soft_01',level*.58,position,1.22*rate);
+      else this.play('cardboard_thump',level*.75,position,(material==='wood'?.82:1.32)*rate);
+      return;
+    }
+    const broken=stage!=='crack';
+    const tone=material==='wood'?.76:material==='metal'?1.3:1;
+    this.voice(broken?this.seatFracture:this.seatSnap,level,position,rate*tone);
+    if(material==='metal')this.play('goal_frame_soft_01',level*.55,position,rate*(broken?.81:1.08));
+    else if(broken)this.play('cardboard_thump',level*.42,position,rate*(material==='wood'?.78:1.16));
   }
   sceneryImpact(material,value,position){
     if(!this.available()||value<1.4)return false;

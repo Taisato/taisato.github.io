@@ -6,6 +6,7 @@ import { makeGoalMap, makeTurfMap, makeRunoffMap, TURF_TILE_METRES } from "../re
 import { createOpenGround, createPracticeGround, createPineGround, createOutpostGround, createTerraceGrounds, createGrandstand } from "./practice-ground.js";
 import {SurroundingCollisions} from '../physics/surrounding-collisions.js';
 import {grandstandBounds} from './terrace-layout.js';
+import {SeatDamage} from './seat-damage.js';
 
 /* Floodlit full-size training pitch, reconstructed from the supplied reference. Units: metres. */
 class FootballField {
@@ -100,6 +101,11 @@ class FootballField {
     const next = stage < 0 ? null : (this.stageGrounds[stage-1] ?? this.openGround);
     if (this.activeGround === next) return false;
     if (this.activeGround) {
+      if(this.surroundings.seatDamage){
+        this.surroundings.seatDamage.reset();
+        this.surroundings.resetSeatDamage();
+        this.surroundings.seatDamage=null;
+      }
       this.activeGround.visible = false;
       this.activeGround.removeFromParent();
     }
@@ -109,6 +115,7 @@ class FootballField {
     }
     this.activeGround = next;
     this.surroundings = next ? this.collisionCache.get(next) : null;
+    if(next && next!==this.openGround)this.surroundings.seatDamage=new SeatDamage(next,this.surroundings);
     const bounds=this.surroundings?.standBounds;
     this.ballLimits=bounds?{halfWidth:Math.max(EXPLORE_LIMITS.halfWidth,bounds.outerX),
       backZ:Math.min(EXPLORE_LIMITS.backZ,bounds.backZ)}:EXPLORE_LIMITS;
@@ -321,6 +328,7 @@ class FootballField {
 
 
   dispose() {
+    this.surroundings?.seatDamage?.reset();
     this.player.dispose();
     this.root.removeFromParent();
     for(const geometry of this.geometries)geometry.dispose();

@@ -1,4 +1,5 @@
 import {FT} from '../../vendor/three.js';
+import {SeatContacts} from './seat-contacts.js';
 
 const CELL_SIZE=3;
 const WALKABLE_Y=.70;
@@ -23,7 +24,7 @@ export class SurroundingCollisions {
       if(mesh!==ground && !wire && mesh.userData.surface!=='scenery')continue;
       const g=mesh.geometry,p=g.attributes.position;
       const n=(g.index?.count??p.count)/3;
-      this.parts.push({p,index:g.index?.array,first:count,end:count+n,
+      this.parts.push({p,index:g.index?.array,mesh,seats:g.userData.seats,first:count,end:count+n,
         ranges:g.userData.surfaceRanges??[],terrain:g.userData.terrainTriangles??0,wire});
       for(const deck of g.userData.walkSurfaces??[]){
         replacements.push({first:count+deck.first,end:count+deck.end,position:deck.position});
@@ -35,8 +36,9 @@ export class SurroundingCollisions {
       }
     }
     const physicalCount=count;
-    for(const {position:p} of replacements){
-      this.parts.push({p,first:count,end:count+p.count/3,ranges:[],terrain:0,wire:false});
+    for(const source of replacements){
+      const p=source.position;
+      this.parts.push({p,source,first:count,end:count+p.count/3,ranges:[],terrain:0,wire:false});
       count+=p.count/3;
     }
     if(replacements.length){
@@ -53,7 +55,8 @@ export class SurroundingCollisions {
     this.A=new FT.Vector3();this.B=new FT.Vector3();this.C=new FT.Vector3();
     this.edge=new FT.Vector3();this.offset=new FT.Vector3();this.cross=new FT.Vector3();
     this.n=new FT.Vector3();this.point=new FT.Vector3();this.delta=new FT.Vector3();
-    this.hit={t:0,depth:0,normal:new FT.Vector3(),material:'earth'};
+    this.hit={t:0,depth:0,normal:new FT.Vector3(),material:'earth',triangle:-1};
+    this.seatContacts=this.parts.some(part=>part.seats?.length)?new SeatContacts(this):null;
     this._buildGrid(count);
   }
 
@@ -61,7 +64,7 @@ export class SurroundingCollisions {
     const cells=new Array(this.width*this.height),floorTypes=new Uint8Array(count);
     let referenceCount=0;
     for(const part of this.parts){
-      let range=-1,kind=part.wire?WIRE:KINDS.indexOf('structure');
+      let range=-1,seat=0,kind=part.wire?WIRE:KINDS.indexOf('structure');
       for(let id=part.first;id<part.end;id++){
         const local=id-part.first;
         while(range+1<part.ranges.length&&part.ranges[range+1].first<=local){
@@ -84,6 +87,12 @@ export class SurroundingCollisions {
         const floorType=walkable?(surface===0?2:1):0;
         floorTypes[id]=floorType;
         const cellCount=(r-l+1)*(b-f+1);
+        if(part.seats?.length){
+          while(seat<part.seats.length && local>=part.seats[seat].end)seat++;
+          if(seat<part.seats.length && local>=part.seats[seat].first){
+            for(let z=f;z<=b;z++)this.seatContacts.cellsWithSeats.fill(1,z*this.width+l,z*this.width+r+1);
+          }
+        }
         referenceCount+=cellCount*(1+floorType);
         for(let z=f;z<=b;z++)for(let x=l;x<=r;x++){
           const i=z*this.width+x;
@@ -138,6 +147,44 @@ export class SurroundingCollisions {
     return this._withinEdge(this.A,this.B,p,n,slopSq)&&this._withinEdge(this.B,this.C,p,n,slopSq)&&this._withinEdge(this.C,this.A,p,n,slopSq);
   }
 
+  strikeSeat(hit,point,velocity,speed){
+    return this.seatDamage && this.seatContacts ? this.seatContacts.strike(hit.triangle,point,velocity,speed) : null;
+  }
+  strikeBoot(foot,dt,now){return this.seatDamage && this.seatContacts ? this.seatContacts.boot(foot,dt,now) : null;}
+  resetSeatDamage(){this.seatContacts?.reset();}
+
+  // Physical triangles only. Callers consume the three shared vertices in the
+  // callback. Removed shells and the wide player-only row barriers are excluded.
+  forEachSolidTriangle(min,max,visit,source=null){
+    const l=Math.max(0,this._x(min.x)),r=Math.min(this.width-1,this._x(max.x));
+    const f=Math.max(0,this._z(min.z)),b=Math.min(this.height-1,this._z(max.z));
+    if(l>r||f>b)return;
+    this.stamp=(this.stamp+1)>>>0;
+    if(!this.stamp){this.visited.fill(0);this.stamp=1;}
+    const stamp=this.stamp,removed=this.removedFaces,patchCells=this.seatContacts?.patchCells;
+    for(let z=f;z<=b;z++)for(let x=l;x<=r;x++){
+      const cell=z*this.width+x,offset=cell*3;
+      for(let k=this.cellOffsets[offset];k<this.cellOffsets[offset+1];k++){
+        const id=this.indices[k];
+        if(this.visited[id]===stamp)continue;
+        this.visited[id]=stamp;
+        if(this.exclusiveTo?.[id]===WALK_ONLY || (removed && (removed[id>>>3]&(1<<(id&7)))))continue;
+        if(this.planes[id*6+4]>max.y||this.planes[id*6+5]<min.y)continue;
+        this._vertices(id);
+        const {A,B,C}=this;
+        if(Math.max(A.x,B.x,C.x)<min.x||Math.min(A.x,B.x,C.x)>max.x||
+           Math.max(A.z,B.z,C.z)<min.z||Math.min(A.z,B.z,C.z)>max.z)continue;
+        visit(A,B,C,source?.id??id,source?.kind??KINDS[this.kinds[id]]);
+      }
+      const patches=patchCells?.get(cell);
+      if(patches)for(const patch of patches){
+        if(patch.stamp===stamp||patch.use==='walk')continue;
+        patch.stamp=stamp;
+        patch.grid.forEachSolidTriangle(min,max,visit,patch);
+      }
+    }
+  }
+
   terrainHeight(x,z) { return this._heightAt(x,z,Infinity,null,true); }
   floorHeight(x,z,maxY=Infinity,outNormal=null,forPlayer=false) { return this._heightAt(x,z,maxY,outNormal,false,forPlayer); }
 
@@ -148,10 +195,11 @@ export class SurroundingCollisions {
     if(ix<0||ix>=this.width||iz<0||iz>=this.height)return height;
     const cell=(iz*this.width+ix)*3+(earthOnly?2:1);
     const end=this.cellOffsets[cell+1];
-    const planes=this.planes,exclude=forPlayer?BALL_ONLY:WALK_ONLY;
+    const planes=this.planes,exclude=forPlayer?BALL_ONLY:WALK_ONLY,removed=this.removedFaces;
     for(let k=this.cellOffsets[cell];k<end;k++){
       const id=this.indices[k];
       const i=id*6;
+      if(removed && (removed[id>>>3]&(1<<(id&7))))continue;
       if(this.exclusiveTo && this.exclusiveTo[id]===exclude)continue;
       if(planes[i+4]>maxY||planes[i+5]<height)continue;
       const n=this.n.fromArray(planes,i),y=-(planes[i+3]+n.x*x+n.z*z)/n.y;
@@ -162,7 +210,8 @@ export class SurroundingCollisions {
         if(outNormal)outNormal.copy(n);
       }
     }
-    return height;
+    return !earthOnly && this.seatContacts?.patchCells.size ?
+      this.seatContacts.floor(ix,iz,x,z,maxY,outNormal,forPlayer,height) : height;
   }
 
   // Earliest continuous contact with a finite triangle: test its planar
@@ -175,7 +224,8 @@ export class SurroundingCollisions {
     const b=Math.min(this.height-1,this._z(Math.max(start.z,end.z)+radius));
     if(l>r||f>b)return null;
     const firstCell=(f*this.width+l)*3;
-    if(l===r&&f===b&&this.cellOffsets[firstCell]===this.cellOffsets[firstCell+1])return null;
+    if(l===r&&f===b&&this.cellOffsets[firstCell]===this.cellOffsets[firstCell+1]&&
+       !this.seatContacts?.patchCells.has(firstCell/3))return null;
     const delta=this.delta.subVectors(end,start),planes=this.planes,exclude=forPlayer?BALL_ONLY:WALK_ONLY;
     if(delta.lengthSq()<1e-18)return null;
     const low=Math.min(start.y,end.y)-radius,high=Math.max(start.y,end.y)+radius;
@@ -185,12 +235,14 @@ export class SurroundingCollisions {
     const minZ=Math.min(start.z,end.z)-pad,maxZ=Math.max(start.z,end.z)+pad;
     this.stamp=(this.stamp+1)>>>0;
     if(!this.stamp){this.visited.fill(0);this.stamp=1;}
-    this.hit.t=Infinity;this.hit.depth=0;
+    this.hit.t=Infinity;this.hit.depth=0;this.hit.triangle=-1;
+    const removed=this.removedFaces;
     for(let z=f;z<=b;z++)for(let x=l;x<=r;x++){
       const cell=(z*this.width+x)*3,endId=this.cellOffsets[cell+1];
       for(let k=this.cellOffsets[cell];k<endId;k++){
         const id=this.indices[k];
         const i=id*6;
+        if(removed && (removed[id>>>3]&(1<<(id&7))))continue;
         if(this.visited[id]===this.stamp)continue;
         this.visited[id]=this.stamp;
         if(this.exclusiveTo && this.exclusiveTo[id]===exclude)continue;
@@ -218,13 +270,14 @@ export class SurroundingCollisions {
         this._edgeContact(id,start,delta,radius,C,A);
       }
     }
+    if(this.seatContacts?.patchCells.size)this.seatContacts.sweep(l,r,f,b,start,end,radius,wallsOnly,forPlayer);
     return this.hit.t===Infinity?null:this.hit;
   }
 
   _take(id,t,depth,nx,ny,nz){
     const hit=this.hit;
     if(t>hit.t+EPS || (Math.abs(t-hit.t)<EPS&&depth<=hit.depth))return;
-    hit.t=t;hit.depth=depth;hit.normal.set(nx,ny,nz);hit.material=KINDS[this.kinds[id]];
+    hit.t=t;hit.depth=depth;hit.normal.set(nx,ny,nz);hit.material=KINDS[this.kinds[id]];hit.triangle=id;
   }
 
   _edgeContact(id,start,delta,r,a,b){

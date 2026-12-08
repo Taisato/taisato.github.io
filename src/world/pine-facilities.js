@@ -1,3 +1,5 @@
+import {benchSections} from './bench-sections.js';
+
 // Local dimensions are metres. The seats face the pitch along +X.
 const X=[1,0,0], Y=[0,1,0], Z=[0,0,1];
 
@@ -60,8 +62,11 @@ function bleachers(builder){
     part(-1.57,y,0,.07,.07,9.42,guard);
   for(let i=0;i<4;i++){
     const x=seatX(i),y=seatY(i);
-    part(x,y,-.55,.43,.09,8.52,seat);
-    part(x+.19,y-.058,-.55,.046,.069,8.50,0x728989);
+    benchSections(builder,'metal',-4.81,3.71,10,(l,r,i)=>{
+      part(x,y,(l+r)/2,.43,.09,r-l,seat);
+      const a=i===0?l+.01:l,b=i===9?r-.01:r;
+      part(x+.19,y-.058,(a+b)/2,.046,.069,b-a,0x728989);
+    });
     if(i>0)part(x+.36,y-.39,-.55,.48,.068,8.49,tread);
     // The full-width aisle at the near end has one half-rise between rows.
     for(let j=0;j<2;j++)

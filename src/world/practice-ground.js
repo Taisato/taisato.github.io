@@ -127,7 +127,11 @@ function makeGround(field,name,build,hasLamps=false,fadeAtHalfway=false) {
     walkSurfaces.push({first,end:indices.length/3,
       position:new FT.BufferAttribute(new Float32Array(vertices),3)});
   }
-  const builder={triangle:(a,b,c,colour)=>face(a,b,c,null,colour),quad:face,surface,finish,withWalkSurface};
+  const seats=[];
+  const builder={triangle:(a,b,c,colour)=>face(a,b,c,null,colour),quad:face,surface,finish,withWalkSurface,
+    beginSeat:()=>indices.length/3,
+    endSeat(first,kind){seats.push({first,end:indices.length/3,kind});}
+  };
   build(builder);
   const geometry=new FT.BufferGeometry();
   function attribute(name,ArrayType,size,normalized=false){
@@ -146,6 +150,7 @@ function makeGround(field,name,build,hasLamps=false,fadeAtHalfway=false) {
   attribute('grainUV',Float32Array,2);
   attribute('finishStyle',Uint8Array,2);
   geometry.userData.surfaceRanges=surfaceRanges;
+  if(seats.length)geometry.userData.seats=seats;
   if(walkSurfaces.length)geometry.userData.walkSurfaces=walkSurfaces;
   geometry.userData.terrainTriangles=surfaceRanges[0].kind==='earth'?(surfaceRanges[1]?.first??indices.length/3):0;
   geometry.setIndex(indices);geometry.computeBoundingSphere();

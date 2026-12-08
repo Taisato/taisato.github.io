@@ -1,9 +1,30 @@
 import {buildGrandstandSeats} from './grandstand-decks.js';
 import {grandstandProfile} from './grandstand-profile.js';
 import {buildGalleryWindows} from './arena-gallery.js';
+import {FB} from '../config.js';
 
 // The two stadiums share the same corner bay width.
 export const towerDimensions={width:2.4,height:8.57};
+
+function pierSightlines([cx,,cz]){
+  const half=towerDimensions.width/2,goal=-FB.halfLength,post=FB.goalWidth/2;
+  return ([x,y,z])=>{
+    if(y>towerDimensions.height)return false;
+    // Both tiers sit below the pier cap. All sightlines run inwards from
+    // this corner, so its horizontal footprint gives the exact blockage.
+    function blocked(tx,tz){
+      const ax=(cx-half-x)/(tx-x),bx=(cx+half-x)/(tx-x);
+      const az=(cz-half-z)/(tz-z),bz=(cz+half-z)/(tz-z);
+      return Math.max(0,Math.min(ax,bx),Math.min(az,bz))<Math.min(1,Math.max(ax,bx),Math.max(az,bz));
+    }
+    if(blocked(-post,goal)&&blocked(post,goal)&&blocked(0,goal+11))return true;
+    // A seat can see the goal sideways yet have most of the playable half
+    // behind concrete. Sample four depths and five lanes across the pitch.
+    let hidden=0;
+    for(let tx=-24;tx<=24;tx+=12)for(const tz of [-48,-35,-18,-3])if(blocked(tx,tz))hidden++;
+    return hidden>=12;
+  };
+}
 
 function buildCornerPier(builder,x,z){
   const half=towerDimensions.width/2,top=towerDimensions.height,base=-.055;
@@ -148,7 +169,8 @@ export function buildGrandstandCorner(builder,{point,width,color,cornerAtRight,a
   }
   wall(right,left,-.035,wallTop,rear+.065,0x43515b);
   floor(left,right,wallTop,rear-.22,rear+.065,0x61717a);
-  buildGrandstandSeats(builder,metric,color,rows);
+  const pier=point(cornerAtRight?right:left,0,0);
+  buildGrandstandSeats(builder,metric,color,rows,arena?null:pierSightlines(pier));
 
   // The straight-standing banks and corner balcony share the same gallery lip.
   set('metal','metal');

@@ -79,6 +79,12 @@ class FootballPhysics {
     this._previous = new V(); this._axis = new V(); this._normal = new V();
     this.surroundings=null;
     this._sceneryStart=new V();this._sceneryEnd=new V();
+    this._fragmentSurface=new V();
+    this._releasedFragments=new WeakMap();
+    this._ignoreReleasedFragment=body=>{
+      const release=this._releasedFragments.get(body);
+      return release?.serial===body.serial && this.time<release.until;
+    };
     this._groundNormal=new V();
     this._sceneryEventTime=-10;
     this._point = new V(); this._segment = new V(); this._relative = new V();
@@ -213,6 +219,7 @@ class FootballPhysics {
     this.footStates.clear();
     this._frameEventTime = -10;
     this._sceneryEventTime=-10;
+    this._releasedFragments=new WeakMap();
     this._shotSpeedLimit = 0;
     this._launchedFoot = null;
   }
@@ -1086,17 +1093,92 @@ class FootballPhysics {
     b.spin.add(this._tangent);
   }
 
+  strikeLooseFragment(solver,hit){
+    const b=this.ball,{point,normal,body}=hit;
+    const arm=this._cross.copy(normal).multiplyScalar(-b.radius);
+    const relative=this._relative;
+    const updateRelative=()=>{
+      solver.pointVelocity(body,point,this._fragmentSurface);
+      relative.crossVectors(b.spin,arm).add(b.velocity).sub(this._fragmentSurface);
+    };
+    updateRelative();
+    const incoming=-relative.dot(normal);
+    if(incoming<=0)return;
+    const bounce=incoming<.65?0:body.kind==='metal'?.48:body.kind==='wood'?.38:.30;
+    const impulse=incoming*(1+bounce)/(1/b.mass+solver.impulseDenominator(body,point,normal));
+    b.velocity.addScaledVector(normal,impulse/b.mass);
+    solver.push(body,point,this._impulse.copy(normal).multiplyScalar(-impulse));
+    // Account for rotation at the point of contact on both bodies after the
+    // normal impulse. An edge hit can spin the shard as well as the football.
+    updateRelative();
+    const tangent=this._tangent.copy(relative).addScaledVector(normal,-relative.dot(normal));
+    const slide=tangent.length();
+    if(slide>1e-6){
+      tangent.multiplyScalar(1/slide);
+      const friction=Math.min(.33*impulse,slide/(3.5/b.mass+solver.impulseDenominator(body,point,tangent)));
+      const drag=this._impulse.copy(tangent).multiplyScalar(-friction);
+      b.velocity.addScaledVector(drag,1/b.mass);
+      b.spin.addScaledVector(this._surface.crossVectors(arm,drag),2.5/(b.mass*b.radius*b.radius));
+      solver.push(body,point,drag.negate());
+    }
+    if(incoming>.5||this.heldDrag)this.redirectPlayerShot('scenery');
+    if(incoming>1.35 && this.time-this._sceneryEventTime>.075){
+      this.events.push({type:'seatImpact',material:body.kind,stage:'tap',speed:incoming,time:this.time,position:point.clone()});
+      this._sceneryEventTime=this.time;
+    }
+  }
+
   collideSurroundings(dt) {
     const b=this.ball,collider=this.surroundings;
+    const damage=collider.seatDamage,solver=damage?.fragments;
     let start=this._previous,end=b.position,remaining=dt,supported=false;
     // Resolve a second face when an unusually fast shot reaches a wall and
     // its footing in one substep. Keep the last safe contact in a tight corner.
     for(let i=0;i<3;i++){
       const hit=collider.sweepSphere(start,end,b.radius);
+      const loose=damage?.debris?.length && solver?.sweepSphere(start,end,b.radius,this._ignoreReleasedFragment);
+      if(loose && (!hit||loose.t<hit.t-1e-7)){
+        b.position.lerpVectors(start,end,loose.t).addScaledVector(loose.normal,loose.depth+.000025);
+        this.strikeLooseFragment(solver,loose);
+        remaining*=1-loose.t;
+        if(remaining<=1e-8)break;
+        start=this._sceneryStart.copy(b.position);
+        end=this._sceneryEnd.copy(start).addScaledVector(b.velocity,remaining);
+        continue;
+      }
       if(!hit){if(i)b.position.copy(end);break;}
       const {normal,material,t,depth}=hit;
       b.position.lerpVectors(start,end,t).addScaledVector(normal,depth+.000025);
       const incoming=Math.max(0,-b.velocity.dot(normal));
+      let seat=null;
+      if(damage && incoming>=1.35){
+        const contact=this._point.copy(b.position).addScaledVector(normal,-b.radius-.000025);
+        const serial=damage.serial;
+        seat=collider.strikeSeat(hit,contact,b.velocity,incoming);
+        if(seat && (seat.stage!=='tap' || this.time-this._sceneryEventTime>.075)){
+          this.events.push({type:'seatImpact',...seat,speed:incoming,time:this.time,position:contact.clone()});
+          this._sceneryEventTime=this.time;
+        }
+        if(seat?.stage==='break'||seat?.stage==='detach'){
+          this.redirectPlayerShot('scenery');
+          // The ball has already paid for tearing these particular fragments.
+          // Give it time to leave their starting positions before recontact.
+          if(solver)for(const body of damage.debris)if(body.serial>serial){
+            this._releasedFragments.set(body,{serial:body.serial,until:this.time+Math.min(.035,2*b.radius/incoming)});
+          }
+          // Tearing a shell consumes a finite amount of energy. Sweep again
+          // from this contact so surviving plastic, bolts or the next row can
+          // still stop the ball, even in the same fixed step.
+          const resistance=seat.material==='metal'?15:seat.material==='wood'?11:9;
+          const lost=incoming-Math.sqrt(Math.max(0,incoming*incoming-resistance*resistance));
+          b.velocity.addScaledVector(normal,lost);
+          remaining*=1-t;
+          if(remaining<=1e-8)break;
+          start=this._sceneryStart.copy(b.position);
+          end=this._sceneryEnd.copy(start).addScaledVector(b.velocity,remaining);
+          continue;
+        }
+      }
       const upwards=normal.y>=.70,pace=b.curvePace;
       const response=SCENERY_RESPONSE[material]??SCENERY_RESPONSE.rigid;
       const restitution=incoming<.65*pace?0:response.restitution;
@@ -1106,7 +1188,7 @@ class FootballPhysics {
         b.velocity.addScaledVector(normal,impulse);
         this._surface.set(0,0,0);
         this.surfaceFriction(normal,this._surface,response.friction*impulse);
-        if(incoming>1.1&&this.time-this._sceneryEventTime>.075){
+        if(!seat&&incoming>1.1&&this.time-this._sceneryEventTime>.075){
           this.events.push({type:'scenery',material,speed:incoming,time:this.time,position:b.position.clone()});
           this._sceneryEventTime=this.time;
         }

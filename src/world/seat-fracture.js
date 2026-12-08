@@ -1,0 +1,270 @@
+// A fracture is cut out of the triangles of the original seat. The vertex layout
+// carries the same colour, baked illumination and grain coordinates as the stand.
+import {FT} from '../../vendor/three.js';
+
+export const STRIDE=16;
+function vertexViews(buffer){
+  const views=new Array(buffer.length/STRIDE);
+  for(let i=0;i<views.length;i++)views[i]=buffer.subarray(i*STRIDE,(i+1)*STRIDE);
+  return views;
+}
+export function readMounted({page,start,n}){
+  // The range can be recycled as soon as the impact releases it. Copy once
+  // to recover the exact shaped shell already displayed on the previous frame.
+  return vertexViews(page.data.array.slice(start*STRIDE,(start+n)*STRIDE));
+}
+export function releaseSeam(mounted,{divide,ligaments}){
+  return {
+    remaining:mounted.slice(0,divide).concat(vertexViews(ligaments[0])),
+    chunk:mounted.slice(divide).concat(vertexViews(ligaments[1]))
+  };
+}
+export function readShell(geometry,first,end){
+  const attributes=geometry.attributes,index=geometry.index.array,cache=new Map(),triangles=[];
+  const channels=[['position',3],['tint',4],['lightWeights',4],['grainUV',2],['finishStyle',2],['bankEdge',1]];
+  for(let i=first*3;i<end*3;i++){
+    const id=index[i];
+    let v=cache.get(id);
+    if(!v){
+      v=[];
+      for(const [name,n] of channels){
+        const a=attributes[name],values=a.array;
+        const scale=a.normalized?(values instanceof Uint16Array?65535:255):1;
+        for(let k=0;k<n;k++)v.push(k<a.itemSize?values[id*a.itemSize+k]/scale:1);
+      }
+      cache.set(id,v);
+    }
+    triangles.push(v);
+  }
+  return triangles;
+}
+const mix=(a,b,t)=>a.map((v,k)=>v+(b[k]-v)*t);
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
+const scale=(a,s)=>[a[0]*s,a[1]*s,a[2]*s];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const unit=a=>scale(a,1/(Math.hypot(...a)||1));
+const clamp=(v,l,r)=>Math.max(l,Math.min(r,v));
+const triangleNormal=(a,b,c)=>unit(cross(sub(b,a),sub(c,a)));
+function tintFracture(v,colour,amount){
+  const out=v.slice();
+  for(let k=0;k<3;k++)out[3+k]+=(colour[k]-out[3+k])*amount;
+  return out;
+}
+const fractureColours={
+  plastic:{core:[.53,.48,.41],lip:[.50,.48,.45]},
+  metal:{core:[.49,.53,.53],lip:[.40,.43,.43]},
+  wood:{core:[.41,.225,.093],lip:[.51,.31,.14]}
+};
+function fan(poly,out){
+  for(let i=1;i<poly.length-1;i++){
+    const a=poly[0],b=poly[i],c=poly[i+1],n=cross(sub(b,a),sub(c,a));
+    if(dot(n,n)>1e-17)out.push(a,b,c);
+  }
+}
+function clip(poly,distance){
+  if(!poly.length)return poly;
+  const out=[];
+  let a=poly.at(-1),da=distance(a);
+  for(const b of poly){
+    const db=distance(b);
+    if((da<0)!==(db<0))out.push(mix(a,b,da/(da-db)));
+    if(db>=0)out.push(b);
+    a=b;da=db;
+  }
+  return out;
+}
+function locate(shell,hit,incoming){
+  const tri=new FT.Triangle(),query=new FT.Vector3(...hit),near=new FT.Vector3();
+  let best=Infinity,normal=[0,1,0],point=hit;
+  for(let i=0;i<shell.length;i+=3){
+    const [a,b,c]=[shell[i],shell[i+1],shell[i+2]];
+    tri.a.fromArray(a);tri.b.fromArray(b);tri.c.fromArray(c);
+    tri.closestPointToPoint(query,near);
+    const n=triangleNormal(a,b,c);
+    const dist=query.distanceToSquared(near)+Math.max(0,dot(n,incoming))*.000003;
+    if(dist<best){best=dist;point=near.toArray();normal=n;}
+  }
+  return {point,normal};
+}
+export function fractureFrame(shell,point,velocity,kind,seed){
+  const vals=Array.from(new Map(shell.map(v=>[v.slice(0,3).join(','),v])).values());
+  const center=scale(vals.reduce((a,v)=>add(a,v),[0,0,0]),1/vals.length);
+  const low=Math.min(...vals.map(v=>v[1])),high=Math.max(...vals.map(v=>v[1]));
+  const impact=locate(shell,point,unit(velocity));
+  let across,lengthways;
+  if(kind==='plastic'){
+    const top=vals.filter(v=>v[1]>=low+(high-low)*.79);
+    const back=scale(top.reduce((a,v)=>add(a,v),[0,0,0]),1/top.length);
+    let inward=[back[0]-center[0],0,back[2]-center[2]];
+    if(dot(inward,inward)<1e-10)inward=[impact.normal[0],0,impact.normal[2]];
+    inward=dot(inward,inward)>1e-10?unit(inward):[0,0,1];
+    across=[inward[2],0,-inward[0]];
+    lengthways=unit([inward[0]*.63,.90,inward[2]*.63]);
+  }else{
+    // Get the plank grain from its footprint, even if it is laid on a diagonal.
+    let xx=0,xz=0,zz=0;
+    for(const v of vals){const x=v[0]-center[0],z=v[2]-center[2];xx+=x*x;xz+=x*z;zz+=z*z;}
+    const angle=Math.atan2(2*xz,xx-zz)*.5;
+    across=[Math.cos(angle),0,Math.sin(angle)];
+    lengthways=[-across[2],0,across[0]];
+  }
+  // Timber tends to split along its grain. Use the actual struck face so a
+  // vertical backboard can split through its height like a horizontal plank.
+  if(kind==='wood'){
+    const grain=unit(sub(across,scale(impact.normal,dot(across,impact.normal))));
+    if(dot(grain,grain)>.1){
+      across=unit(cross(grain,impact.normal));
+      lengthways=grain;
+    }
+  }
+  let sign=Math.sign(dot(sub(impact.point,center),across));
+  if(!sign)sign=seed>.5?1:-1;
+  const turn=kind==='plastic'?.65+seed*.35:kind==='wood'?.045+seed*.11:.12+seed*.23;
+  const s=unit(add(scale(across,sign),scale(lengthways,turn)));
+  const t=unit(add(scale(across,-sign*turn),lengthways));
+  return {...impact,center,s,t,across,lengthways};
+}
+
+// Close the two fracture faces. In each strip the cut is planar. From the
+// ordered contour segments take every solid interval between the front and
+// back of the shell. This also handles the bend where the pan meets the back.
+function closeCut(segments,t,normal,positive,negative,colours,rng){
+  if(segments.length<2)return;
+  const deep=cross(t,normal);
+  const ts=Array.from(new Set(segments.flatMap(seg=>[seg.lo,seg.hi]).map(v=>Math.round(v*1e7)/1e7))).sort((a,b)=>a-b);
+  for(let i=1;i<ts.length;i++){
+    const lo=ts[i-1],hi=ts[i],mid=(lo+hi)*.5;
+    if(hi-lo<.000008)continue;
+    const through=segments.filter(s=>s.lo<mid&&s.hi>mid).map(s=>{
+      const at=q=>mix(s.a,s.b,clamp((q-s.lo)/(s.hi-s.lo),0,1));
+      return [at(lo),at(hi),dot(at(mid),deep)];
+    }).sort((a,b)=>a[2]-b[2]);
+    for(let j=1;j<through.length;j+=2){
+      const a=through[j-1],b=through[j],colour=colours.core;
+      const quad=[a[0],a[1],b[1],b[0]];
+      if(dot(triangleNormal(...quad),normal)<0)quad.reverse();
+      const shade=.52+.19*rng();
+      fan(quad.map(p=>tintFracture(p,colour,shade)),negative);
+      fan(quad.slice().reverse().map(p=>tintFracture(p,colour,shade)),positive);
+    }
+  }
+}
+export function splitShell(shell,frame,kind,rng,held=false){
+  const {center,point,s,t}=frame;
+  const project=(v,axis)=>dot(sub(v,center),axis);
+  const sv=v=>project(v,s),tv=v=>project(v,t);
+  let minS=Infinity,maxS=-Infinity,minT=Infinity,maxT=-Infinity;
+  for(const v of shell){
+    minS=Math.min(minS,sv(v));maxS=Math.max(maxS,sv(v));
+    minT=Math.min(minT,tv(v));maxT=Math.max(maxT,tv(v));
+  }
+  // Strike position biases the bite toward the actual side struck. Limit the
+  // cut to ensure both the missing chunk and the mounted remnant are readable.
+  const extent=maxS-minS,centre=clamp(sv(point)-extent*.025,minS+.26*extent,minS+.77*extent);
+  const bands=kind==='wood'?11:10,steps=[minT-.0001],waves=[];
+  for(let j=1;j<bands;j++)steps.push(minT+((j+(rng()-.5)*.74)/bands)*(maxT-minT));
+  steps.push(maxT+.0001);
+  const kink=2+Math.floor(rng()*(bands-3));
+  let drift=rng()-.5;
+  for(let j=0;j<=bands;j++){
+    drift=.48*drift+.70*(rng()-.5);
+    const notch=j===kink?.052:j===kink+1?-.036:0;
+    const offset=kind==='wood'?(j%2?1:-1)*(.035+.085*rng()):drift*.096+notch;
+    waves.push(centre+extent*offset);
+  }
+  const negative=[],positive=[],coreA=[],coreB=[],lipStress=new Map(),colours=fractureColours[kind];
+  for(let j=0;j<bands;j++){
+    const a=steps[j],b=steps[j+1],slope=(waves[j+1]-waves[j])/(b-a);
+    const d=v=>sv(v)-waves[j]-slope*(tv(v)-a),segments=[];
+    const n=unit(sub(s,scale(t,slope)));
+    const width=kind==='wood'?.0023:.0031;
+    for(let i=0;i<shell.length;i+=3){
+      const tri=[shell[i],shell[i+1],shell[i+2]];
+      if(tri.every(v=>tv(v)<a)||tri.every(v=>tv(v)>b))continue;
+      let poly=clip(tri,v=>tv(v)-a);poly=clip(poly,v=>b-tv(v));
+      if(poly.length<3)continue;
+      const distances=poly.map(d);
+      if(distances.every(v=>v<-width)){fan(poly,negative);continue;}
+      if(distances.every(v=>v>width)){fan(poly,positive);continue;}
+      const pair=[];
+      for(let k=0;k<poly.length;k++){
+        const l=poly[k],r=poly[(k+1)%poly.length],dl=distances[k],dr=distances[(k+1)%poly.length];
+        if((dl<0)!==(dr<0))pair.push(mix(l,r,dl/(dl-dr)));
+      }
+      if(pair.length>=2){
+        if(tv(pair[0])>tv(pair[1]))pair.reverse();
+        segments.push({a:pair[0],b:pair[1],lo:tv(pair[0]),hi:tv(pair[1])});
+      }
+      for(const [side,out] of [[-1,negative],[1,positive]]){
+        const sideOf=v=>side*d(v),surface=clip(poly,sideOf);
+        if(surface.length<3)continue;
+        fan(clip(surface,v=>sideOf(v)-width),out);
+        const lip=clip(surface,v=>width-sideOf(v));
+        for(const v of lip)lipStress.set(v,.38*(1-clamp(sideOf(v)/width,0,1)));
+        fan(lip,out);
+      }
+    }
+    closeCut(segments,t,n,coreB,coreA,colours,rng);
+  }
+  // The cut grows inwards from the nearer free edge. Stop at a mesh band
+  // so both halves still share every edge below the tip of the split.
+  let lo=Infinity,hi=-Infinity;
+  for(const v of coreA){const u=tv(v);lo=Math.min(lo,u);hi=Math.max(hi,u);}
+  if(!Number.isFinite(lo)){lo=minT;hi=maxT;}
+  const span=Math.max(.001,hi-lo),opensHigh=tv(point)>=(lo+hi)*.5;
+  const ideal=opensHigh?lo+span*.38:hi-span*.38;
+  let tip=ideal,error=Infinity;
+  for(const u of steps){
+    if(u<=lo+.12*span||u>=hi-.12*span)continue;
+    if(Math.abs(u-ideal)<error){tip=u;error=Math.abs(u-ideal);}
+  }
+  const freeEnd=opensHigh?hi:lo;
+  const opening=v=>clamp((tv(v)-tip)/(freeEnd-tip||.001),0,1);
+  const bend=unit(sub(frame.normal,scale(s,dot(frame.normal,s))));
+  const gape=(kind==='wood'?.016:kind==='metal'?.014:.023)*(.87+.22*rng());
+  const curl=(kind==='metal'?.034:kind==='wood'?.014:.027)*(.85+.30*rng());
+  const joined=held?[]:null,seam=held?{divide:0,ligaments:[]}:null;
+  function finish(surface,core,side){
+    const cache=new Map(),result=[],hidden=[];
+    function deform(v){
+      let out=cache.get(v);
+      if(out)return out;
+      const progress=held?opening(v):1;
+      const stress=(lipStress.get(v)??0)*progress;
+      out=stress?tintFracture(v,colours.lip,stress):v;
+      if(held&&progress>0){
+        if(out===v)out=v.slice();
+        const flex=progress*progress*(3-2*progress);
+        const share=side>0?.76:-.24;
+        for(let k=0;k<3;k++)out[k]+=share*flex*(gape*s[k]-curl*bend[k]);
+      }
+      cache.set(v,out);return out;
+    }
+    for(let i=0;i<surface.length;i++)result.push(deform(surface[i]));
+    if(held)for(const v of result)joined.push(v);
+    for(let i=0;i<core.length;i+=3){
+      const a=deform(core[i]),b=deform(core[i+1]),c=deform(core[i+2]);
+      result.push(a,b,c);
+      // Only open sections expose cut walls. The unbroken ligament is still
+      // solid: no coplanar caps between adjoining pieces in its collision mesh.
+      if(held){
+        const open=opening(core[i])>.0001||opening(core[i+1])>.0001||opening(core[i+2])>.0001;
+        if(open)joined.push(a,b,c);
+        else hidden.push(a,b,c);
+      }
+    }
+    if(held){
+      // The visible halves already live in the stationary draw buffer.
+      // Only a few faces concealed inside the ligament need separate storage.
+      const buffer=new Float32Array(hidden.length*STRIDE);
+      for(let j=0;j<hidden.length;j++)buffer.set(hidden[j],j*STRIDE);
+      seam.ligaments.push(buffer);
+      if(side<0)seam.divide=joined.length;
+    }
+    return result;
+  }
+  const remaining=finish(negative,coreA,-1),chunk=finish(positive,coreB,1);
+  return {remaining,chunk,joined,seam};
+}

@@ -1,6 +1,7 @@
 import {buildGrandstandSeats} from './grandstand-decks.js';
 import {buildGalleryWindows} from './arena-gallery.js';
 import {grandstandProfile} from './grandstand-profile.js';
+import {benchSections} from './bench-sections.js';
 import {FT} from '../../vendor/three.js';
 import {sceneryLightUniforms,sceneryVertexLight} from '../render/scenery-light.js';
 
@@ -228,7 +229,12 @@ function makeLockerShirts(field,point,shirts,depth){
       void main(){
         vec4 cloth=texture2D(kit,shirtUV);
         if(cloth.a<.45)discard;
-        gl_FragColor=vec4(cloth.rgb*clothLight,1.);
+        // Bring out the navy and red knit under the locker lights. The lift
+        // rolls off toward the pale lettering so the printed names keep detail.
+        float luma=dot(cloth.rgb,vec3(.2126,.7152,.0722));
+        vec3 dye=clamp(mix(vec3(luma),cloth.rgb,1.42),0.,1.);
+        dye+=.36*dye*(1.-dye);
+        gl_FragColor=vec4(dye*clothLight,1.);
         #include <colorspace_fragment>
       }`,
     toneMapped:false
@@ -428,7 +434,7 @@ function dressingRoomDoor(p,point,near,clearStart,clearEnd,clearHead){
   return pane;
 }
 
-function dressingRoom(p,field,point){
+function dressingRoom(p,field,point,builder){
   const {pen,quad,floor,front,side,box}=p;
   const far=roomSide,near=-halfPassage-.19,ceiling=2.40;
   pen('structure','concrete');
@@ -480,7 +486,7 @@ function dressingRoom(p,field,point){
   const shirts=[],shirtDepth=backPanel-.22;
   pen('wood','wood');
   box(l,r,.095,.35,backPanel-.47,backPanel,0x594a40,.47);
-  box(l,r,.36,lockerSeatTop,backPanel-.60,backPanel,0xb49269,.62);
+  benchSections(builder,'wood',l,r,lockerCount,(a,b)=>box(a,b,.36,lockerSeatTop,backPanel-.60,backPanel,0xb49269,.62));
   box(l,r,1.83,1.89,backPanel-.43,backPanel,0x947b60,.55);
   box(l,r,2.16,2.22,backPanel-.43,backPanel,0xa18a6c,.55);
   for(let i=0;i<=lockerCount;i++){
@@ -502,7 +508,9 @@ function dressingRoom(p,field,point){
     box(bu-.075,bu+.075,.082,.39,z-.065,z+.065,0x687776,.57);
   }
   pen('wood','wood');
-  for(const u of [bu-.157,bu,bu+.157])box(u-.072,u+.072,.39,.45,roomFront+.95,roomFront+4.10,0xa68a66,.62);
+  benchSections(builder,'wood',roomFront+.95,roomFront+4.10,4,(a,b)=>{
+    for(const u of [bu-.157,bu,bu+.157])box(u-.072,u+.072,.39,.45,a,b,0xa68a66,.62);
+  });
   return [makeLockerShirts(field,point,shirts,shirtDepth),glass];
 }
 
@@ -510,5 +518,5 @@ export function buildFinalTunnel(builder,section,field){
   const p=painter(builder,section.point);
   buildEntryBanks(builder,section,p);
   corridor(p);
-  return dressingRoom(p,field,section.point);
+  return dressingRoom(p,field,section.point,builder);
 }
