@@ -325,6 +325,89 @@ function lockerHanger(p,mid,wall,depth,occupied){
   quad(at(b,-1,-1),at(b,1,-1),at(b,1,1),at(b,-1,1),0x8b7158,.55);
 }
 
+function dressingRoomDoor(p,point,near,clearStart,clearEnd,clearHead){
+  const {pen,quad}=p,width=clearEnd-clearStart-.015,bottom=.055,top=clearHead-.008,halfThickness=.022;
+  const angle=96*Math.PI/180,alongU=-Math.sin(angle),alongD=-Math.cos(angle);
+  const leaf=(w,y,v)=>[near-.025+w*alongU+v*alongD,y,clearEnd-.010+w*alongD-v*alongU];
+  const face=(corners,colour,reverse=false,light=.57)=>quad(...(reverse?corners.reverse():corners),colour,light);
+  const rect=(l,r,b,t,v)=>[leaf(l,b,v),leaf(r,b,v),leaf(r,t,v),leaf(l,t,v)];
+  // Four solid stiles/rails surround a true opening at standing eye height.
+  const l=width/2-.186,r=width/2+.186,b=1.245,t=1.885;
+  for(const sign of [-1,1]){
+    const v=sign*halfThickness;
+    pen('metal','paint');
+    for(const [left,right,low,high] of [[0,width,bottom,b],[0,width,t,top],[0,l,b,t],[r,width,b,t]])
+      face(rect(left,right,low,high,v),0x526e79,sign>0);
+    // The clipping bead has a bevel and a deep reveal down to the rubber seal.
+    // Each ring shares its edge with the next, including at the mitred corners.
+    const ring=(inset,z)=>rect(l+inset,r-inset,b+inset,t-inset,sign*z);
+    const layers=[[0,halfThickness],[.003,.0265],[.015,.0265],[.020,.010],[.023,.008],[.026,0]];
+    for(let i=1;i<layers.length;i++){
+      const gasket=i>=4,a=ring(...layers[i-1]),c=ring(...layers[i]);
+      pen('metal',gasket?'none':'metal');
+      for(let j=0;j<4;j++){
+        const k=(j+1)%4;
+        const colour=gasket?(i===4?0x424e4e:0x344144):(i===3?0x75898c:0xa3b1b1);
+        face([a[j],a[k],c[k],c[j]],colour,sign>0,gasket?.48:.53);
+      }
+    }
+  }
+  pen('metal','paint');
+  for(const y of [bottom,top]){
+    face([leaf(0,y,-halfThickness),leaf(width,y,-halfThickness),leaf(width,y,halfThickness),leaf(0,y,halfThickness)],
+      0x6d8188,y===bottom);
+  }
+  for(const w of [0,width]){
+    face([leaf(w,bottom,-halfThickness),leaf(w,bottom,halfThickness),leaf(w,top,halfThickness),leaf(w,top,-halfThickness)],
+      0x70858a,w===width);
+  }
+  pen('metal','metal');
+  const spindle=width-.084,height=1.015,vertical=new FT.Vector3(0,1,0);
+  for(const sign of [-1,1]){
+    const tube=(path,sides,colour)=>bentRod(p,path.map(([w,y,v,radius])=>[...leaf(w,y,sign*v),radius]),vertical,sides,colour);
+    // Brushed, bevelled rose and a narrower spindle hub, all on the same axis.
+    tube([[spindle,height,.0221,.028],[spindle,height,.024,.030],[spindle,height,.029,.030],
+      [spindle,height,.031,.027],[spindle,height,.032,.016],[spindle,height,.036,.014]],16,0xaab7b7);
+    // The stem sweeps into the grip and returns towards the leaf at its open end.
+    tube([[spindle,height,.034,.010],[spindle,height,.063,.010],[spindle-.003,height,.070,.010],
+      [spindle-.009,height,.075,.011],[spindle-.017,height,.077,.011],
+      [spindle-.122,height,.077,.011],[spindle-.130,height,.074,.011],
+      [spindle-.136,height,.068,.011],[spindle-.138,height,.061,.010],[spindle-.138,height,.054,.0085]],10,0xc3cbc9);
+  }
+  // The barrel joins a jamb-side return to the edge of the open leaf.
+  for(const y of [.25,1.04,1.84]){
+    const axle=leaf(-.003,0,0),d=clearEnd-.010;
+    p.box(axle[0],near+.001,y+.014,y+.084,d-.006,clearEnd+.004,0x899899,.48);
+    bentRod(p,[[axle[0],y,axle[2],.009],[axle[0],y+.006,axle[2],.012],
+      [axle[0],y+.091,axle[2],.012],[axle[0],y+.098,axle[2],.009]],new FT.Vector3(1,0,0),10,0xa0aeae);
+  }
+  // One two-sided, depth-tested pane. At normal incidence the reflection is
+  // only four percent. Oblique views catch a little more of the corridor light.
+  const geometry=new FT.BufferGeometry(),corners=rect(l+.026,r-.026,b+.026,t-.026,0);
+  geometry.setAttribute('position',new FT.BufferAttribute(new Float32Array(corners.flatMap(c=>point(...c))),3));
+  geometry.setIndex([0,1,2,0,2,3]);geometry.computeVertexNormals();geometry.computeBoundingSphere();
+  const material=new FT.ShaderMaterial({
+    side:2,transparent:true,depthWrite:false,forceSinglePass:true,toneMapped:false,
+    vertexShader:`
+      varying vec3 eye,faceNormal;
+      void main(){
+        vec4 mv=modelViewMatrix*vec4(position,1.);
+        eye=-mv.xyz;faceNormal=normalMatrix*normal;
+        gl_Position=projectionMatrix*mv;
+      }`,
+    fragmentShader:`
+      varying vec3 eye,faceNormal;
+      void main(){
+        float grazing=1.-abs(dot(normalize(eye),normalize(faceNormal)));
+        gl_FragColor=vec4(.55,.65,.66,.04+.15*pow(grazing,3.));
+        #include <colorspace_fragment>
+      }`
+  });
+  const pane=new FT.Mesh(geometry,material);
+  pane.name='Dressing-room vision panel';pane.userData.surface='scenery';
+  return pane;
+}
+
 function dressingRoom(p,field,point){
   const {pen,quad,floor,front,side,box}=p;
   const far=roomSide,near=-halfPassage-.19,ceiling=2.40;
@@ -356,41 +439,7 @@ function dressingRoom(p,field,point){
     floor(far+i*w,far+(i+1)*w,ground,roomFront+j*d,roomFront+(j+1)*d,
       (i+j)%3===0?0x555f63:0x586266,.56);
   }
-  // A single, human-sized door swings just past 90 degrees into the room.
-  const width=clearEnd-clearStart-.015,leafTop=clearHead-.008,thickness=.022;
-  const hingeU=near-.025,hingeD=clearEnd-.010;
-  const angle=96*Math.PI/180,alongU=-Math.sin(angle),alongD=-Math.cos(angle);
-  const leaf=(w,y,v)=>[hingeU+w*alongU+v*alongD,y,hingeD+w*alongD-v*alongU];
-  function leafFace(a,b,y,h,v,c,reverse=false){
-    const corners=[leaf(a,y,v),leaf(b,y,v),leaf(b,h,v),leaf(a,h,v)];
-    quad(...(reverse?corners.reverse():corners),c,.57);
-  }
-  for(const v of [-thickness,thickness]){
-    const rev=v>0;
-    pen('metal','paint');
-    leafFace(0,width,.055,1.25,v,0x526e79,rev);
-    leafFace(0,width,1.86,leafTop,v,0x526e79,rev);
-    leafFace(0,.49,1.25,1.86,v,0x526e79,rev);leafFace(.76,width,1.25,1.86,v,0x526e79,rev);
-    pen('metal','none');
-    leafFace(.49,.76,1.25,1.86,v,0xa0b2b0,rev);
-  }
-  pen('metal','paint');
-  for(const [y,flip] of [[.055,true],[leafTop,false]]){
-    const edge=[leaf(0,y,-thickness),leaf(width,y,-thickness),leaf(width,y,thickness),leaf(0,y,thickness)];
-    quad(...(flip?edge.reverse():edge),0x6d8188);
-  }
-  for(const w of [0,width]){
-    const edge=[leaf(w,.055,-thickness),leaf(w,.055,thickness),leaf(w,leafTop,thickness),leaf(w,leafTop,-thickness)];
-    quad(...(w===0?edge.reverse():edge),0x819393);
-  }
-  // Integral lever and return, with a grip on either side of the leaf.
-  pen('metal','metal');
-  for(const sign of [-1,1]){
-    const outer=sign*.074,inner=sign*thickness;
-    quad(leaf(.84,.966,inner),leaf(.84,.966,outer),leaf(.87,.966,outer),leaf(.87,.966,inner),0x98a6a7);
-    quad(leaf(.84,.993,inner),leaf(.87,.993,inner),leaf(.87,.993,outer),leaf(.84,.993,outer),0xbdc7c5);
-    leafFace(.74,.87,.966,.993,outer,0xb6c4c2,sign>0);
-  }
+  const glass=dressingRoomDoor(p,point,near,clearStart,clearEnd,clearHead);
   // Changing-room marker: a pressed shirt silhouette on an enamel plate.
   const badge=doorStart-.45;
   side(-halfPassage+.012,1.36,1.77,badge-.18,badge+.18,0x334c5a,.65);
@@ -434,7 +483,7 @@ function dressingRoom(p,field,point){
   }
   pen('wood','wood');
   for(const u of [bu-.157,bu,bu+.157])box(u-.072,u+.072,.39,.45,roomFront+.95,roomFront+4.10,0xa68a66,.62);
-  return makeLockerShirts(field,point,shirts,shirtDepth);
+  return [makeLockerShirts(field,point,shirts,shirtDepth),glass];
 }
 
 export function buildFinalTunnel(builder,section,field){

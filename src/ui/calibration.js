@@ -80,7 +80,7 @@ class FootballCalibrationPanel {
   else if(!reason)prompt=waiting?'Release both triggers.':'Squeeze both triggers.';
   label(c,prompt,450,426,28,UI.mint,'center',700);
   shape(c,54,464,792,10,4);c.fillStyle=UI.raised;c.fill();if(progress>0){shape(c,54,464,792*progress,10,Math.min(4,792*progress*.5));c.fillStyle=UI.mint;c.fill();}
-  if(headsetFloor)label(c,'A  ·  Use headset floor and stay standing',450,518,23,UI.white,'center',600);
+  if(headsetFloor)label(c,'X  ·  Use headset floor and stay standing',450,518,23,UI.white,'center',600);
   this.texture.needsUpdate=true;
  }
  hide(){this.mesh.visible=false;}

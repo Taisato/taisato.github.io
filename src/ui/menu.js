@@ -22,6 +22,7 @@ class FootballInterface {
   this.callbacks=callbacks;this.credits=credits;this.hover=null;this.visible=false;this.snapshot={mode:'freeroam',phase:'ready',score:0};this.stateKey='';
   this.page='main';this.category='graphics';this.settings=DEFAULT_SETTINGS;this.settingsKey='';this.nowPlaying='';
   this.settingsOffsets={graphics:0,gameplay:0,audio:0,other:0};this.settingsMaxOffset=0;
+  this.spectatorAvailable=false;this.spectatorEnabled=false;
   this.scrollDirection=0;this.nextScrollTime=0;
   this.availableTracks=new Set();this.previewTrack='';this.autoplay=false;
   this.obstacleCount=0;this.obstacleMessage='';this.obstaclesFull=false;
@@ -82,6 +83,11 @@ class FootballInterface {
   if(this.obstacleCount===count&&this.obstacleMessage===message&&this.obstaclesFull===full)return;
   this.obstacleCount=count;this.obstacleMessage=message;this.obstaclesFull=full;
   if(this.visible&&this.page==='obstacles')this.drawMenu();
+ }
+ setSpectatorState(available,enabled){
+  if(this.spectatorAvailable===available&&this.spectatorEnabled===enabled)return;
+  this.spectatorAvailable=available;this.spectatorEnabled=enabled;
+  if(this.visible&&this.page==='settings'&&this.category==='gameplay')this.drawMenu();
  }
  setRenderSize(width,height,rightWidth=width,rightHeight=height,leftViewport,rightViewport){
   const outW=leftViewport?.z??width,outH=leftViewport?.w??height;
@@ -156,15 +162,18 @@ class FootballInterface {
   }
   if(this.category==='gameplay'){
    const i=TURN_MODES.findIndex(option=>option.id===s.turnMode),n=TURN_MODES.length;
-   const rows=[step('Stick turning',TURN_MODES[i].label,
+   const rows=[action('calibrate','Calibrate')];
+   if(freeroam&&this.spectatorAvailable)rows.push(toggle('toggle-spectator','Spectator mode',this.spectatorEnabled,
+    'Left stick to fly. Right trigger up, left trigger down. A to toggle.'));
+   rows.push(step('Stick turning',TURN_MODES[i].label,
     {id:'turn-mode-prev',label:'‹',turnMode:TURN_MODES[(i+n-1)%n].id},
-    {id:'turn-mode-next',label:'›',turnMode:TURN_MODES[(i+1)%n].id})];
+    {id:'turn-mode-next',label:'›',turnMode:TURN_MODES[(i+1)%n].id}));
    if(s.turnMode==='smooth')rows.push(step('Turn speed',s.turnSpeed+'×',
     {id:'turn-down',label:'−',disabled:s.turnSpeed<=.25},{id:'turn-up',label:'+',disabled:s.turnSpeed>=4}));
    rows.push(step('HUD height',formatHUDHeight(s.hudHeight),
      {id:'hud-height-down',label:'−',disabled:s.hudHeight<=HUD_HEIGHT.min},
      {id:'hud-height-up',label:'+',disabled:s.hudHeight>=HUD_HEIGHT.max}),
-    toggle('toggle-shot-trace','Shot Trace',s.shotTrace,'Shows your shot’s path for 2.5 seconds.'),action('calibrate','Calibrate'));
+    toggle('toggle-shot-trace','Shot Trace',s.shotTrace,'Shows your shot’s path for 2.5 seconds.'));
    if(freeroam)rows.push(action('abilities','Abilities'),action('obstacles','Obstacles'));
    return rows;
   }

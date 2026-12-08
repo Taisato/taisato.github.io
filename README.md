@@ -4,7 +4,7 @@
 
 For GitHub Pages, extract the ZIP directly into the repository's existing publishing folder. Overwrite the matching files. Keep **`index.html`**, **`src/`**, **`styles/`**, **`vendor/`** and **`assets/`** together at that level. Open the published HTTPS URL to play, including on a headset.
 
-Open the page in a WebXR-capable headset browser and select **Open VR**. The browser title loads on its own. Once the browser grants your VR request, the game loads the pitch and starts a **3 Touch** run. **Y** opens the in-headset menu, where you can switch to **Freeroam** or change settings. The game remembers your floor and playing-position calibration. Press **X** on the left controller to recalibrate.
+Open the page in a WebXR-capable headset browser and select **Open VR**. The browser title loads on its own. Once the browser grants your VR request, the game loads the pitch and starts a **3 Touch** run. **Y** opens the in-headset menu, where you can switch to **Freeroam** or change settings. The game remembers your floor and playing-position calibration.
 
 The first VR entry starts with the **Third Touch OS** console. Halfway through the long startup sound, the three color channels fade into view and converge on the pitch. Later entries use the 3.15-second quick sound and reveal. **Reset progress** brings the console back on your next VR entry. With chromatic aberration off, the pitch fades in without color separation. Leaving VR returns you to the title.
 
@@ -24,7 +24,9 @@ A shot already in flight can score, be saved or go out while the menu is open. T
 
 Choose **Settings** in the headset menu. Settings opens on **Graphics**, with tabs for **Gameplay**, **Audio** and **Other**. Longer lists scroll while the tabs and **Back** stay in place. Use the left thumbstick or point at a scroll arrow and press the trigger.
 
-To recalibrate your floor and playing stance, open **Settings → Gameplay → Calibrate**. You can also press **X** on the left controller on the pitch. On the floor step, press **A** on the right controller to use the headset floor while standing, or touch both controllers to the floor to measure it manually. At the playing-position step, hold the controllers in your normal grip, squeeze both triggers until the bar fills, then release them.
+To calibrate your floor and playing stance, open **Settings → Gameplay → Calibrate**. On the floor step, press **X** on the left controller to use the headset floor while standing, or touch both controllers to the floor to measure it manually. At the playing-position step, hold the controllers in your normal grip, squeeze both triggers until the bar fills, then release them.
+
+In Freeroam, choose **Settings → Gameplay → Spectator mode** or press **A** to fly. Steer with the left stick, squeeze the right trigger to rise and the left trigger to descend. You can pass through scenery. Press **A** again to return to your boots where you started.
 
 | Setting | Options | Default |
 | --- | --- | --- |
@@ -61,7 +63,7 @@ In Freeroam, open **Settings → Audio** to choose the wind strength and either 
 
 In Freeroam, **Settings → Graphics → Sky** changes the sky and its lighting. Use **Surroundings** on the same screen to choose the ground. Both controls take effect immediately, and each choice is saved for your next visit.
 
-To explore Woodland, use the fence opening behind the goal near the dugout. Pine ground and Forest outpost have an open service gate to the right of the goal. You can follow the bank or take the ball outside with you. Press **A** to recall it on your side of the fence. Changing grounds while out among the trees brings you back to the pitch apron.
+To explore Woodland, use the fence opening behind the goal near the dugout. Pine ground and Forest outpost have an open service gate to the right of the goal. You can follow the bank or take the ball outside with you. Press **X** to recall it on your side of the fence. Changing grounds while out among the trees brings you back to the pitch apron.
 
 Turn on **Shot Trace** to see the path the ball takes after each strike for up to 2.5 seconds. The setting applies in both Freeroam and 3 Touch.
 
@@ -73,7 +75,7 @@ In **Settings → Audio → Soundtrack**, select a song you've heard to play it.
 
 Reaching 100 goals completes the base game. After the first victory credits, you can continue the same run. **Settings → Other → Reset progress** clears your listening history and resets the soundtrack's opening and ending.
 
-**Freeroam** starts you on the lit attacking half, facing the goalkeeper. Behind you, the turf and its markings fade into the sky's horizon colour over the final 28 metres before halfway. When the ball disappears there, it returns to playable turf. With Ability demo active, crossing that boundary counts as an out. To spawn a new ball yourself, press **A** on the right controller.
+**Freeroam** starts you on the lit attacking half, facing the goalkeeper. Behind you, the turf and its markings fade into the sky's horizon colour over the final 28 metres before halfway. When the ball disappears there, it returns to playable turf. With Ability demo active, crossing that boundary counts as an out. To spawn a new ball yourself, press **X** on the left controller.
 
 Open **Settings → Gameplay → Obstacles** beside **Abilities** to place a **Cardboard player**, **Yellow steel mannequin**, or **Low hurdle** on open turf in front of you. You can place up to six, including obstacles selected before entering the pitch. Damage stays when you respawn the ball. Choose **Clear obstacles** to remove the setup.
 
@@ -167,7 +169,7 @@ Open **Settings → Gameplay → Abilities** in Freeroam. Select I, II or III to
 
 A gold outline and question mark flag newly unlocked abilities. Open Abilities to jump to the first unread entry. Each marker lasts through its first viewing. Practice goals stay separate from your 3 Touch record.
 
-With abilities equipped, the HUD shows practice goals, touches and lives for shots at the guarded goal. Press **A** on the right controller for the next ball. Starting-touch bonuses apply when you spawn the next ball. A protected retry returns to the original spot. A new ball after the last life starts fresh practice counters.
+With abilities equipped, the HUD shows practice goals, touches and lives for shots at the guarded goal. Press **X** on the left controller for the next ball. Starting-touch bonuses apply when you spawn the next ball. A protected retry returns to the original spot. A new ball after the last life starts fresh practice counters.
 
 ## Net damage
 

@@ -52,6 +52,11 @@ class FootballMenuPages {
     this.calibrateButton.addEventListener('click',()=>{
       if(this.page==='settings'&&this.category==='gameplay'&&!this.calibrateButton.disabled)this.onCalibrate?.();
     });
+    this.spectatorRow=document.querySelector('#spectator-row');
+    this.spectatorButton=document.querySelector('#toggle-spectator');
+    this.spectatorButton.addEventListener('click',()=>{
+      if(this.page==='settings'&&this.category==='gameplay'&&!this.spectatorButton.disabled)this.onToggleSpectator?.();
+    });
     this.obstaclesButton=document.querySelector('#obstacles');
     this.obstaclesTitle=document.querySelector('#obstacles-title');
     this.obstacleCount=document.querySelector('#obstacle-count');
@@ -156,6 +161,12 @@ class FootballMenuPages {
 
   setCalibrationAccess(enabled) {
     this.calibrateButton.hidden=this.calibrateButton.disabled=!enabled;
+  }
+
+  setSpectatorState(available,enabled) {
+    this.spectatorRow.hidden=this.spectatorButton.disabled=!available;
+    this.spectatorButton.setAttribute('aria-checked',String(enabled));
+    this.spectatorButton.textContent=enabled?'On':'Off';
   }
 
   setObstacleAccess(enabled) {

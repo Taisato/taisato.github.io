@@ -90,6 +90,7 @@ class FootballApp {
     this.practiceLevels=readPracticeLevels(highScore,this.progressEpoch,extraTreeIds);
     this.hasPracticeAbilities=Object.keys(this.practiceLevels).length>0;
     this.practiceSpawn=new FT.Vector3();this.practicePlayer=new FT.Vector3();this.practiceYaw=0;
+    this.practiceForward=new FT.Vector3();
     this.idleSnapshot={mode:'freeroam',practice:false,phase:'ready',score:0,round:0,outcome:null};
     this.modeInput={ball:this.physics.ball,previous:null,events:this.physics.events};
     this.observeChallengeMotion=(previous,current,radius,events,offWoodwork)=>this.activeRules?.observeMotion(previous,current,radius,events,offWoodwork);
@@ -105,6 +106,7 @@ class FootballApp {
     };
     this.audio=new FootballAudio();this.interface=new FootballInterface(this.scene,{
       resume:()=>this.setMenu(false),calibrate:()=>this.beginCalibration(),exit:()=>this.exit(),
+      'toggle-spectator':()=>this.toggleSpectator(),
       freeroam:()=>this.selectMode('freeroam'),challenge:()=>this.selectMode('challenge'),restart:()=>this.restart(),
       'end-run':()=>this.endRun(),'recap-next':()=>this.restart(),'recap-main':()=>this.setMenuPage('main'),
       settings:()=>this.setMenuPage('settings'),'settings-back':()=>this.setMenuPage('main'),
@@ -159,7 +161,7 @@ class FootballApp {
     this.active=false;this.menu=false;this.pending=false;this.pendingInitialPlacement=false;
     this.session=null;this.reference=null;this.entryAudio=null;this.firstEntryEpoch=null;this.paused=false;this.contextLost=false;this.disposed=false;
     this.lastTime=0;this.accumulator=0;this.inputRemainder=0;this.calibrationRevision=0;this.calibrationCompletePending=false;
-    this.calibrationFromGameover=false;
+    this.calibrationFromGameover=false;this.calibrationFromMenu=false;
     this.rewardAwaitRelease=false;
     this.pendingStartWhistle=false;
     this.abort=new AbortController();this.spawnPoint=new FT.Vector3();this.origin=new FT.Vector3(0,0,-18);
@@ -198,6 +200,7 @@ class FootballApp {
     this.menuPages.onPreviewTrack=id=>this.toggleTrackPreview(id);
     this.menuPages.onToggleAutoplay=()=>this.toggleTrackAutoplay();
     this.menuPages.onCalibrate=()=>this.beginCalibration();
+    this.menuPages.onToggleSpectator=()=>this.toggleSpectator();
     this.menuPages.onSpawnObstacle=kind=>this.selectPracticeObstacle(kind);
     this.menuPages.onClearObstacles=()=>this.clearObstacleSelection();
     this.syncTrackLibrary();
@@ -291,6 +294,17 @@ class FootballApp {
     return rules.snapshot;
   }
   get menuPage(){return this.menuPages.page;}
+  get spectatorAvailable(){
+    return this.active&&this.mode==='freeroam'&&this.controls.isCalibrated&&!this.pendingInitialPlacement;
+  }
+  toggleSpectator(){
+    if(!this.spectatorAvailable||this.paused||this.contextLost||this.optics.xrEntryObscured)return;
+    this.controls.setSpectator(!this.controls.spectator);
+    this.physics.clearContacts();this.nets.clearContacts();this.goalkeeper.clearContacts();
+    this.trainingProps.resetPlayerContact();this.motion.reset();
+    if(this.menu)this.setMenu(false);
+    else this.syncPage();
+  }
   get rewardActive(){return this.mode==='challenge'&&this.challenge.phase==='reward';}
   applySettings() {
     const settings=this.settings;
@@ -524,6 +538,8 @@ class FootballApp {
     this.abilitySwitcher.setEnabled(this.mode==='freeroam');
     this.menuPages.setObstacleAccess(this.mode==='freeroam');
     this.menuPages.setCalibrationAccess(this.active&&!this.creditsRoll.active);
+    this.menuPages.setSpectatorState(this.spectatorAvailable,this.controls.spectator);
+    this.interface.setSpectatorState(this.spectatorAvailable,this.controls.spectator);
     this.ui.stadiumRow.hidden=this.ui.stadium.disabled=this.mode!=='freeroam';
     this.ui.surroundingsRow.hidden=this.ui.surroundings.disabled=this.mode!=='freeroam';
     this.ui.windControls.hidden=this.ui.wind.disabled=this.ui.windStrength.disabled=this.mode!=='freeroam';
@@ -629,11 +645,12 @@ class FootballApp {
     this.motion.reset();
     this.accumulator=0;this.lastTime=0;this.audio.pause(this.paused||!this.active);this.soundtrack.setSuspended(this.paused||this.contextLost||this.optics.xrEntryActive);
   };
-  onReferenceReset=event=>{this.rewardPicker.suspend();this.controls.resetTrackingSpace();this.controls.resetCalibrationReference(event?.transform);this.physics.clearContacts();this.nets.clearContacts();this.motion.reset();this.accumulator=0;this.lastTime=0;};
+  onReferenceReset=event=>{this.rewardPicker.suspend();this.controls.resetTrackingSpace(true);this.controls.resetCalibrationReference(event?.transform);this.physics.clearContacts();this.nets.clearContacts();this.motion.reset();this.accumulator=0;this.lastTime=0;};
   // Three restarts its window animation loop when its XR manager emits sessionend.
   stopRenderLoop=()=>this.renderer.setAnimationLoop(null);
   onSessionEnd=()=>{
     this.bankRun();
+    this.controls.setSpectator(false);
     this.renderer.setAnimationLoop(null);
     this.clearXREntry();
     this.optics.xrEyeFloor=null;
@@ -658,6 +675,8 @@ class FootballApp {
     this.session?.end().catch(()=>{this.ui.status.textContent='Use the headset menu to leave VR.';});
   }
   start({whistle=true}={}) {
+    this.controls.setSpectator(false);
+    this.calibrationFromMenu=false;
     this.bankRun();
     this.runPayout=0;this.interface.setRunRecap(null);
     this.motion.reset();this.clearChallengePresentation(this.mode==='freeroam');
@@ -810,11 +829,12 @@ class FootballApp {
       this.spawnPoint.copy(this.practiceSpawn);
     }else{
       this.controls.refreshHead();
-      this.practicePlayer.copy(this.controls.headWorld);
+      this.practicePlayer.copy(this.practiceLocation);
       const scenery=this.field.surroundings;
       this.practicePlayer.y=scenery?this.controls.localFloor(this.practicePlayer.x,this.practicePlayer.z):0;
-      this.practiceYaw=Math.atan2(-this.controls.forward.x,-this.controls.forward.z);
-      this.spawnPoint.copy(this.controls.headWorld).addScaledVector(this.controls.forward,.72);
+      const direction=this.practiceDirection;
+      this.practiceYaw=Math.atan2(-direction.x,-direction.z);
+      this.spawnPoint.copy(this.practicePlayer).addScaledVector(direction,.72);
       const extended=scenery&&!scenery.openPitch;
       const side=extended?this.field.ballLimits.halfWidth:(scenery&&Math.abs(this.practicePlayer.x)>FB.halfWidth?FB.halfWidth+5:FB.halfWidth-.5);
       this.spawnPoint.z=footballClamp(this.spawnPoint.z,extended?this.field.ballLimits.backZ:-FB.halfLength+.7,-FB.freeroamSpawnInset);
@@ -847,8 +867,16 @@ class FootballApp {
   get practiceObstacleCount(){
     return this.mode==='freeroam'?this.pendingPracticeObstacles.length+this.trainingProps.props.length:0;
   }
+  get practiceLocation(){
+    return this.controls.spectator?this.controls.spectatorReturn:this.controls.headWorld;
+  }
+  get practiceDirection(){
+    if(!this.controls.spectator)return this.controls.forward;
+    const yaw=this.controls.spectatorYaw;
+    return this.practiceForward.set(-Math.sin(yaw),0,-Math.cos(yaw));
+  }
   placePracticeObstacle(kind){
-    const def=practiceObstaclePlacement(kind,this.controls.headWorld,this.controls.forward,
+    const def=practiceObstaclePlacement(kind,this.practiceLocation,this.practiceDirection,
       this.physics.ball.position,this.goalkeeper.position,this.trainingProps.props);
     if(!def)return false;
     this.trainingProps.add(def);return true;
@@ -866,7 +894,7 @@ class FootballApp {
   flushPracticeObstacles(){
     if(!this.pendingPracticeObstacles.length)return;
     this.controls.refreshHead();
-    const head=this.controls.headWorld,view=this.controls.forward,last=this.lastPracticeSearch;
+    const head=this.practiceLocation,view=this.practiceDirection,last=this.lastPracticeSearch;
     if(last&&Math.hypot(head.x-last.x,head.z-last.z)<.5&&view.x*last.fx+view.z*last.fz>.97)return;
     this.pendingPracticeObstacles=this.pendingPracticeObstacles.filter(kind=>!this.placePracticeObstacle(kind));
     const waiting=this.pendingPracticeObstacles.length>0;
@@ -889,7 +917,8 @@ class FootballApp {
     if(show)document.exitPointerLock?.();this.audio.pause(this.paused||!this.active||this.contextLost);this.syncPage();
   }
   beginCalibration() {
-    if(this.controls.desktop)return;
+    if(!this.active||!this.menu||this.controls.desktop)return;
+    this.controls.setSpectator(false);this.calibrationFromMenu=true;
     this.rewardPicker.suspend();
     this.calibrationFromGameover=this.mode==='challenge'&&this.challenge.phase==='gameover';
     this.setMenu(false);this.controls.beginCalibration();this.calibrationCompletePending=true;
@@ -1030,10 +1059,14 @@ class FootballApp {
     if(rawDt>.1){this.rewardPicker.suspend();this.physics.clearContacts();this.nets.clearContacts();this.motion.reset();this.accumulator=0;}
     if(rawDt>.125)this.controls.invalidate();
     if(this.active&&!this.paused){
-      this.controls.calibrationPaused=this.menu||this.optics.xrEntryObscured;
+      const needsCalibrationMenu=!this.controls.isCalibrated&&!this.calibrationFromMenu;
+      this.controls.calibrationPaused=this.menu||this.optics.xrEntryObscured||needsCalibrationMenu;
       const tracked=this.controls.sample(frame,this.reference,this.session,inputDt),cal=this.controls.calibration;
       if(tracked&&!this.controls.desktop)trackedXRFrame=frame;
       const entryObscured=this.optics.xrEntryObscured;
+      if(tracked&&!entryObscured&&needsCalibrationMenu&&!this.menu){
+        this.setMenu(true);this.setMenuPage('settings',false,'gameplay');
+      }
       if(this.creditsRoll.active){
         this.controls.clearEdges();
         this.soundtrack.update(Math.min(1,Math.max(0,rawDt)),null,false);
@@ -1054,6 +1087,7 @@ class FootballApp {
           this.pendingInitialPlacement=false;
         }
         if(this.calibrationCompletePending){
+          this.calibrationFromMenu=false;
           this.calibrationCompletePending=false;this.controls.invalidate();this.physics.clearContacts();this.nets.clearContacts();this.accumulator=0;
           this.controls.pulse('left',.35);this.controls.pulse('right',.35);
           if(this.calibrationFromGameover){this.calibrationFromGameover=false;this.setMenu(true);}
@@ -1062,10 +1096,11 @@ class FootballApp {
         if(this.pendingPracticeObstacles.length)this.flushPracticeObstacles();
       }
       if(!entryObscured&&this.controls.edges.menu)this.setMenu(!this.menu);
-      if(!entryObscured&&this.controls.edges.calibrate)this.beginCalibration();
-      if(!entryObscured&&this.controls.edges.ball&&this.controls.isCalibrated&&(this.controls.desktop||!this.controls.calibration.awaitRelease)){
-        if(this.mode==='challenge'&&this.challenge.phase==='gameover')this.restart();
-        else if(this.mode==='freeroam'&&!this.menu)this.spawnBall();
+      else if(!entryObscured&&ready){
+        const {spectator,ball}=this.controls.edges;
+        if((spectator||ball)&&this.mode==='challenge'&&this.challenge.phase==='gameover')this.restart();
+        else if(spectator)this.toggleSpectator();
+        else if(ball&&this.mode==='freeroam'&&!this.menu&&!this.controls.spectator)this.spawnBall();
       }
       this.controls.clearEdges();
       // Menu rays follow fresh real-time poses. A selection may resume, restart,
@@ -1094,7 +1129,8 @@ class FootballApp {
       this.controls.speedMultiplier=rules?.movementSpeedMultiplier??1;
       this.controls.move(inputDt,movementBlocked);
       if(!pointedMenu)this.controls.prepareFeet(inputDt,playBlocked);
-      this.goalkeeper.preparePlayerContact(this.controls.headWorld,inputDt,playBlocked||roundResult||rawDt>.1);
+      const spectating=this.controls.spectator;
+      this.goalkeeper.preparePlayerContact(this.controls.headWorld,inputDt,spectating||playBlocked||roundResult||rawDt>.1);
       if(!worldBlocked){
         const oldAccumulator=this.accumulator;this.accumulator+=simulationDt;
         const count=Math.min(maxSteps,Math.floor((this.accumulator+1e-9)/FB.fixedStep));
@@ -1111,20 +1147,21 @@ class FootballApp {
           previousSampleTime=sampleTime;
           const feet=this.simulationFeet(sampleAlpha,inputRate);
           const canPlayBall=!playBlocked&&!roundResult;
+          const playerPresent=canPlayBall&&!spectating;
           const possession=this.goalkeeper.possession;
-          if(this.mode==='freeroam'&&possession.active)possession.prepareReturn(this.controls.headWorld);
-          this.goalkeeper.update(FB.fixedStep,this.physics.ball,roundResult ? null : this.controls.headWorld,
-            canPlayBall?feet:null,canPlayBall);
+          if(this.mode==='freeroam'&&possession.active)possession.prepareReturn(this.practiceLocation);
+          this.goalkeeper.update(FB.fixedStep,this.physics.ball,roundResult||spectating?null:this.controls.headWorld,
+            playerPresent?feet:null,canPlayBall);
           if(this.mode==='freeroam'&&possession.returnDue){
-            possession.releaseForReturn(this.physics.ball,this.controls.headWorld);
+            possession.releaseForReturn(this.physics.ball,this.practiceLocation);
           }
-          if(canPlayBall){
+          if(playerPresent){
             const impact=this.goalkeeper.collidePlayer(feet,sampleAlpha,inputRate);
             if(impact)this.handleEvent(impact);
           }
           const props=this.trainingProps.props.length?this.trainingProps:null;
-          if(props)props.step(FB.fixedStep,canPlayBall?this.controls.headWorld:null,canPlayBall?feet:null,
-            canPlayBall?this.goalkeeper.playerContact.body:null);
+          if(props)props.step(FB.fixedStep,playerPresent?this.controls.headWorld:null,playerPresent?feet:null,
+            playerPresent?this.goalkeeper.playerContact.body:null);
           const observeMotion=rules?this.observeChallengeMotion:this.observeFreeroamMotion;
           const ballFeet=this.playableChanceFeet(feet,stepStart);
           this.physics.step(FB.fixedStep,ballFeet,this.goalkeeper,this.nets,
@@ -1194,7 +1231,7 @@ class FootballApp {
       if(this.trainingProps.props.length)this.trainingVisuals.render(this.trainingProps,worldBlocked?1:alpha);
       if(simulatedSteps)this.keeperBlood.update(simulatedSteps*FB.fixedStep);
       this.netVisual.render(worldBlocked?1:alpha);
-      this.calibrationPanel.update(this.controls,this.active&&!this.menu);
+      this.calibrationPanel.update(this.controls,this.active&&!this.menu&&this.calibrationFromMenu);
       const rewardInteractive=!worldBlocked&&!this.menu&&!pointedMenu;
       this.soundtrack.update(Math.min(1,Math.max(0,rawDt)),this.mode==='challenge'?this.challenge:null,
         rewardInteractive&&!this.rewardActive&&!this.victoryPending);
@@ -1213,7 +1250,7 @@ class FootballApp {
       if(rewardInteractive&&chanceOpen&&!this.creditsRoll.active&&!this.pendingInitialPlacement){
         this.loreNotes.update(this.controls.headWorld,this.controls.groundLevel,viewCamera);
       }else this.loreNotes.hideReader();
-      this.hud.update(this.hudSnapshot,worldReady&&!this.menu&&!this.rewardActive&&!this.creditsRoll.active,this.controls.desktop,
+      this.hud.update(this.hudSnapshot,worldReady&&!spectating&&!this.menu&&!this.rewardActive&&!this.creditsRoll.active,this.controls.desktop,
         viewCamera,dt,this.onScoreTick,this.onTreeUnlock);
     }else{
       if(this.soundtrack.track)this.soundtrack.update(dt,null,false);
@@ -1244,7 +1281,7 @@ class FootballApp {
     this.clearXREntry();
     this.menuPages.onToggleAutoplay=this.menuPages.onPreviewTrack=null;
     this.menuPages.onSpawnObstacle=this.menuPages.onClearObstacles=null;
-    this.menuPages.onCalibrate=null;
+    this.menuPages.onToggleSpectator=this.menuPages.onCalibrate=null;
     this.menuPages.onDeckSwap=this.menuPages.onStatBuy=this.menuPages.onCareerSeen=null;
     this.trainingVisuals.dispose();
     this.loreNotes.dispose();
