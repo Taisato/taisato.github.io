@@ -4248,6 +4248,7 @@ void main() {
 
 // The only retained dependency is the bundled Three.js renderer and math library.
 const FT = Object.freeze({
+  Euler:dt, Triangle:Qt, Sphere:Tn, InterleavedBuffer:Pn, InterleavedBufferAttribute:Ln, DynamicDrawUsage:35048,
   Vector2:G, Vector3:q, Vector4:Ze, Quaternion:K, Group:kt, Scene:Rt, PerspectiveCamera:Jo,
   Matrix4:X, Mesh:sr, SkinnedMesh:yr, Bone:br, Skeleton:wr,
   MeshStandardMaterial:Ja, MeshBasicMaterial:Yn, ShaderMaterial:Ka, CanvasTexture:ci, DataTexture:xr,
