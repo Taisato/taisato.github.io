@@ -19,6 +19,14 @@ const OPTICS = Object.freeze({
   maxMotionSources: 8
 });
 
+const MIN_MOTION_SPEED = .65;
+function motionSplitSpeed(source) {
+  if(!source?.enabled || !(source.radius > 0) || !source.position || !source.velocity) return 0;
+  const {x,y,z} = source.velocity;
+  const speed = Math.hypot(x,y,z);
+  return Number.isFinite(speed) && speed > MIN_MOTION_SPEED ? speed : 0;
+}
+
 const OPTICS_VERTEX = `
 void main() {
   gl_Position = vec4(position.xy, 0.0, 1.0);
@@ -50,10 +58,10 @@ uniform float uNoiseFrame;
 uniform float uSkyCover;
 uniform vec2 uEntry; // Display brightness and remaining colour separation.
 
-float sensorGrain(vec2 p) {
+float sensorGrain(vec2 p, uint frameSeed) {
   // Integer avalanche avoids the diagonal pattern of the old linear hash when
   // the stronger noise becomes visible in near-black regions.
-  uint value = uint(p.x) * 1664525u + uint(p.y) * 1013904223u + 374761393u;
+  uint value = uint(p.x) * 1664525u + uint(p.y) * 1013904223u + frameSeed;
   value = (value ^ (value >> 16u)) * 2246822519u;
   value = (value ^ (value >> 13u)) * 3266489917u;
   value = value ^ (value >> 16u);
@@ -84,18 +92,21 @@ void main() {
   vec2 hudIn = smoothstep(uHUDRect.xy - hudPadding, uHUDRect.xy, localUV);
   vec2 hudOut = 1.0 - smoothstep(uHUDRect.zw, uHUDRect.zw + hudPadding, localUV);
   float hudZone = hudIn.x * hudIn.y * hudOut.x * hudOut.y * uHUDVisible;
-  float clarity = 1.0 - .94 * hudZone;
-  vec2 direction = ray / max(radius, .00001);
-  // V32 squared its edge mask, reducing 0.6 px to 0.014 px at UV(.8,.5).
-  // A visible floor now extends across the view, with only a tiny axis fade.
-  vec2 radialStep = direction * uPixelScale * (.22 + .78 * edge) * smoothstep(0.0, .035, radius);
-  vec2 shift = radialStep * uSplit;
   vec2 sourceScale = uSceneViewport.zw / uViewport.zw;
   vec2 sourcePixel = uSceneViewport.xy + (gl_FragCoord.xy - uViewport.xy) * sourceScale;
   vec2 low = uSceneViewport.xy + vec2(.5);
   vec2 high = uSceneViewport.xy + uSceneViewport.zw - vec2(.5);
   vec2 uv = clamp(sourcePixel, low, high) / uResolution;
-  float sceneDepth = texture2D(tDepth, uv).r;
+  #ifdef NO_CHROMATIC
+  vec3 colour = texture2D(tScene, uv).rgb;
+  float sceneDepth = uCopyDepth > .5 ? texture2D(tDepth, uv).r : 1.0;
+  #else
+  float clarity = 1.0 - .94 * hudZone;
+  vec2 direction = ray / max(radius, .00001);
+  vec2 radialStep = direction * uPixelScale * (.22 + .78 * edge) * smoothstep(0.0, .035, radius);
+  vec2 shift = radialStep * uSplit;
+  float sceneDepth = 1.0;
+  if(uCopyDepth > .5 || uMotionCount > 0) sceneDepth = texture2D(tDepth, uv).r;
   float pixelDepth = viewDepth(sceneDepth);
   vec2 pixelRay = (localUV * 2.0 - 1.0 + uProjection.zw) / uProjection.xy;
   float pixelHeight = dot(uWorldHeight, vec4(pixelRay * pixelDepth, -pixelDepth, 1.0));
@@ -147,9 +158,6 @@ void main() {
     blueUV = clamp(blueUV * uResolution + vec2(.104, -.029) * travel, low, high) / uResolution;
   }
   vec4 centre = texture2D(tScene, greenUV);
-  // Projection layers that consume depth receive the unshifted scene depth.
-  if(uCopyDepth > .5) gl_FragDepth = sceneDepth;
-  else gl_FragDepth = 1.0;
   vec4 red = texture2D(tScene, redUV), blue = texture2D(tScene, blueUV);
   if(uMenuExtraSplit > 0.0 && min(centre.a, min(red.a, blue.a)) > .998) {
     // Keep the original footprint of lettering, panel edges and controller rays.
@@ -160,6 +168,9 @@ void main() {
     if(min(farRed.a, farBlue.a) > .998) { red = farRed; blue = farBlue; }
   }
   vec3 colour = vec3(red.r, centre.g, blue.b);
+  #endif
+  // Projection layers that consume depth receive the unshifted scene depth.
+  gl_FragDepth = uCopyDepth > .5 ? sceneDepth : 1.0;
   float luminance = dot(colour, vec3(.2126, .7152, .0722));
   // Restrained sensor response: cooler shadows, neutral highlights, no bloom.
   colour = mix(vec3(luminance), colour, .97);
@@ -169,21 +180,29 @@ void main() {
   colour = mix(colour, vec3(.003, .005, .012), uSkyCover);
   gl_FragColor = vec4(max(colour, vec3(0.0)), 1.0);
   #include <colorspace_fragment>
+  #ifdef NO_GRAIN
+  gl_FragColor.rgb = clamp(gl_FragColor.rgb, 0.0, 1.0);
+  #else
   // Monochrome sensor texture is deliberately strongest in dark areas. Unlike
   // V32, near-black pixels retain grain instead of multiplying it away.
   vec2 grainPixel = (gl_FragCoord.xy - uViewport.xy) / max(1.0, uPixelScale);
-  vec2 seed = vec2(uNoiseFrame * 13.0, uNoiseFrame * 7.0);
-  float grain = mix(sensorGrain(floor(grainPixel) + seed), sensorGrain(floor(grainPixel / 2.3) + seed), .25);
+  // Fold the shared frame offset into the same integer hash for both grain sizes.
+  uint frameSeed = 374761393u + uint(uNoiseFrame) * (13u * 1664525u + 7u * 1013904223u);
+  float grain = mix(sensorGrain(floor(grainPixel), frameSeed), sensorGrain(floor(grainPixel / 2.3), frameSeed), .25);
   float outputLight = dot(gl_FragColor.rgb, vec3(.2126, .7152, .0722));
   float darkGrain = 1.0 - smoothstep(.06, .46, outputLight);
   float grainAmount = uGrain * mix(.35, 1.0, darkGrain) * (1.0 - .70 * hudZone);
   gl_FragColor.rgb = clamp(gl_FragColor.rgb + grain * grainAmount * (1.0 - .7 * uSkyCover), 0.0, 1.0);
+  #endif
   // Fade the completed display image so even bright highlights and grain begin black.
   if(uEntry.x < 1.0) gl_FragColor = mix(vec4(0.0, 0.0, 0.0, 1.0), gl_FragColor, uEntry.x);
 }`;
 
 const UI_MAP_FRAGMENT = `
 #ifdef USE_MAP
+  if(uOpticalStrength == 0.0) {
+    diffuseColor *= texture2D(map, vMapUv);
+  } else {
   vec2 opticalRay = vMapUv - .5;
   float opticalEdge = smoothstep(.08, .58, length(opticalRay));
   vec2 opticalShift = normalize(opticalRay + vec2(.00001)) * uOpticalTexel * uOpticalStrength * opticalEdge;
@@ -191,6 +210,7 @@ const UI_MAP_FRAGMENT = `
   vec4 opticalRed = texture2D(map, clamp(vMapUv + opticalShift, uOpticalTexel * .5, vec2(1.0) - uOpticalTexel * .5));
   vec4 opticalBlue = texture2D(map, clamp(vMapUv - opticalShift, uOpticalTexel * .5, vec2(1.0) - uOpticalTexel * .5));
   diffuseColor *= vec4(opticalRed.r, opticalCentre.g, opticalBlue.b, opticalCentre.a);
+  }
 #endif
 `;
 
@@ -333,8 +353,18 @@ class FootballOptics {
 
   setEffects({chromatic, noise, vrResolution} = {}) {
     if(Number.isFinite(vrResolution) && vrResolution > 0 && vrResolution <= 1) this.vrResolution = vrResolution;
-    if(typeof chromatic === 'boolean') this.chromaticEnabled = chromatic;
-    if(typeof noise === 'boolean') this.noiseEnabled = noise;
+    if(typeof chromatic === 'boolean' && chromatic !== this.chromaticEnabled) {
+      this.chromaticEnabled = chromatic;
+      if(chromatic) delete this.material.defines.NO_CHROMATIC;
+      else this.material.defines.NO_CHROMATIC = 1;
+      this.material.needsUpdate = true;
+    }
+    if(typeof noise === 'boolean' && noise !== this.noiseEnabled) {
+      this.noiseEnabled = noise;
+      if(noise) delete this.material.defines.NO_GRAIN;
+      else this.material.defines.NO_GRAIN = 1;
+      this.material.needsUpdate = true;
+    }
     if(this.xrEntryActive) this.setXREntryTime(this.xrEntryElapsed);
     this._effects(this.menuAmount * this.menuAmount * (3 - 2 * this.menuAmount));
     if(!this.chromaticEnabled) this.uniforms.uMotionCount.value = 0;
@@ -423,12 +453,10 @@ class FootballOptics {
     const m = camera.matrixWorldInverse.elements, pixelScale = u.uPixelScale.value;
     let count = 0;
     if(this.motionEnabled && this.chromaticEnabled) for(let i = 0; i < this.motionSources.length && count < OPTICS.maxMotionSources; i++) {
-      const source = this.motionSources[i], position = source?.position, velocity = source?.velocity;
-      const radius = source?.radius;
-      if(!source?.enabled || !position || !velocity || !(radius > 0) ||
-        !Number.isFinite(position.x + position.y + position.z + velocity.x + velocity.y + velocity.z + radius)) continue;
-      const speed = Math.hypot(velocity.x, velocity.y, velocity.z);
-      if(speed <= .65) continue;
+      const source = this.motionSources[i], speed = motionSplitSpeed(source);
+      if(!speed) continue;
+      const {position, velocity, radius} = source;
+      if(!Number.isFinite(position.x + position.y + position.z + radius)) continue;
       this._viewPosition.copy(position).applyMatrix4(camera.matrixWorldInverse);
       const x = this._viewPosition.x, y = this._viewPosition.y, z = this._viewPosition.z, depth = -z;
       if(depth <= Math.max(.001, camera.near || .001)) continue;
@@ -447,7 +475,7 @@ class FootballOptics {
       // rapidly expand/contract; retain its chromatic response consistently.
       const axial = Math.hypot(vx, vy) < speed * .05 && Math.hypot(cx - (.5 - .5 * p[8]), cy - (.5 - .5 * p[9])) < .04;
       if(length < .001 || axial) { dx = .92387953; dy = .38268343; length = 1; }
-      const t = Math.max(0, Math.min(1, (speed - .65) / (13 - .65)));
+      const t = Math.max(0, Math.min(1, (speed - MIN_MOTION_SPEED) / (13 - MIN_MOTION_SPEED)));
       const response = t * t * (3 - 2 * t);
       const projectedRadius = Math.max(.5, Math.min(rx * viewport.z, ry * viewport.w));
       // Apply the strength after both limits so small, distant objects get the same reduction.
@@ -530,6 +558,10 @@ class FootballOptics {
       this.target.dispose();
       this.target.samples = samples;
     }
+    // Keep scene depth testing for the stands and net. On an MSAA atlas,
+    // only resolve depth to a sampleable texture if this pass can read it.
+    this.target.resolveDepthBuffer = !samples || copyDepth ||
+      (this.chromaticEnabled && this.motionEnabled && this.motionSources.some(motionSplitSpeed));
     this.uniforms.tDepth.value = this.target.depthTexture;
     this.uniforms.uCopyDepth.value = copyDepth ? 1 : 0;
     // When the compositor ignores depth, this pass outputs 1.0 everywhere.

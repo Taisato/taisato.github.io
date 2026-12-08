@@ -1264,7 +1264,7 @@ class FootballApp {
     this.audio.update(this.physics.ball,this.controls,audioActive,dt,ambientActive);
     this.shotTrail.update(audioActive?dt*this.timeScale:0);
     if(audioActive&&!this.optics.xrEntryActive&&this.pendingStartWhistle&&this.audio.whistle())this.pendingStartWhistle=false;
-    this.motion.update(dt,this.physics.ball,this.active&&audioActive&&!this.menu&&!this.rewardActive&&!this.paused);
+    this.motion.update(dt,this.physics.ball,this.settings.chromatic&&this.active&&audioActive&&!this.menu&&!this.rewardActive&&!this.paused);
     this.optics.setHUD(this.creditsRoll.active?this.creditsRoll.mesh:this.rewardPicker.root.visible?this.rewardPicker.root:
       this.loreNotes.reader.mesh.visible?this.loreNotes.reader.mesh:this.hud.mesh);
     this.renderView(trackedXRFrame);

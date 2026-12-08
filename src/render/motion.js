@@ -19,6 +19,7 @@ class FootballMotionSources {
   }
 
   reset() {
+    if(!this._primed)return this.sources;
     this._primed=false;this._keeperTime=-Infinity;
     for(let i=0;i<this.sources.length;i++){
       this.sources[i].enabled=false;this.sources[i].velocity.set(0,0,0);
