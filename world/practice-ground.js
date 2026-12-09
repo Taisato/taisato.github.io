@@ -143,10 +143,15 @@ function makeGround(field,name,build,hasLamps=false,fadeAtHalfway=false) {
     walkSurfaces.push({first,end:indices.length/3,
       position:new FT.BufferAttribute(new Float32Array(vertices),3)});
   }
-  const seats=[];
+  const seats=[],fixtures=[];
   const builder={triangle:(a,b,c,colour)=>face(a,b,c,null,colour),quad:face,surface,finish,withWalkSurface,
+    vertexCount:()=>vertices,
     beginSeat:()=>indices.length/3,
-    endSeat(first,kind){seats.push({first,end:indices.length/3,kind});}
+    endSeat(first,kind){seats.push({first,end:indices.length/3,kind});},
+    beginFixture:()=>indices.length/3,
+    endFixture(first,kind,fixture,lighting){
+      fixtures.push({first,end:indices.length/3,kind,fixture,...lighting});
+    }
   };
   build(builder);
   const geometry=new FT.BufferGeometry();
@@ -168,6 +173,7 @@ function makeGround(field,name,build,hasLamps=false,fadeAtHalfway=false) {
   geometry.userData.surfaceRanges=surfaceRanges;
   geometry.userData.soundRanges=soundRanges;
   if(seats.length)geometry.userData.seats=seats;
+  if(fixtures.length)geometry.userData.fixtures=fixtures;
   if(walkSurfaces.length)geometry.userData.walkSurfaces=walkSurfaces;
   geometry.userData.terrainTriangles=surfaceRanges[0].kind==='earth'?(surfaceRanges[1]?.first??indices.length/3):0;
   geometry.setIndex(indices);geometry.computeBoundingSphere();

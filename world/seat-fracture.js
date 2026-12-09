@@ -20,11 +20,11 @@ export function releaseSeam(mounted,{divide,ligaments}){
     chunk:mounted.slice(divide).concat(vertexViews(ligaments[1]))
   };
 }
-export function readShell(geometry,first,end){
-  const attributes=geometry.attributes,index=geometry.index.array,cache=new Map(),triangles=[];
+export function readShell(geometry,first,end,saved=null){
+  const attributes=geometry.attributes,index=saved??geometry.index.array,cache=new Map(),triangles=[];
   const channels=[['position',3],['tint',4],['lightWeights',4],['grainUV',2],['finishStyle',2],['bankEdge',1]];
   for(let i=first*3;i<end*3;i++){
-    const id=index[i];
+    const id=index[saved?i-first*3:i];
     let v=cache.get(id);
     if(!v){
       v=[];
@@ -231,7 +231,14 @@ export function splitShell(shell,frame,kind,rng,held=false){
   const extent=maxS-minS,centre=clamp(sv(point)-extent*.025,minS+.26*extent,minS+.77*extent);
   const timber=kind==='wood';
   let steps,waves;
-  if(timber){
+  if(frame.crossGrain){
+    // Narrow fence rails snap across the grain. The long, uneven points are
+    // fibres pulled out of the opposing half at the impact cross-section.
+    const height=maxT-minT,hit=clamp(sv(point),minS+extent*.10,maxS-extent*.10);
+    const tooth=Math.min(extent*.12,height*(.86+.44*rng()));
+    steps=[minT-.0001,...[.15,.28,.40,.48,.68,.78,.91].map(t=>minT+height*t),maxT+.0001];
+    waves=[-.09,.52,.33,-.74,.65,.24,-.53,.36,-.10].map(s=>hit+s*tooth);
+  }else if(timber){
     ({steps,waves}=timberProfile(minS,maxS,minT,maxT,sv(point),tv(point),rng));
   }else{
     const bands=10;

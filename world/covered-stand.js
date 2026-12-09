@@ -181,12 +181,15 @@ export function buildCoveredStand(builder,{width,point,rows=4,color='blue',leftE
     v.push(.86+.14*pool,.64*pool,warmed(0x48535a,.46*pool));return v;
   };
   const depths=[front,.07,.63,1.32,rear];
+  const spill=[];
   for(let i=0;i<nLights;i++){
     const pitch=width/nLights,start=-half+i*pitch;
+    const first=builder.vertexCount?.();
     for(let j=0;j<4;j++)for(let k=1;k<depths.length;k++){
       const x0=start+pitch*j/4,x1=start+pitch*(j+1)/4,d0=depths[k-1],d1=depths[k];
       q(ceiling(x0,d0),ceiling(x1,d0),ceiling(x1,d1),ceiling(x0,d1),0x48535a);
     }
+    if(builder.vertexCount)spill[i]=[[first,builder.vertexCount(),0x48535a,.86,0]];
   }
   q(at(-half,-.18,front),at(-half,0,front),at(half,0,front),at(half,-.18,front),0x68767d);
   q(at(-half,-.18,rear),at(half,-.18,rear),at(half,0,rear),at(-half,0,rear),0x515e65);
@@ -205,14 +208,16 @@ export function buildCoveredStand(builder,{width,point,rows=4,color='blue',leftE
   for(let i=0;i<lights.length;i++){
     const x=lights[i],d=-.21,y=roofY(d)-.55,hw=.66;
     block(x-.085,x+.085,y+.085,roofY(d)-.175,d+.008,d+.097,0x4e5756);
+    const first=builder.beginFixture?.();
     block(x-hw-.048,x+hw+.048,y+.205,y+.33,d-.088,d+.098,0x414949,-2);
     const lens=(u,h,z)=>{
       const v=point(u,h,z);v.push(1,1);return v;
     };
     const z0=d+.078,z1=d-.078,low=y-.156,hi=y+.156;
     q(lens(x-hw,low,z0),lens(x-hw,hi,z1),lens(x+hw,hi,z1),lens(x+hw,low,z0),0xffedc2);
+    const origin=point(x,(low+hi)/2,(z0+z1)/2);
+    builder.endFixture?.(first,'metal','lamp',{halo:origin,spill:spill[i]});
     if(lamps){
-      const origin=point(x,(low+hi)/2,(z0+z1)/2);
       const near=point(x,(low+hi)/2-.45,(z0+z1)/2-.9);
       const dx=near[0]-origin[0],dy=near[1]-origin[1],dz=near[2]-origin[2],length=Math.hypot(dx,dy,dz);
       lamps.push({position:origin,direction:[dx/length,dy/length,dz/length],width:2*hw,height:Math.hypot(z0-z1,hi-low)});

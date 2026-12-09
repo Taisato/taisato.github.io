@@ -112,16 +112,22 @@ function perimeter(builder,modules){
         const mid=u+bay/2,[mx,,mz]=at(mid,0);
         const open=facesSeats(mx,mz);
         builder.finish('metal');
+        const top=builder.beginFixture?.();
         part(mid,.875,0,bay,.063,.071,0x768783);
+        builder.endFixture?.(top,'metal','rail');
         if(open){
+          const middle=builder.beginFixture?.();
           part(mid,.44,0,bay,.045,.045,0x5f7270);
+          builder.endFixture?.(middle,'metal','rail');
           builder.finish('concrete');
           part(mid,.072,.012,bay-.065,.151,.146,0x69716b);
         }else{
           builder.finish('paint');
           const colour=[0x697672,0x65746f,0x717e77][(j+i)%3];
+          const board=builder.beginFixture?.();
           part(mid,.455,.018,bay-.071,.746,.079,colour);
           if((j+2*i)%5===1)part(mid,.47,-.025,bay-.22,.54,.016,0x929e93);
+          builder.endFixture?.(board,'metal','board');
         }
       }
     }

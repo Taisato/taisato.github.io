@@ -336,12 +336,14 @@ export function buildGrandstandDecks(builder,{width,point:sectionPoint,color,lef
     use('structure','concrete');
     floor(a,s,lintel,d,e,0x827257);floor(t,b,lintel,d,e,0x827257);floor(b,a,lintel,z,e,0x827257);
     use('metal','metal');
+    const fixture=builder.beginFixture?.();
     front(a,b,low,low+.017,d,0x555752);front(a,b,lintel-.035,lintel,d,0x555752);
     front(a,mid-w,low+.017,lintel-.035,d,0x555752);front(mid+w,b,low+.017,lintel-.035,d,0x555752);
     front(b,a,low,lintel,z,0x555752);floor(b,a,low,d,z,0x555752);
     cheek(a,low,lintel,d,z,-1,0x555752);cheek(b,low,lintel,d,z,1,0x555752);
     use('metal','none');
     front(mid-w,mid+w,low+.017,lintel-.035,d,0xffdf9e,1);
+    builder.endFixture?.(fixture,'metal','lamp');
   }
   function windows(l,r,base,top,d){
     if(!curve){buildGalleryWindows(builder,point,l,r,base,top,d,{plainGlass:final});return;}
@@ -383,8 +385,10 @@ export function buildGrandstandDecks(builder,{width,point:sectionPoint,color,lef
     // Terminate each bar against its post instead of overlapping its skin.
     for(let i=0;i<n;i++)for(const dy of [.27,high*.67,high]){
       const a=posts[i]+radius,b=posts[i+1]-radius,low=y+dy-.022,h=y+dy+.022;
+      const first=builder.beginFixture?.();
       front(a,b,low,h,d-.022,0x9aa8a6);front(b,a,low,h,d+.022,0x9aa8a6);
       floor(a,b,h,d-.022,d+.022,0x9aa8a6);floor(b,a,low,d-.022,d+.022,0x8c9a98);
+      builder.endFixture?.(first,'metal','rail');
     }
   }
   function galleryRails(lip,height,next,bridge=false){
@@ -401,8 +405,10 @@ export function buildGrandstandDecks(builder,{width,point:sectionPoint,color,lef
       for(const z of supports.slice(1))post(x,height,base+.881,z);
       for(let i=0;i<2;i++)for(const dy of [.84*.67,.84]){
         const a=supports[i]+.027,b=supports[i+1]-.027,y=base+dy-.022,h=base+dy+.022;
+        const first=builder.beginFixture?.();
         cheek(x-.022,y,h,a,b,-1,0x9aa8a6);cheek(x+.022,y,h,a,b,1,0x9aa8a6);
         floor(x-.022,x+.022,h,a,b,0x9aa8a6);floor(x+.022,x-.022,y,a,b,0x8c9a98);
+        builder.endFixture?.(first,'metal','rail');
       }
     }
   }

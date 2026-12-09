@@ -79,7 +79,7 @@ function diamondWire(){
 }
 
 export function createFenceFabric(field){
-  const position=[],uv=[],lightWeights=[],indices=[];
+  const position=[],uv=[],lightWeights=[],indices=[],fixtures=[];
   const keyDirection=field.keyLight.position.clone().normalize();
   const fillDirection=field.fillLight.position.clone().normalize();
   function stretch([x0,z0],[x1,z1],low,high,bays){
@@ -94,7 +94,11 @@ export function createFenceFabric(field){
       uv.push(t*length/.18,0,t*length/.18,(high-low)/.22);
       const spill=Math.round(255*pitchFloodlight(x,z));
       lightWeights.push(150,key,fill,spill,150,key,fill,spill);
-      if(n)indices.push(i-2,i,i+1,i-2,i+1,i-1);
+      if(n){
+        const first=indices.length/3;
+        indices.push(i-2,i,i+1,i-2,i+1,i-1);
+        fixtures.push({first,end:first+2,kind:'metal',fixture:'mesh'});
+      }
     }
   }
   for(const {a,b,bays} of rails)stretch(a,b,.055,railHeight,bays);
@@ -104,6 +108,7 @@ export function createFenceFabric(field){
   geometry.setAttribute('uv',new FT.BufferAttribute(new Float32Array(uv),2));
   geometry.setAttribute('lightWeights',new FT.BufferAttribute(new Uint8Array(lightWeights),4,true));
   geometry.setIndex(indices);geometry.computeBoundingSphere();
+  geometry.userData.fixtures=fixtures;
   return makeFenceMesh(field,geometry);
 }
 

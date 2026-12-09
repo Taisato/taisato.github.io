@@ -3,6 +3,8 @@ import {buildFragmentShape} from '../physics/fragment-shape.js';
 import {FragmentSolver} from '../physics/seat-fragments.js';
 import {SEAT_STRENGTH} from '../physics/seat-material.js';
 import {STRIDE,readShell,readMounted,fractureFrame,splitShell,releaseSeam} from './seat-fracture.js';
+import {fixtureStage,shapeFixture,extinguishHalo,restoreHalos} from './fixture-fracture.js';
+import {darkenFixtureSpill} from './fixture-spill.js';
 
 const CRACK_SPEED=13, BREAK_SPEED=24, DETACH_SPEED=43;
 const MAX_DEBRIS=8, PAGE_VERTICES=3072;
@@ -15,6 +17,8 @@ function vertexBuffer(capacity){
   const geo=new FT.BufferGeometry();
   const data=new FT.InterleavedBuffer(new Float32Array(capacity*STRIDE),STRIDE).setUsage(FT.DynamicDrawUsage);
   for(const [name,n,offset] of layout)geo.setAttribute(name,new FT.InterleavedBufferAttribute(data,n,offset));
+  // Chain-link fabric uses the same two UV components as the scenery grain.
+  geo.setAttribute('uv',geo.getAttribute('grainUV'));
   geo.setDrawRange(0,0);
   return {geo,data};
 }
@@ -46,7 +50,7 @@ class ScarPage{
     this.parent=parent;this.capacity=capacity;this.end=0;this.gaps=[];this.count=0;
     const {geo,data}=vertexBuffer(capacity);
     geo.boundingSphere=parent.geometry.boundingSphere?.clone()??null;
-    this.data=data;this.mesh=new FT.Mesh(geo,parent.material);
+    this.data=data;this.mesh=new FT.Mesh(geo,parent.material);this.mesh.renderOrder=parent.renderOrder;
     this.mesh.name='Stadium seat fractures';parent.add(this.mesh);
   }
   reserve(n){
@@ -84,6 +88,7 @@ class ScarPage{
   attach(parent){
     if(parent===this.parent)return;
     this.parent=parent;this.mesh.material=parent.material;
+    this.mesh.renderOrder=parent.renderOrder;
     this.mesh.geometry.boundingSphere=parent.geometry.boundingSphere?.clone()??null;
     parent.add(this.mesh);
   }
@@ -91,14 +96,15 @@ class ScarPage{
 export class SeatDamage{
   constructor(ground,collider=null,prewarm=true){
     this.ground=ground;this.collider=collider;this.time=0;this.moving=0;this.serial=0;
-    this.damage=new Map();this.pages=new Map();this.debris=[];
+    this.damage=new Map();this.fixtureDamage=new Map();this.pages=new Map();this.debris=[];
+    this.darkPitchShare=0;this.haloDamage=new Map();
     this.fragments=new FragmentSolver(this);
     this.reservePage=null;
     if(prewarm)this.prepareFirstPage();
   }
   prepareFirstPage(){
     if(this.pages.size)return;
-    const part=this.collider?.parts.find(p=>p.seats?.length);
+    const part=this.collider?.parts.find(p=>p.seats?.length||p.fixtures?.length);
     if(!part)return;
     const page=this.reservePage??=new ScarPage(part.mesh,PAGE_VERTICES);
     // Let Three upload the empty buffer on the next scene render. The empty
@@ -176,6 +182,45 @@ export class SeatDamage{
     state.scar=this.scar(mesh,remaining);
     return {stage,triangles:solidTriangles(remaining)};
   }
+  strikeFixture(mesh,index,point,velocity,speed){
+    const geo=mesh.geometry,range=geo.userData.fixtures?.[index];
+    if(!range)return null;
+    let states=this.fixtureDamage.get(mesh),state=states?.get(index);
+    const stage=fixtureStage(range,state?.stage,speed);
+    if(!stage||(state&&this.time-state.time<.14))return null;
+    if(!states){this.fixtureDamage.set(mesh,states=new Map());}
+    if(!state){
+      state={saved:geo.index.array.slice(range.first*3,range.end*3),stage:null,scar:null};
+      states.set(index,state);
+    }
+    const rng=randomGenerator(range.first+Math.round(point.x*97)*1597+Math.round(point.y*71)*7793);
+    const carryShape=range.kind==='wood'||(stage==='detach'&&(state.stage==='break'||range.fixture==='lamp'));
+    const mounted=state.scar&&carryShape?readMounted(state.scar):null;
+    const result=shapeFixture(geo,range,state,stage,point,velocity,rng,mounted);
+    if(!state.stage){
+      writeIndex(geo,range.first*3,state.saved,true);
+      if(range.fixture==='lamp'){
+        state.halo=extinguishHalo(this.ground,range,this.haloDamage);
+        state.restoreSpill=darkenFixtureSpill(mesh,range);
+        const lamp=mesh.material.uniforms?.trainingLamp;
+        if(lamp&&range.pitchShare){
+          this.darkPitchShare+=range.pitchShare;
+          this.pitchLamp=lamp;
+          const remaining=this.darkPitchShare>1-1e-6?0:1-this.darkPitchShare;
+          lamp.value=this.ground.userData.floodlight*remaining;
+        }
+      }
+    }
+    if(state.scar)state.scar.page.release(state.scar);
+    state.scar=this.scar(mesh,result.remaining);
+    state.stage=stage;state.time=this.time;
+    this.fragments.wakeAround(point,1.15);
+    for(let i=0;i<result.loose.length;i++){
+      this.throwPiece(mesh,result.loose[i],result.frame,velocity,speed,rng,i===0?-1:1,range.kind,point);
+    }
+    const resistance=range.kind==='wood'?15:range.fixture==='lamp'?11:range.fixture==='mesh'?10:range.fixture==='board'?18:25;
+    return {stage,triangles:solidTriangles(result.remaining),resistance};
+  }
   throwPiece(parent,vertices,frame,incoming,speed,rng,side=-1,kind='plastic',hitPoint=null){
     if(!vertices.length)return;
     let piece;
@@ -195,7 +240,7 @@ export class SeatDamage{
       piece.mesh.matrixAutoUpdate=false;
     }
     const m=piece.mesh;
-    m.material=parent.material;
+    m.material=parent.material;m.renderOrder=parent.renderOrder;
     if(m.parent!==parent)parent.add(m);
     // Keep vertices in stadium coordinates so the original grain, floodlight
     // spill and halfway fade remain continuous when the part first separates.
@@ -233,6 +278,15 @@ export class SeatDamage{
       for(const [id,state] of states)if(state.saved)
         writeIndex(mesh.geometry,mesh.geometry.userData.seats[id].first*3,state.saved,false);
     }
+    for(const [mesh,states] of this.fixtureDamage){
+      for(const [id,state] of states){
+        writeIndex(mesh.geometry,mesh.geometry.userData.fixtures[id].first*3,state.saved,false);
+        state.restoreSpill?.();
+      }
+    }
+    restoreHalos(this.haloDamage);
+    if(this.pitchLamp)this.pitchLamp.value=this.ground.userData.floodlight;
+    this.pitchLamp=null;this.darkPitchShare=0;this.fixtureDamage.clear();
     for(const pages of this.pages.values())for(const page of pages){
       if(keepWarm&&!this.reservePage&&page.capacity===PAGE_VERTICES){
         this.reservePage=page;page.count=page.end=0;page.gaps.length=0;

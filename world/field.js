@@ -163,15 +163,18 @@ class FootballField {
   }
 
   setPracticeGroundStage(stage) {
-    if(!this.hasGround(stage))this.installGround(stage,buildGroundStage(this,stage));
-    const next = stage < 0 ? null : (this.stageGrounds[stage-1] ?? this.openGround);
-    if (this.activeGround === next) return false;
+    const prepared=this.hasGround(stage);
+    let next=stage<0?null:(this.stageGrounds[stage-1]??this.openGround);
+    if(prepared && this.activeGround===next)return false;
     if (this.activeGround) {
       this.restoreSeats(false);
       this.surroundings.seatDamage=null;
       this.activeGround.visible = false;
       this.activeGround.removeFromParent();
     }
+    // The fallback builds collision planes directly from the shared fence and
+    // verge geometry. Restore the departing stadium before reading those indices.
+    if(!prepared)next=this.installGround(stage,buildGroundStage(this,stage));
     if (next) {
       next.visible = true;
       this.root.add(next);
