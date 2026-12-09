@@ -5,7 +5,17 @@ const V=FT.Vector3;
 const TAP_SPEED=1.35;
 export const BOOT_IMPACT_MATERIALS=new Set(['wood','plastic','metal','stand-metal']);
 
-// Only altered seat shells acquire their own collision patch. The ordinary
+function rangeIndex(ranges,face){
+  if(!ranges?.length)return -1;
+  let a=0,b=ranges.length;
+  while(a<b){
+    const mid=(a+b)>>>1;
+    if(ranges[mid].end<=face)a=mid+1;else b=mid;
+  }
+  return a<ranges.length && ranges[a].first<=face?a:-1;
+}
+
+// Only altered surfaces acquire their own collision patch. The ordinary
 // stadium grid remains immutable and retains the original triangle identifiers.
 export class SeatContacts {
   constructor(grid,cells=null){
@@ -29,16 +39,16 @@ export class SeatContacts {
   find(id){
     for(const part of this.grid.parts){
       if(id<part.first || id>=part.end)continue;
-      const seats=part.seats;
-      if(!seats?.length)return null;
       const face=id-part.first;
-      let a=0,b=seats.length;
-      while(a<b){
-        const mid=(a+b)>>>1;
-        if(seats[mid].end<=face)a=mid+1;else b=mid;
+      const index=rangeIndex(part.seats,face);
+      if(index!==-1){
+        const seat=part.seats[index];
+        return {part,seat,index,id:part.first+seat.first};
       }
-      if(a===seats.length || seats[a].first>face)return null;
-      return {part,seat:seats[a],index:a,id:part.first+seats[a].first};
+      const fi=rangeIndex(part.fixtures,face);
+      if(fi===-1)return null;
+      const fixture=part.fixtures[fi];
+      return {part,fixture,index:fi,id:part.first+fixture.first};
     }
     return null;
   }
@@ -46,6 +56,17 @@ export class SeatContacts {
     if(speed<TAP_SPEED)return null;
     const target=this.find(id);
     if(!target)return null;
+    if(target.fixture){
+      const {part,fixture,index,id:first}=target;
+      const result=this.grid.seatDamage.strikeFixture(part.mesh,index,point,velocity,speed);
+      if(result?.triangles){
+        this.hide(first,part.first+fixture.end);
+        const surface=fixture.fixture==='mesh'?'wire':fixture.kind;
+        const use=this.grid.exclusiveTo?.[first]===1?'ball':'both';
+        this.setPatch(first,result.triangles,use,surface);
+      }
+      return {stage:result?.stage??'tap',material:fixture.kind,fixture:fixture.fixture,resistance:result?.resistance};
+    }
     const {seat,part,index}=target;
     const tap={stage:'tap',material:seat.kind};
     if(speed<10)return tap;
@@ -176,7 +197,10 @@ export class SeatContacts {
     const l=Math.max(0,grid._x(Math.min(from.x,to.x)-extent)),r=Math.min(grid.width-1,grid._x(Math.max(from.x,to.x)+extent));
     const f=Math.max(0,grid._z(Math.min(from.z,to.z)-extent)),b=Math.min(grid.height-1,grid._z(Math.max(from.z,to.z)+extent));
     let nearby=false;
-    for(let z=f;z<=b&&!nearby;z++)for(let x=l;x<=r;x++)if(this.cellsWithContacts[z*grid.width+x]){nearby=true;break;}
+    for(let z=f;z<=b&&!nearby;z++)for(let x=l;x<=r;x++){
+      const cell=z*grid.width+x;
+      if(this.cellsWithContacts[cell]||(this.patchCells.size&&this.patchCells.has(cell))){nearby=true;break;}
+    }
     const solver=grid.seatDamage?.fragments;
     const looseNearby=grid.seatDamage?.debris?.length && solver?.mightHit(from,to,extent);
     const canSound=now-(this.bootTime.get(foot.id)??-Infinity)>=.13;

@@ -25,7 +25,7 @@ export class SurroundingCollisions {
       if(mesh!==ground && !wire && mesh.userData.surface!=='scenery')continue;
       const g=mesh.geometry,p=g.attributes.position;
       const n=(g.index?.count??p.count)/3;
-      this.parts.push({p,index:g.index?.array,mesh,seats:g.userData.seats,first:count,end:count+n,
+      this.parts.push({p,index:g.index?.array,mesh,seats:g.userData.seats,fixtures:g.userData.fixtures,first:count,end:count+n,
         ranges:g.userData.surfaceRanges??[],sounds:g.userData.soundRanges,terrain:g.userData.terrainTriangles??0,wire});
       for(const deck of g.userData.walkSurfaces??[]){
         replacements.push({first:count+deck.first,end:count+deck.end,position:deck.position});
@@ -62,7 +62,7 @@ export class SurroundingCollisions {
     this.edge=new FT.Vector3();this.offset=new FT.Vector3();this.cross=new FT.Vector3();
     this.n=new FT.Vector3();this.point=new FT.Vector3();this.delta=new FT.Vector3();
     this.hit={t:0,depth:0,normal:new FT.Vector3(),material:'earth',triangle:-1};
-    this.seatContacts=this.parts.some(part=>part.seats?.length||part.sounds?.some(s=>BOOT_IMPACT_MATERIALS.has(s.kind)))?new SeatContacts(this,prepared?.contacts):null;
+    this.seatContacts=this.parts.some(part=>part.seats?.length||part.fixtures?.length||part.sounds?.some(s=>BOOT_IMPACT_MATERIALS.has(s.kind)))?new SeatContacts(this,prepared?.contacts):null;
     if(!prepared)this._buildGrid(count,patchBounds);
   }
 
@@ -70,7 +70,8 @@ export class SurroundingCollisions {
     const cells=new Array(this.width*this.height),floorTypes=new Uint8Array(count);
     let referenceCount=0;
     for(const part of this.parts){
-      let range=-1,sound=-1,audible=false,seat=0,kind=part.wire?WIRE:KINDS.indexOf('structure');
+      let range=-1,sound=-1,audible=false,seat=0,fixture=0,kind=part.wire?WIRE:KINDS.indexOf('structure');
+      const {seats,fixtures}=part;
       for(let id=part.first;id<part.end;id++){
         const local=id-part.first;
         while(range+1<part.ranges.length&&part.ranges[range+1].first<=local){
@@ -109,9 +110,10 @@ export class SurroundingCollisions {
         while(part.sounds && sound+1<part.sounds.length && local>=part.sounds[sound+1].first){
           audible=BOOT_IMPACT_MATERIALS.has(part.sounds[++sound].kind);
         }
-        const seats=part.seats;
         if(seats)while(seat<seats.length && local>=seats[seat].end)seat++;
-        if(audible || (seats && seat<seats.length && local>=seats[seat].first)){
+        if(fixtures)while(fixture<fixtures.length && local>=fixtures[fixture].end)fixture++;
+        if(audible || (seats && seat<seats.length && local>=seats[seat].first) ||
+            (fixtures && fixture<fixtures.length && local>=fixtures[fixture].first)){
           for(let z=f;z<=b;z++)this.seatContacts.cellsWithContacts.fill(1,z*this.width+l,z*this.width+r+1);
         }
         referenceCount+=cellCount*(1+floorType);

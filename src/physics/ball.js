@@ -1170,7 +1170,7 @@ class FootballPhysics {
           // Tearing a shell consumes a finite amount of energy. Sweep again
           // from this contact so surviving plastic, bolts or the next row can
           // still stop the ball, even in the same fixed step.
-          const resistance=9*SEAT_STRENGTH[seat.material];
+          const resistance=seat.resistance??9*SEAT_STRENGTH[seat.material];
           const lost=incoming-Math.sqrt(Math.max(0,incoming*incoming-resistance*resistance));
           b.velocity.addScaledVector(normal,lost);
           remaining*=1-t;
