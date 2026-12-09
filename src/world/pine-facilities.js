@@ -155,6 +155,6 @@ function floodlights(builder){
 }
 
 export function buildPineFacilities(builder){
-  builder.withWalkSurface(bleachers,bleacherWalkSurface);
+  builder.withWalkSurface(bleachers,bleacherWalkSurface,'stand-metal');
   floodlights(builder);
 }

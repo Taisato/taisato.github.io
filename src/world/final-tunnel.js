@@ -1,7 +1,7 @@
 import {buildGrandstandSeats} from './grandstand-decks.js';
 import {buildGalleryWindows} from './arena-gallery.js';
 import {grandstandProfile} from './grandstand-profile.js';
-import {benchSections} from './bench-sections.js';
+import {benchSections,eachBenchSection,seatRange} from './bench-sections.js';
 import {FT} from '../../vendor/three.js';
 import {sceneryLightUniforms,sceneryVertexLight} from '../render/scenery-light.js';
 
@@ -508,8 +508,10 @@ function dressingRoom(p,field,point,builder){
     box(bu-.075,bu+.075,.082,.39,z-.065,z+.065,0x687776,.57);
   }
   pen('wood','wood');
-  benchSections(builder,'wood',roomFront+.95,roomFront+4.10,4,(a,b)=>{
-    for(const u of [bu-.157,bu,bu+.157])box(u-.072,u+.072,.39,.45,a,b,0xa68a66,.62);
+  eachBenchSection(roomFront+.95,roomFront+4.10,4,(a,b)=>{
+    for(const u of [bu-.157,bu,bu+.157]){
+      seatRange(builder,'wood',()=>box(u-.072,u+.072,.39,.45,a,b,0xa68a66,.62));
+    }
   });
   return [makeLockerShirts(field,point,shirts,shirtDepth),glass];
 }

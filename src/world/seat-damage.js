@@ -1,9 +1,10 @@
 import {FT} from '../../vendor/three.js';
 import {buildFragmentShape} from '../physics/fragment-shape.js';
 import {FragmentSolver} from '../physics/seat-fragments.js';
+import {SEAT_STRENGTH} from '../physics/seat-material.js';
 import {STRIDE,readShell,readMounted,fractureFrame,splitShell,releaseSeam} from './seat-fracture.js';
 
-const LIMITS={plastic:[13,24,43],wood:[12,23,42],metal:[19,32,57]};
+const CRACK_SPEED=13, BREAK_SPEED=24, DETACH_SPEED=43;
 const MAX_DEBRIS=8, PAGE_VERTICES=3072;
 const layout=[['position',3,0],['tint',4,3],['lightWeights',4,7],['grainUV',2,11],['finishStyle',2,13],['bankEdge',1,15]];
 function randomGenerator(seed){
@@ -99,17 +100,18 @@ export class SeatDamage{
     pages.push(page);return page.store(vertices,page.reserve(vertices.length));
   }
   strike(mesh,seatIndex,point,incomingVelocity,speed){
-    const geometry=mesh?.geometry,range=geometry?.userData.seats?.[seatIndex],limits=LIMITS[range?.kind];
-    if(!limits||!(speed>=limits[0]))return null;
+    const geometry=mesh?.geometry,range=geometry?.userData.seats?.[seatIndex];
+    const equivalentSpeed=speed/SEAT_STRENGTH[range?.kind];
+    if(!Number.isFinite(equivalentSpeed)||equivalentSpeed<CRACK_SPEED)return null;
     let states=this.damage.get(mesh);
     if(!states)this.damage.set(mesh,states=new Map());
     let state=states.get(seatIndex);
     if(state?.stage==='detach'||(state&&this.time-state.time<.14))return null;
     const prev=state?.stage;
     let stage='crack';
-    if(speed>=limits[2]||prev==='break')stage='detach';
-    else if(speed>=limits[1]||prev==='crack')stage='break';
-    if(prev==='break'&&speed<limits[0]*1.18)return null;
+    if(equivalentSpeed>=DETACH_SPEED||prev==='break')stage='detach';
+    else if(equivalentSpeed>=BREAK_SPEED||prev==='crack')stage='break';
+    if(prev==='break'&&equivalentSpeed<CRACK_SPEED*1.18)return null;
     if(!state){state={stage:null,scar:null,saved:null,seam:null};states.set(seatIndex,state);}
     const p=[point.x,point.y,point.z],v=[incomingVelocity.x,incomingVelocity.y,incomingVelocity.z];
     const seed=seatIndex*21713+Math.round(p[0]*29)*18661+Math.round(p[1]*154)*9137+Math.round(p[2]*37)*4159;

@@ -1,6 +1,7 @@
 // A fracture is cut out of the triangles of the original seat. The vertex layout
 // carries the same colour, baked illumination and grain coordinates as the stand.
 import {FT} from '../../vendor/three.js';
+import {finishes} from '../render/scenery-materials.js';
 
 export const STRIDE=16;
 function vertexViews(buffer){
@@ -110,18 +111,23 @@ export function fractureFrame(shell,point,velocity,kind,seed){
     across=[Math.cos(angle),0,Math.sin(angle)];
     lengthways=[-across[2],0,across[0]];
   }
-  // Timber tends to split along its grain. Use the actual struck face so a
-  // vertical backboard can split through its height like a horizontal plank.
   if(kind==='wood'){
-    const grain=unit(sub(across,scale(impact.normal,dot(across,impact.normal))));
-    if(dot(grain,grain)>.1){
-      across=unit(cross(grain,impact.normal));
-      lengthways=grain;
-    }
+    // Broad face, narrow edge and end-grain hits all split along the same
+    // fibres. Use the dimensions of this board to distinguish pan and back.
+    const grain=across,up=[0,1,0],side=lengthways;
+    const lateral=vals.map(v=>dot(sub(v,center),side));
+    const flat=Math.max(...lateral)-Math.min(...lateral)>high-low;
+    const width=flat?side:up,thickness=flat?up:side;
+    const offset=sub(impact.point,center);
+    const towardEdge=dot(offset,width),towardEnd=dot(offset,grain);
+    const chooseSign=value=>Math.abs(value)>1e-5?Math.sign(value):seed>.5?1:-1;
+    const s=scale(width,chooseSign(towardEdge)),t=scale(grain,chooseSign(towardEnd));
+    const flexNormal=scale(thickness,dot(thickness,velocity)>0?-1:1);
+    return {...impact,center,s,t,across:side,lengthways:grain,thickness,flexNormal};
   }
   let sign=Math.sign(dot(sub(impact.point,center),across));
   if(!sign)sign=seed>.5?1:-1;
-  const turn=kind==='plastic'?.65+seed*.35:kind==='wood'?.045+seed*.11:.12+seed*.23;
+  const turn=kind==='plastic'?.65+seed*.35:.12+seed*.23;
   const s=unit(add(scale(across,sign),scale(lengthways,turn)));
   const t=unit(add(scale(across,-sign*turn),lengthways));
   return {...impact,center,s,t,across,lengthways};
@@ -130,7 +136,7 @@ export function fractureFrame(shell,point,velocity,kind,seed){
 // Close the two fracture faces. In each strip the cut is planar. From the
 // ordered contour segments take every solid interval between the front and
 // back of the shell. This also handles the bend where the pan meets the back.
-function closeCut(segments,t,normal,positive,negative,colours,rng){
+function closeCut(segments,t,normal,positive,negative,colours,rng,timber){
   if(segments.length<2)return;
   const deep=cross(t,normal);
   const ts=Array.from(new Set(segments.flatMap(seg=>[seg.lo,seg.hi]).map(v=>Math.round(v*1e7)/1e7))).sort((a,b)=>a-b);
@@ -145,11 +151,38 @@ function closeCut(segments,t,normal,positive,negative,colours,rng){
       const a=through[j-1],b=through[j],colour=colours.core;
       const quad=[a[0],a[1],b[1],b[0]];
       if(dot(triangleNormal(...quad),normal)<0)quad.reverse();
-      const shade=.52+.19*rng();
-      fan(quad.map(p=>tintFracture(p,colour,shade)),negative);
-      fan(quad.slice().reverse().map(p=>tintFracture(p,colour,shade)),positive);
+      const shade=timber?.37:.52+.19*rng();
+      const face=quad.map(p=>{
+        const v=tintFracture(p,colour,shade);
+        if(timber){
+          v[11]=dot(p,timber.lengthways)*finishes.wood.uScale;
+          v[12]=dot(p,timber.thickness)*finishes.wood.vScale;
+        }
+        return v;
+      });
+      fan(face,negative);
+      fan(face.slice().reverse(),positive);
     }
   }
+}
+// A loaded board peels a long strip from its nearer edge. Start the tear
+// outside the board, run it into the grain, then carry it to the free end.
+// One narrow fibre steps across the split; a sawtooth along every band would
+// look like a saw cut. A hit near the end sheds a shorter splinter.
+function timberProfile(minS,maxS,minT,maxT,hitS,hitT,rng){
+  const width=maxS-minS,length=maxT-minT;
+  const tip=Math.max(minT+length*.025,hitT-length*(.31+.22*rng()));
+  const run=maxT-tip,clear=maxS+width*.025;
+  const depth=clamp(maxS-hitS+width*.15,width*.22,width*.58);
+  const shoulder=.32+.14*rng(),fiber=.065+.05*rng(),drift=(rng()-.5)*.11;
+  const knots=[
+    [0,0],[shoulder*.36,.18],[shoulder,.78],[shoulder+.08,.83],
+    [.60,.88],[.67,.88+fiber],[.80,.94+fiber],[1,1+drift]
+  ];
+  return {
+    steps:[minT-.0001,...knots.map(([u])=>tip+u*run+(u===1?.0001:0))],
+    waves:[clear,...knots.map(([,depthAt])=>clear-(depth+clear-maxS)*depthAt)]
+  };
 }
 export function splitShell(shell,frame,kind,rng,held=false){
   const {center,point,s,t}=frame;
@@ -163,23 +196,29 @@ export function splitShell(shell,frame,kind,rng,held=false){
   // Strike position biases the bite toward the actual side struck. Limit the
   // cut to ensure both the missing chunk and the mounted remnant are readable.
   const extent=maxS-minS,centre=clamp(sv(point)-extent*.025,minS+.26*extent,minS+.77*extent);
-  const bands=kind==='wood'?11:10,steps=[minT-.0001],waves=[];
-  for(let j=1;j<bands;j++)steps.push(minT+((j+(rng()-.5)*.74)/bands)*(maxT-minT));
-  steps.push(maxT+.0001);
-  const kink=2+Math.floor(rng()*(bands-3));
-  let drift=rng()-.5;
-  for(let j=0;j<=bands;j++){
-    drift=.48*drift+.70*(rng()-.5);
-    const notch=j===kink?.052:j===kink+1?-.036:0;
-    const offset=kind==='wood'?(j%2?1:-1)*(.035+.085*rng()):drift*.096+notch;
-    waves.push(centre+extent*offset);
+  const timber=kind==='wood';
+  let steps,waves;
+  if(timber){
+    ({steps,waves}=timberProfile(minS,maxS,minT,maxT,sv(point),tv(point),rng));
+  }else{
+    const bands=10;
+    steps=[minT-.0001];waves=[];
+    for(let j=1;j<bands;j++)steps.push(minT+((j+(rng()-.5)*.74)/bands)*(maxT-minT));
+    steps.push(maxT+.0001);
+    const kink=2+Math.floor(rng()*(bands-3));
+    let drift=rng()-.5;
+    for(let j=0;j<=bands;j++){
+      drift=.48*drift+.70*(rng()-.5);
+      const notch=j===kink?.052:j===kink+1?-.036:0;
+      waves.push(centre+extent*(drift*.096+notch));
+    }
   }
   const negative=[],positive=[],coreA=[],coreB=[],lipStress=new Map(),colours=fractureColours[kind];
-  for(let j=0;j<bands;j++){
+  for(let j=0;j<steps.length-1;j++){
     const a=steps[j],b=steps[j+1],slope=(waves[j+1]-waves[j])/(b-a);
     const d=v=>sv(v)-waves[j]-slope*(tv(v)-a),segments=[];
     const n=unit(sub(s,scale(t,slope)));
-    const width=kind==='wood'?.0023:.0031;
+    const width=timber?.0009:.0031;
     for(let i=0;i<shell.length;i+=3){
       const tri=[shell[i],shell[i+1],shell[i+2]];
       if(tri.every(v=>tv(v)<a)||tri.every(v=>tv(v)>b))continue;
@@ -202,18 +241,18 @@ export function splitShell(shell,frame,kind,rng,held=false){
         if(surface.length<3)continue;
         fan(clip(surface,v=>sideOf(v)-width),out);
         const lip=clip(surface,v=>width-sideOf(v));
-        for(const v of lip)lipStress.set(v,.38*(1-clamp(sideOf(v)/width,0,1)));
+        for(const v of lip)lipStress.set(v,(timber?.18:.38)*(1-clamp(sideOf(v)/width,0,1)));
         fan(lip,out);
       }
     }
-    closeCut(segments,t,n,coreB,coreA,colours,rng);
+    closeCut(segments,t,n,coreB,coreA,colours,rng,timber?frame:null);
   }
   // The cut grows inwards from the nearer free edge. Stop at a mesh band
   // so both halves still share every edge below the tip of the split.
   let lo=Infinity,hi=-Infinity;
   for(const v of coreA){const u=tv(v);lo=Math.min(lo,u);hi=Math.max(hi,u);}
   if(!Number.isFinite(lo)){lo=minT;hi=maxT;}
-  const span=Math.max(.001,hi-lo),opensHigh=tv(point)>=(lo+hi)*.5;
+  const span=Math.max(.001,hi-lo),opensHigh=timber||tv(point)>=(lo+hi)*.5;
   const ideal=opensHigh?lo+span*.38:hi-span*.38;
   let tip=ideal,error=Infinity;
   for(const u of steps){
@@ -222,9 +261,9 @@ export function splitShell(shell,frame,kind,rng,held=false){
   }
   const freeEnd=opensHigh?hi:lo;
   const opening=v=>clamp((tv(v)-tip)/(freeEnd-tip||.001),0,1);
-  const bend=unit(sub(frame.normal,scale(s,dot(frame.normal,s))));
-  const gape=(kind==='wood'?.016:kind==='metal'?.014:.023)*(.87+.22*rng());
-  const curl=(kind==='metal'?.034:kind==='wood'?.014:.027)*(.85+.30*rng());
+  const bend=frame.flexNormal??unit(sub(frame.normal,scale(s,dot(frame.normal,s))));
+  const gape=(timber?.005:kind==='metal'?.014:.023)*(.87+.22*rng());
+  const curl=(kind==='metal'?.034:timber?.010:.027)*(.85+.30*rng());
   const joined=held?[]:null,seam=held?{divide:0,ligaments:[]}:null;
   function finish(surface,core,side){
     const cache=new Map(),result=[],hidden=[];
@@ -237,7 +276,7 @@ export function splitShell(shell,frame,kind,rng,held=false){
       if(held&&progress>0){
         if(out===v)out=v.slice();
         const flex=progress*progress*(3-2*progress);
-        const share=side>0?.76:-.24;
+        const share=timber?(side>0?.94:-.06):(side>0?.76:-.24);
         for(let k=0;k<3;k++)out[k]+=share*flex*(gape*s[k]-curl*bend[k]);
       }
       cache.set(v,out);return out;

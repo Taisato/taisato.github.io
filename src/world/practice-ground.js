@@ -37,10 +37,23 @@ function makeGround(field,name,build,hasLamps=false,fadeAtHalfway=false) {
     pages.push(page);
   }
   const surfaceRanges=[{first:0,kind:'earth'}];
+  const soundRanges=[{first:0,kind:'earth'}];
   const defaults={earth:'grass',wood:'wood',metal:'metal',stone:'stone',foliage:'leaf',structure:'paint'};
+  const impactSurfaces={wood:'wood',bark:'wood',metal:'metal',concrete:'stone',stone:'stone',
+    earth:'earth',grass:'earth',leaf:'foliage',needles:'foliage'};
+  let metalSound='metal',finishName='grass';
   let style=finishes.grass;
+  function recordSound(){
+    let kind=impactSurfaces[finishName]??surfaceRanges.at(-1).kind;
+    if(kind==='metal')kind=metalSound;
+    const last=soundRanges.at(-1),first=indices.length/3;
+    if(last.first===first)last.kind=kind;
+    else if(last.kind!==kind)soundRanges.push({first,kind});
+  }
   function finish(name){
-    style=finishes[name??defaults[surfaceRanges.at(-1).kind]]??finishes.none;
+    finishName=name??defaults[surfaceRanges.at(-1).kind];
+    style=finishes[finishName]??finishes.none;
+    recordSound();
   }
   function surface(kind){
     const last=surfaceRanges.at(-1),first=indices.length/3;
@@ -119,9 +132,12 @@ function makeGround(field,name,build,hasLamps=false,fadeAtHalfway=false) {
   const walkSurfaces=[];
   // Keep the ball on the visible metalwork. Walking can use a closed deck
   // where a foot or body otherwise fits between individual boards and braces.
-  function withWalkSurface(drawDetails,drawWalkSurface){
+  function withWalkSurface(drawDetails,drawWalkSurface,metalImpact='metal'){
     const first=indices.length/3,vertices=[];
+    const previousMetal=metalSound;
+    metalSound=metalImpact;recordSound();
     drawDetails(builder);
+    metalSound=previousMetal;recordSound();
     const triangle=(a,b,c)=>vertices.push(...a,...b,...c);
     drawWalkSurface({triangle,quad(a,b,c,d){triangle(a,b,c);triangle(a,c,d);}});
     walkSurfaces.push({first,end:indices.length/3,
@@ -150,6 +166,7 @@ function makeGround(field,name,build,hasLamps=false,fadeAtHalfway=false) {
   attribute('grainUV',Float32Array,2);
   attribute('finishStyle',Uint8Array,2);
   geometry.userData.surfaceRanges=surfaceRanges;
+  geometry.userData.soundRanges=soundRanges;
   if(seats.length)geometry.userData.seats=seats;
   if(walkSurfaces.length)geometry.userData.walkSurfaces=walkSurfaces;
   geometry.userData.terrainTriangles=surfaceRanges[0].kind==='earth'?(surfaceRanges[1]?.first??indices.length/3):0;

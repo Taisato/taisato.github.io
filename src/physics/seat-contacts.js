@@ -3,13 +3,14 @@ import {SurroundingCollisions} from './surrounding-collisions.js';
 
 const V=FT.Vector3;
 const TAP_SPEED=1.35;
+export const BOOT_IMPACT_MATERIALS=new Set(['wood','plastic','metal','stand-metal']);
 
 // Only altered seat shells acquire their own collision patch. The ordinary
 // stadium grid remains immutable and retains the original triangle identifiers.
 export class SeatContacts {
   constructor(grid){
     this.grid=grid;
-    this.cellsWithSeats=new Uint8Array(grid.width*grid.height);
+    this.cellsWithContacts=new Uint8Array(grid.width*grid.height);
     this.patchCells=new Map();
     this.patches=new Map();
     this.rows=new Map();
@@ -171,9 +172,9 @@ export class SeatContacts {
     const l=Math.max(0,grid._x(Math.min(from.x,to.x)-extent)),r=Math.min(grid.width-1,grid._x(Math.max(from.x,to.x)+extent));
     const f=Math.max(0,grid._z(Math.min(from.z,to.z)-extent)),b=Math.min(grid.height-1,grid._z(Math.max(from.z,to.z)+extent));
     let nearby=false;
-    for(let z=f;z<=b&&!nearby;z++)for(let x=l;x<=r;x++)if(this.cellsWithSeats[z*grid.width+x]){nearby=true;break;}
-    const solver=grid.seatDamage.fragments;
-    const looseNearby=grid.seatDamage.debris?.length && solver?.mightHit(from,to,extent);
+    for(let z=f;z<=b&&!nearby;z++)for(let x=l;x<=r;x++)if(this.cellsWithContacts[z*grid.width+x]){nearby=true;break;}
+    const solver=grid.seatDamage?.fragments;
+    const looseNearby=grid.seatDamage?.debris?.length && solver?.mightHit(from,to,extent);
     const canSound=now-(this.bootTime.get(foot.id)??-Infinity)>=.13;
     if(!looseNearby&&(!nearby||!canSound))return null;
     const {bootHit:best}=this;
@@ -196,6 +197,7 @@ export class SeatContacts {
       if(!contact||contact.t>=earliest)continue;
       best.body=contact.body??null;best.normal.copy(contact.normal);
       best.triangle=contact.triangle;
+      best.soundMaterial=contact.soundMaterial;
       best.velocity.copy(this.velocity);
       if(best.body){
         best.point.copy(contact.point);
@@ -205,7 +207,7 @@ export class SeatContacts {
       earliest=contact.t;strength=-best.velocity.dot(contact.normal);
     }
     if(earliest===Infinity)return null;
-    let impact;
+    let impact,type='seatImpact';
     if(best.body){
       if(strength<.12)return null;
       const invBootMass=1/2.5;
@@ -223,10 +225,14 @@ export class SeatContacts {
     }else{
       if(!canSound||strength<TAP_SPEED)return null;
       // A boot transfers more momentum than the football at equal speed.
-      impact=this.strike(best.triangle,best.point,best.velocity,strength*1.65);
+      if(grid.seatDamage)impact=this.strike(best.triangle,best.point,best.velocity,strength*1.65);
+      const material=best.soundMaterial;
+      if(!impact && BOOT_IMPACT_MATERIALS.has(material)){
+        impact={material};type='scenery';
+      }
     }
     if(!impact)return null;
     this.bootTime.set(foot.id,now);
-    return {type:'seatImpact',...impact,speed:strength,position:best.point.clone(),footId:foot.id,time:now};
+    return {type,...impact,speed:strength,position:best.point.clone(),footId:foot.id,time:now};
   }
 }

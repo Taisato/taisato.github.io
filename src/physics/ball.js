@@ -3,6 +3,7 @@ import { FB } from "../config.js";
 import { firmGroundShot, outsidePenaltyArea } from './shot-surface.js';
 import { ShotTechniques } from './shot-techniques.js';
 import { BootDrag } from './dragshot.js';
+import { SEAT_STRENGTH } from './seat-material.js';
 import { continuesTouchWindow } from '../game/abilities.js';
 
 const SHOT_FOLLOW_THROUGH_SECONDS = .22;
@@ -1169,7 +1170,7 @@ class FootballPhysics {
           // Tearing a shell consumes a finite amount of energy. Sweep again
           // from this contact so surviving plastic, bolts or the next row can
           // still stop the ball, even in the same fixed step.
-          const resistance=seat.material==='metal'?15:seat.material==='wood'?11:9;
+          const resistance=9*SEAT_STRENGTH[seat.material];
           const lost=incoming-Math.sqrt(Math.max(0,incoming*incoming-resistance*resistance));
           b.velocity.addScaledVector(normal,lost);
           remaining*=1-t;
@@ -1189,7 +1190,7 @@ class FootballPhysics {
         this._surface.set(0,0,0);
         this.surfaceFriction(normal,this._surface,response.friction*impulse);
         if(!seat&&incoming>1.1&&this.time-this._sceneryEventTime>.075){
-          this.events.push({type:'scenery',material,speed:incoming,time:this.time,position:b.position.clone()});
+          this.events.push({type:'scenery',material,soundMaterial:hit.soundMaterial??material,speed:incoming,time:this.time,position:b.position.clone()});
           this._sceneryEventTime=this.time;
         }
       }

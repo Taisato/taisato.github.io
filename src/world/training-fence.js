@@ -1,4 +1,4 @@
-import {benchSections} from './bench-sections.js';
+import {benchSections,eachBenchSection,seatRange} from './bench-sections.js';
 
 // All dimensions are metres. Rings run anticlockwise when seen from above.
 function extrude(builder, low, high, color, cap=color, underside=true) {
@@ -142,9 +142,9 @@ function shelter(builder){
     part(x,.10,-.69,x+.13,.49,-.13,0x49473c);
   }
   builder.finish?.('wood');
-  benchSections(builder,'wood',-3.15,3.03,7,(l,r,i)=>{
+  eachBenchSection(-3.15,3.03,7,(l,r,i)=>{
     builder.finish?.('wood');
-    for(const z of [-.67,-.39])part(l,.48,z,r,.55,z+.235,seatWood);
+    for(const z of [-.67,-.39])seatRange(builder,'wood',()=>part(l,.48,z,r,.55,z+.235,seatWood));
     if(i===5){
       builder.finish?.('none');
       part(1.64,.55,-.56,2.15,.59,-.13,0x817549);

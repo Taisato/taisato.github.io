@@ -41,7 +41,7 @@ class FootballAudio {
             const entry={definition,buffer:null,encoded};
             this.bank.set(definition.id,entry);
             if(decoder){
-              try{const decoded=await decoder.decodeAudioData(encoded.slice(0));entry.buffer=this.prepare(decoder,decoded,definition);entry.encoded=null;}
+              try{const decoded=await decoder.decodeAudioData(encoded.slice(0));this.storeRecording(decoder,entry,decoded);entry.encoded=null;}
               catch(error){console.warn('Audio decode deferred: '+definition.file,error);}
             }
           }catch(error){this.failures.push(definition.file||definition.id);console.warn('Audio file unavailable: '+(definition.file||definition.id),error);}
@@ -98,6 +98,21 @@ class FootballAudio {
     }
     return buffer;
   }
+  static storeRecording(context,entry,decoded){
+    const full=this.prepare(context,decoded,entry.definition);
+    entry.buffer=full;
+    if(!entry.definition.tapSeconds)return;
+    // An intact fixture makes one knock. Reserve the recorded after-rattle for damage.
+    const length=Math.min(full.length,Math.round(full.sampleRate*entry.definition.tapSeconds));
+    const tap=context.createBuffer(full.numberOfChannels,length,full.sampleRate);
+    const fade=Math.min(length,Math.round(.018*full.sampleRate));
+    for(let i=0;i<full.numberOfChannels;i++){
+      const output=tap.getChannelData(i);
+      output.set(full.getChannelData(i).subarray(0,length));
+      for(let j=0;j<fade;j++)output[length-fade+j]*=(fade-1-j)/Math.max(1,fade-1);
+    }
+    entry.tapBuffer=tap;
+  }
   constructor(){
     this.context=null;this.gain=null;this.ceiling=null;this.masterLevel=.55;
     this.paused=true;this.disposed=false;this.voices=new Set();this.maxVoices=12;
@@ -125,8 +140,6 @@ class FootballAudio {
         this.reelClick=this.makeReelClick();
         this.statChime=this.makeStatChime();
         this.unlockChime=this.makeUnlockChime();
-        this.seatSnap=this.makeSeatSnap(false);
-        this.seatFracture=this.makeSeatSnap(true);
       }
       // Called in the entry gesture, before any await.
       const resume=this.context.state==='running'?Promise.resolve():this.context.resume();
@@ -135,7 +148,7 @@ class FootballAudio {
       if(this.disposed)return false;
       if(!this.decoding)this.decoding=Promise.all([...FootballAudio.bank.values()].map(async entry=>{
         if(entry.buffer||!entry.encoded)return;
-        try{const decoded=await this.context.decodeAudioData(entry.encoded.slice(0));if(!this.disposed)entry.buffer=FootballAudio.prepare(this.context,decoded,entry.definition);}
+        try{const decoded=await this.context.decodeAudioData(entry.encoded.slice(0));if(!this.disposed)FootballAudio.storeRecording(this.context,entry,decoded);}
         catch(error){console.warn('Audio decode unavailable: '+entry.definition.file,error);}
         entry.encoded=null;
       }));
@@ -408,43 +421,25 @@ class FootballAudio {
     const level=footballClamp(.2+speed*.035,.2,1);
     return this.play(speed<6?'goal_frame_soft_01':'goal_frame_hard_01',level,position,this.variation())||!!this.voice(this.fallbackKick,level*.5,position);
   }
-  makeSeatSnap(fracture){
-    const rate=this.context.sampleRate;
-    const buffer=this.context.createBuffer(1,Math.ceil(rate*(fracture?.16:.085)),rate);
-    const pcm=buffer.getChannelData(0);
-    const attacks=fracture?[0,.009,.025,.048]:[0,.007];
-    let seed=8741;
-    for(let n=0;n<attacks.length;n++){
-      const start=Math.floor(attacks[n]*rate),strength=.78/(1+n*.7);
-      let previous=0;
-      for(let i=start;i<pcm.length;i++){
-        const t=(i-start)/rate;
-        seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-        const noise=seed/2147483648-1;
-        const edge=(noise-previous)*Math.exp(-t*365);
-        const body=Math.sin(t*2*Math.PI*(fracture?480:830))*Math.exp(-t*90);
-        pcm[i]+=strength*(.33*edge+.43*body)*Math.min(1,t*9000);
-        previous=noise;
-      }
-    }
-    return buffer;
-  }
-  seatImpact(material,stage,value,position){
-    if(!this.available())return;
-    const level=footballClamp(.11+.016*value,.12,.66),rate=this.variation();
-    if(stage==='tap'){
-      if(material==='metal')this.play('goal_frame_soft_01',level*.58,position,1.22*rate);
-      else this.play('cardboard_thump',level*.75,position,(material==='wood'?.82:1.32)*rate);
-      return;
-    }
-    const broken=stage!=='crack';
-    const tone=material==='wood'?.76:material==='metal'?1.3:1;
-    this.voice(broken?this.seatFracture:this.seatSnap,level,position,rate*tone);
-    if(material==='metal')this.play('goal_frame_soft_01',level*.55,position,rate*(broken?.81:1.08));
-    else if(broken)this.play('cardboard_thump',level*.42,position,rate*(material==='wood'?.78:1.16));
+  seatImpact(material,stage,value,position,secondary=false){
+    if(!this.available())return false;
+    const speed=this.speed(value);
+    if(speed<.45)return false;
+    const level=footballClamp(.11+.016*speed,.12,.66)*(secondary?.48:1);
+    const rate=this.variation();
+    const tap=stage==='tap'||secondary;
+    if(material==='metal')return this.metalImpact(speed,level,!tap,position,rate,!secondary);
+    if(material!=='wood'&&material!=='plastic')return false;
+    const entry=FootballAudio.bank.get(material+'_impact');
+    if(!entry?.buffer)return false;
+    const buffer=tap?entry.tapBuffer||entry.buffer:entry.buffer;
+    const pitch=tap?1.04:stage==='crack'?.98:.90;
+    return !!this.voice(buffer,level*entry.definition.gain,position,rate*pitch);
   }
   sceneryImpact(material,value,position){
     if(!this.available()||value<1.4)return false;
+    if(material==='stand-metal')return this.seatImpact('metal','tap',value,position);
+    if(material==='wood'||material==='plastic')return this.seatImpact(material,'tap',value,position);
     const level=footballClamp(.07+value*.017,.09,.55);
     if(material==='wire')return this.play('goal_net_01',level,position,.73*this.variation());
     if(material==='metal')return this.play('goal_frame_soft_01',level,position,.86*this.variation());
@@ -463,8 +458,11 @@ class FootballAudio {
       return this.play(torn?'cardboard_tear':'cardboard_thump',level,position,rate)||
         !!this.voice(torn?this.fallbackNet:this.fallbackKick,level*.48,position,rate);
     }
-    if(material==='metal'&&Math.random()<METAL_PIPE_CHANCE&&this.play('metal_pipe_falling',level*1.1,position,rate))return true;
     const dented=action==='bend'||action==='break';
+    return this.metalImpact(speed,level,dented,position,rate,material==='metal');
+  }
+  metalImpact(speed,level,dented,position,rate,allowPipe){
+    if(allowPipe&&Math.random()<METAL_PIPE_CHANCE&&this.play('metal_pipe_falling',level*1.1,position,rate))return true;
     const sample=dented||speed>13?'goal_frame_hard_01':'goal_frame_soft_01';
     return this.play(sample,level*.82,position,rate*(dented?.77:1.13))||
       !!this.voice(this.fallbackKick,level*.5,position,rate);

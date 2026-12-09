@@ -976,7 +976,7 @@ class FootballApp {
       if(event.footId)this.controls.pulse(event.footId,event.stage==='tap'?.11:.32,23);
       if(event.material==='wood'&&event.stage!=='tap'&&event.stage!=='crack')
         this.loreNotes.settleLockerPaper(this.field.surroundings,position);
-    }else if(event.type==='scenery')this.audio.sceneryImpact(event.material,speed??0,position);
+    }else if(event.type==='scenery')this.audio.sceneryImpact(event.soundMaterial??event.material,speed??0,position);
     else if(event.type==='frame')this.audio.frame(speed??2,position);
     else if(event.type==='save'){
       this.audio.save(speed??4,position,event.surface);
@@ -1195,15 +1195,15 @@ class FootballApp {
             stadium.seatDamage.step(FB.fixedStep);
             if(this.fragmentTap.speed){
               const {material,speed,position}=this.fragmentTap;
-              this.audio.seatImpact(material,'tap',Math.min(14,speed),position);
+              this.audio.seatImpact(material,'tap',Math.min(14,speed),position,true);
               this.nextFragmentTap=stepStart+.12;
               this.fragmentTap.speed=0;
             }
-            if(playerPresent && rawDt<=.1)for(const boot of feet){
-              if(!boot.enabled)continue;
-              const strike=stadium.strikeBoot(boot,FB.fixedStep,stepStart);
-              if(strike)this.handleEvent(strike);
-            }
+          }
+          if(stadium?.seatContacts && playerPresent && rawDt<=.1)for(const boot of feet){
+            if(!boot.enabled)continue;
+            const strike=stadium.strikeBoot(boot,FB.fixedStep,stepStart);
+            if(strike)this.handleEvent(strike);
           }
           const possession=this.goalkeeper.possession;
           if(this.mode==='freeroam'&&possession.active)possession.prepareReturn(this.practiceLocation);

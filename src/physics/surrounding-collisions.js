@@ -1,5 +1,5 @@
 import {FT} from '../../vendor/three.js';
-import {SeatContacts} from './seat-contacts.js';
+import {SeatContacts,BOOT_IMPACT_MATERIALS} from './seat-contacts.js';
 
 const CELL_SIZE=3;
 const WALKABLE_Y=.70;
@@ -25,7 +25,7 @@ export class SurroundingCollisions {
       const g=mesh.geometry,p=g.attributes.position;
       const n=(g.index?.count??p.count)/3;
       this.parts.push({p,index:g.index?.array,mesh,seats:g.userData.seats,first:count,end:count+n,
-        ranges:g.userData.surfaceRanges??[],terrain:g.userData.terrainTriangles??0,wire});
+        ranges:g.userData.surfaceRanges??[],sounds:g.userData.soundRanges,terrain:g.userData.terrainTriangles??0,wire});
       for(const deck of g.userData.walkSurfaces??[]){
         replacements.push({first:count+deck.first,end:count+deck.end,position:deck.position});
       }
@@ -56,7 +56,7 @@ export class SurroundingCollisions {
     this.edge=new FT.Vector3();this.offset=new FT.Vector3();this.cross=new FT.Vector3();
     this.n=new FT.Vector3();this.point=new FT.Vector3();this.delta=new FT.Vector3();
     this.hit={t:0,depth:0,normal:new FT.Vector3(),material:'earth',triangle:-1};
-    this.seatContacts=this.parts.some(part=>part.seats?.length)?new SeatContacts(this):null;
+    this.seatContacts=this.parts.some(part=>part.seats?.length||part.sounds?.some(s=>BOOT_IMPACT_MATERIALS.has(s.kind)))?new SeatContacts(this):null;
     this._buildGrid(count);
   }
 
@@ -64,7 +64,7 @@ export class SurroundingCollisions {
     const cells=new Array(this.width*this.height),floorTypes=new Uint8Array(count);
     let referenceCount=0;
     for(const part of this.parts){
-      let range=-1,seat=0,kind=part.wire?WIRE:KINDS.indexOf('structure');
+      let range=-1,sound=-1,audible=false,seat=0,kind=part.wire?WIRE:KINDS.indexOf('structure');
       for(let id=part.first;id<part.end;id++){
         const local=id-part.first;
         while(range+1<part.ranges.length&&part.ranges[range+1].first<=local){
@@ -87,11 +87,13 @@ export class SurroundingCollisions {
         const floorType=walkable?(surface===0?2:1):0;
         floorTypes[id]=floorType;
         const cellCount=(r-l+1)*(b-f+1);
-        if(part.seats?.length){
-          while(seat<part.seats.length && local>=part.seats[seat].end)seat++;
-          if(seat<part.seats.length && local>=part.seats[seat].first){
-            for(let z=f;z<=b;z++)this.seatContacts.cellsWithSeats.fill(1,z*this.width+l,z*this.width+r+1);
-          }
+        while(part.sounds && sound+1<part.sounds.length && local>=part.sounds[sound+1].first){
+          audible=BOOT_IMPACT_MATERIALS.has(part.sounds[++sound].kind);
+        }
+        const seats=part.seats;
+        if(seats)while(seat<seats.length && local>=seats[seat].end)seat++;
+        if(audible || (seats && seat<seats.length && local>=seats[seat].first)){
+          for(let z=f;z<=b;z++)this.seatContacts.cellsWithContacts.fill(1,z*this.width+l,z*this.width+r+1);
         }
         referenceCount+=cellCount*(1+floorType);
         for(let z=f;z<=b;z++)for(let x=l;x<=r;x++){
@@ -150,7 +152,7 @@ export class SurroundingCollisions {
   strikeSeat(hit,point,velocity,speed){
     return this.seatDamage && this.seatContacts ? this.seatContacts.strike(hit.triangle,point,velocity,speed) : null;
   }
-  strikeBoot(foot,dt,now){return this.seatDamage && this.seatContacts ? this.seatContacts.boot(foot,dt,now) : null;}
+  strikeBoot(foot,dt,now){return this.seatContacts?.boot(foot,dt,now)??null;}
   resetSeatDamage(){this.seatContacts?.reset();}
 
   // Physical triangles only. Callers consume the three shared vertices in the
@@ -271,7 +273,27 @@ export class SurroundingCollisions {
       }
     }
     if(this.seatContacts?.patchCells.size)this.seatContacts.sweep(l,r,f,b,start,end,radius,wallsOnly,forPlayer);
-    return this.hit.t===Infinity?null:this.hit;
+    if(this.hit.t===Infinity)return null;
+    this.hit.soundMaterial=forPlayer?null:this._soundAt(this.hit.triangle);
+    return this.hit;
+  }
+
+  // Consult the authored finish once for the winning triangle. The simpler
+  // material used for bounce, footing and challenge rules remains independent.
+  _soundAt(id){
+    for(const part of this.parts){
+      if(id<part.first || id>=part.end)continue;
+      const ranges=part.sounds;
+      if(!ranges?.length)break;
+      const face=id-part.first;
+      let lo=0,hi=ranges.length;
+      while(lo+1<hi){
+        const mid=(lo+hi)>>>1;
+        if(ranges[mid].first<=face)lo=mid;else hi=mid;
+      }
+      return ranges[lo].kind;
+    }
+    return null;
   }
 
   _take(id,t,depth,nx,ny,nz){
