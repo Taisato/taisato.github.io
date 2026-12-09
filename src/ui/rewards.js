@@ -2,6 +2,7 @@ import { FT } from '../../vendor/three.js';
 import { footballClamp } from '../config.js';
 import { createInterfaceMaterial, createOpticalMaterial } from '../render/optics.js';
 import { UI, label, panel, shape, tracked } from './theme.js';
+import {panelUpdates} from './panel-updates.js';
 
 const WIDTH = 1080, HEIGHT = 430, PLANE_WIDTH = 1.76, PLANE_HEIGHT = PLANE_WIDTH * HEIGHT / WIDTH;
 const HOLD_SECONDS = .78;
@@ -50,6 +51,15 @@ function reelAt(reel, elapsed) {
   return {entry: reel.entries[index], next: reel.entries[index + 1], progress: (elapsed - start) / (reel.ends[index] - start)};
 }
 
+function drawMovingTitle(c, card, state) {
+  const {x,y,w}=card, cx=x+w/2;
+  c.save();
+  c.beginPath();c.rect(x+11,y+62,w-22,76);c.clip();
+  label(c, cardTitle(state.entry), cx, y+100-66*state.progress, 24, UI.white, 'center', 780, w-24);
+  label(c, cardTitle(state.next), cx, y+166-66*state.progress, 24, UI.lilac, 'center', 780, w-24);
+  c.restore();
+}
+
 function linesFor(context, text, width) {
   const lines = [];
   let line = '';
@@ -86,6 +96,7 @@ class FootballRewardPicker {
     this.texture = new FT.CanvasTexture(this.canvas);
     this.texture.colorSpace = FT.SRGBColorSpace; this.texture.generateMipmaps = false; this.texture.minFilter = FT.LinearFilter;
     this.root = new FT.Mesh(new FT.PlaneGeometry(PLANE_WIDTH, PLANE_HEIGHT), createOpticalMaterial(this.texture, {strength: .35}));
+    this.uploadArea = panelUpdates(this.root,this.texture);
     this.root.name = '3 Touch abilities'; this.root.visible = false; this.root.frustumCulled = false; this.root.renderOrder = 90;
     this.reticle = new FT.Mesh(new FT.SphereGeometry(.008, 10, 6), createInterfaceMaterial({color: UI.mint, toneMapped: false}));
     this.reticle.visible = false; this.reticle.renderOrder = 211;
@@ -168,6 +179,7 @@ class FootballRewardPicker {
   }
 
   setRoll(choices, catalog, rerollsLeft, reroll = false) {
+    this.worldPaintKey=null;
     this.commitAt = Infinity;
     this.resetHold();
     this.choices = choices;
@@ -210,6 +222,7 @@ class FootballRewardPicker {
   }
 
   present(controls) {
+    this.worldPaintKey=null;
     this.controls = controls;
     this.desktop = controls.desktop;
     this.visible = true;
@@ -381,6 +394,36 @@ class FootballRewardPicker {
   }
 
   paintWorld(states, progress) {
+    const rolling=states.reduce((mask,state,i)=>state.next ? mask | (1<<i) : mask,0);
+    const held=this.hold?.index;
+    const layout=[rolling,this.ready,this.hover,held,this.rerollsLeft].join('/');
+    const c=this.context;
+    if(layout===this.worldPaintKey && rolling) {
+      for(let i=0;i<states.length;i++) {
+        if(!states[i].next) continue;
+        const card=CARDS[i], x=card.x+11, y=card.y+62, w=card.w-22;
+        c.fillStyle=UI.panel;c.fillRect(x,y,w,76);
+        drawMovingTitle(c,card,states[i]);
+        this.uploadArea(x,y,w,76);
+      }
+    } else if(layout===this.worldPaintKey && held!=null) {
+      // The leading edge of the held fill is the only moving part. Redrawing
+      // through an integer clip preserves text coverage, gradients and glow.
+      const card=CARDS[held];
+      const left=Math.floor(card.x+card.w*Math.min(progress,this.paintedProgress))-1;
+      const right=Math.ceil(card.x+card.w*Math.max(progress,this.paintedProgress))+1;
+      c.save();c.beginPath();c.rect(left,card.y-1,right-left,card.h+2);c.clip();
+      this.drawPanel(states,progress);
+      c.restore();
+      this.uploadArea(left,card.y-1,right-left,card.h+2);
+    } else {
+      this.drawPanel(states,progress);
+      this.texture.needsUpdate=true;
+    }
+    this.worldPaintKey=layout;this.paintedProgress=progress;
+  }
+
+  drawPanel(states, progress) {
     const c = this.context;
     panel(c, WIDTH, HEIGHT);
     tracked(c, '3 TOUCH', 38, 44, 18, UI.mint, 3);
@@ -407,9 +450,7 @@ class FootballRewardPicker {
         c.fillStyle = enhanced ? RARE_GOLD : UI.mint; c.fillRect(x, y + h - 4, w * progress, 4);
       }
       if (state.next) {
-        c.beginPath(); c.rect(x + 11, y + 62, w - 22, 76); c.clip();
-        label(c, cardTitle(state.entry), cx, y + 100 - 66 * state.progress, 24, UI.white, 'center', 780, w - 24);
-        label(c, cardTitle(state.next), cx, y + 166 - 66 * state.progress, 24, UI.lilac, 'center', 780, w - 24);
+        drawMovingTitle(c,CARDS[i],state);
       } else {
         label(c, this.stageLabel(choice), cx, y + 26, 18, enhanced ? ENHANCED_LILAC : choice.rare ? RARE_GOLD : UI.mint, 'center', 700);
         label(c, cardTitle(choice), cx, y + 65, 24, choice.closed ? UI.muted : UI.white, 'center', 800, w - 24);
@@ -451,7 +492,6 @@ class FootballRewardPicker {
       c.strokeStyle = hot ? UI.mint : UI.line; c.lineWidth = hot ? 2.5 : 1.5; c.stroke();
       label(c,`Reroll · ${this.rerollsLeft} left`,x+w/2,y+h/2,23,enabled ? UI.white : UI.muted,'center',700);
     }
-    this.texture.needsUpdate = true;
   }
 
   dispose() {

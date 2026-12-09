@@ -1,11 +1,19 @@
 import {FT} from '../../vendor/three.js';
 
 const V=FT.Vector3;
-const pointKey=p=>[p.x,p.y,p.z].map(v=>Math.round(v*100000)).join(',');
-const tmp=new V(),tmp2=new V();
-const centroid=(a,b,c)=>a.clone().add(b).add(c).multiplyScalar(1/3);
+// Weld to the original 10-micron tolerance. Relative quantized coordinates
+// of a seat fragment almost always fit in a JS integer (18 + 17 + 18 bits).
+function pointKeys(x,y,z){
+  const ox=Math.round(x*1e5),oy=Math.round(y*1e5),oz=Math.round(z*1e5);
+  return (x,y,z)=>{
+    const a=Math.round(x*1e5)-ox+131072,b=Math.round(y*1e5)-oy+65536,c=Math.round(z*1e5)-oz+131072;
+    if(a>=0&&a<262144&&b>=0&&b<131072&&c>=0&&c<262144)return (a*131072+b)*262144+c;
+    return a+','+b+','+c;
+  };
+}
+const tmp=new V(),tmp2=new V(),tmp3=new V();
 function signed(a,b,c,p){
-  return tmp.crossVectors(tmp2.subVectors(b,a),c.clone().sub(a)).dot(p.clone().sub(a));
+  return tmp.crossVectors(tmp2.subVectors(b,a),tmp3.subVectors(c,a)).dot(tmp2.subVectors(p,a));
 }
 function clip(poly,height,positive){
   const out=[];
@@ -31,24 +39,36 @@ function bisect(polygons,distance){
 function addAxis(axes,vec){
   if(vec.lengthSq()<1e-14)return;
   vec.normalize();
-  if(!axes.some(other=>Math.abs(vec.dot(other))>.99997))axes.push(vec);
+  for(const other of axes)if(Math.abs(vec.dot(other))>.99997)return;
+  axes.push(vec.clone());
 }
+// A hull uses at most the 98 directional extrema below. These lists are
+// construction scratch only; each finished fragment owns its axes and points.
+const hullFaces=[],faceLists=[[],[]],horizon=[];
+const horizonSlots=new Uint16Array(98*98),firstEdge=new Uint32Array(98*98);
+const extremePoints=new Uint32Array(98);
 // Incremental convex hull in shard-local space. Coplanar triangulation edges
 // do not create extra separating axes, particularly along torn cut faces.
 function makeHull(polys){
-  const coords=new Map();
-  for(const poly of polys)for(const v of poly)coords.set(pointKey(v),v);
+  const coords=new Map(),first=polys[0][0],key=pointKeys(first.x,first.y,first.z);
+  for(const poly of polys)for(const v of poly)coords.set(key(v.x,v.y,v.z),v);
   let points=Array.from(coords.values());
   if(points.length<4)return null;
   // Keep the outside of intricate fracture surfaces economical to simulate.
   // The full-resolution triangle surface remains available for ball and boot hits.
   if(points.length>32){
-    const keep=new Set();
-    for(const dir of directions){
-      let extreme=points[0],value=-Infinity;
-      for(const p of points){const d=p.dot(dir);if(d>value){extreme=p;value=d;}}
-      keep.add(extreme);
+    // Opposite directions have the same dot products with the sign reversed.
+    // Find both extrema together; retain the original direction/tie order.
+    for(let j=0;j<directions.length/2;j++){
+      const {x,y,z}=directions[j];let lo=Infinity,hi=-Infinity,min=0,max=0;
+      for(let i=0;i<points.length;i++){
+        const p=points[i],d=p.x*x+p.y*y+p.z*z;
+        if(d>hi){hi=d;max=i;}
+        if(d<lo){lo=d;min=i;}
+      }
+      extremePoints[j]=max;extremePoints[directions.length-1-j]=min;
     }
+    const keep=new Set();for(const i of extremePoints)keep.add(points[i]);
     points=Array.from(keep);
   }
   const p0=0;
@@ -69,36 +89,67 @@ function makeHull(polys){
   }
   if(dist<1e-10)return null;
   const interior=points[p0].clone().add(points[p1]).add(points[p2]).add(points[p3]).multiplyScalar(.25);
+  let faceCount=0;
   function face(i,j,k){
-    const a=points[i],b=points[j],c=points[k],n=b.clone().sub(a).cross(tmp.subVectors(c,a)).normalize();
-    if(tmp.subVectors(interior,a).dot(n)>0){[j,k]=[k,j];n.negate();}
-    return {i,j,k,n,offset:n.dot(a)};
+    const f=hullFaces[faceCount]??(hullFaces[faceCount]={n:new V()});
+    faceCount++;
+    const a=points[i],n=f.n.subVectors(points[j],a).cross(tmp.subVectors(points[k],a)).normalize();
+    if(tmp.subVectors(interior,a).dot(n)>0){const t=j;j=k;k=t;n.negate();}
+    f.i=i;f.j=j;f.k=k;f.offset=n.dot(a);
+    return f;
   }
-  let faces=[face(p0,p1,p2),face(p0,p3,p1),face(p1,p3,p2),face(p2,p3,p0)];
+  const stride=points.length;
+  function toggleEdge(a,b){
+    const key=Math.min(a,b)*stride+Math.max(a,b);
+    const slot=horizonSlots[key];
+    if(slot){horizon[slot-1]=-1;horizonSlots[key]=0;}
+    else{horizon.push(a*stride+b);horizonSlots[key]=horizon.length;}
+  }
+  let [faces,rest]=faceLists;
+  faces.length=0;
+  faces.push(face(p0,p1,p2),face(p0,p3,p1),face(p1,p3,p2),face(p2,p3,p0));
   for(let u=0;u<points.length;u++){
-    const horizon=new Map(),rest=[];
+    horizon.length=0;rest.length=0;
     for(const f of faces){
       if(f.n.dot(points[u])<=f.offset+1e-6){rest.push(f);continue;}
-      for(const [a,b] of [[f.i,f.j],[f.j,f.k],[f.k,f.i]]){
-        const key=Math.min(a,b)*points.length+Math.max(a,b);
-        if(horizon.has(key))horizon.delete(key);else horizon.set(key,[a,b]);
-      }
+      toggleEdge(f.i,f.j);toggleEdge(f.j,f.k);toggleEdge(f.k,f.i);
     }
-    if(!horizon.size)continue;
-    for(const [a,b] of horizon.values())rest.push(face(a,b,u));
-    faces=rest;
+    const kept=rest.length;
+    for(const edge of horizon)if(edge>=0){
+      const a=Math.floor(edge/stride),b=edge%stride;
+      horizonSlots[Math.min(a,b)*stride+Math.max(a,b)]=0;
+      rest.push(face(a,b,u));
+    }
+    if(rest.length===kept)continue;
+    const previous=faces;faces=rest;rest=previous;
   }
-  const normals=[],edges=[],edgeMap=new Map(),used=new Set();
-  for(const f of faces){
-    addAxis(normals,f.n.clone());
-    for(const [a,b] of [[f.i,f.j],[f.j,f.k],[f.k,f.i]]){
-      used.add(a);const key=Math.min(a,b)*points.length+Math.max(a,b),last=edgeMap.get(key);
-      if(last && Math.abs(last.dot(f.n))<.99997)addAxis(edges,points[a].clone().sub(points[b]));
-      edgeMap.set(key,f.n);
+  const normals=[],edges=[],creases=[],used=new Set();
+  firstEdge.fill(0,0,stride*stride);
+  for(let i=0;i<faces.length;i++){
+    const f=faces[i];
+    addAxis(normals,tmp.copy(f.n));
+    let a=f.i,b=f.j,opposite=f.k;
+    for(let side=0;side<3;side++){
+      used.add(a);const key=Math.min(a,b)*stride+Math.max(a,b),last=firstEdge[key]-1;
+      if(last>=0){
+        if(Math.abs(faces[Math.floor(last/stride)].n.dot(f.n))<.99997){
+          addAxis(edges,tmp.subVectors(points[a],points[b]));
+          creases.push([a,b,opposite,last%stride]);
+        }
+      }else firstEdge[key]=1+i*stride+opposite;
+      const previous=a;a=b;b=opposite;opposite=previous;
     }
   }
-  const local=Array.from(used,i=>points[i]);
-  return {local,normals,edges,points:local.map(()=>new V()),worldNormals:normals.map(()=>new V()),
+  const local=Array.from(used,i=>points[i]),world=local.map(()=>new V());
+  const lookup=new Map(Array.from(used,(i,j)=>[i,world[j]]));
+  const worldCreases=creases.map(([a,b,c,d])=>({a:lookup.get(a),b:lookup.get(b),c:lookup.get(c),d:lookup.get(d),
+    dir:new V(),in1:new V(),in2:new V()}));
+  const spans=normals.map(n=>{
+    let lo=Infinity,hi=-Infinity;
+    for(const p of local){const u=n.dot(p);lo=Math.min(lo,u);hi=Math.max(hi,u);}
+    return [lo,hi];
+  });
+  return {local,normals,edges,worldCreases,spans,worldSpans:spans.map(()=>[0,0]),points:world,worldNormals:normals.map(()=>new V()),
     worldEdges:edges.map(()=>new V()),min:new V(),max:new V(),center:new V()};
 }
 const directions=[];
@@ -107,18 +158,20 @@ for(let y=-2;y<=2;y++)for(let x=-2;x<=2;x++)for(let z=-2;z<=2;z++){
 }
 
 export function buildFragmentShape(piece,vertices,kind,across){
+  if(!vertices.length)return false;
   const verts=[],faces=[],owners=new Map(),indices=[],areas=[];
+  const first=vertices[0],key=pointKeys(first[0],first[1],first[2]);
   const massCenter=new V();let total=0;
   for(let i=0;i<vertices.length;i+=3){
     const ids=[];
     for(let j=0;j<3;j++){
-      const p=new V().fromArray(vertices[i+j]),key=pointKey(p);let id=owners.get(key);
-      if(id===undefined){id=verts.length;owners.set(key,id);verts.push(p);}
+      const p=vertices[i+j],k=key(p[0],p[1],p[2]);let id=owners.get(k);
+      if(id===undefined){id=verts.length;owners.set(k,id);verts.push(new V(p[0],p[1],p[2]));}
       ids.push(id);
     }
-    const [a,b,c]=ids.map(id=>verts[id]),area=tmp.crossVectors(tmp2.subVectors(b,a),c.clone().sub(a)).length()*.5;
+    const a=verts[ids[0]],b=verts[ids[1]],c=verts[ids[2]],area=tmp.crossVectors(tmp2.subVectors(b,a),tmp3.subVectors(c,a)).length()*.5;
     if(area<=1e-11)continue;
-    total+=area;massCenter.addScaledVector(centroid(a,b,c),area);areas.push(area);
+    total+=area;massCenter.addScaledVector(tmp.copy(a).add(b).add(c).multiplyScalar(1/3),area);areas.push(area);
     indices.push(ids);faces.push([a,b,c]);
   }
   if(!total)return false;
@@ -129,9 +182,13 @@ export function buildFragmentShape(piece,vertices,kind,across){
   const mass=Math.max(.035,total*({plastic:2.55,wood:12.0,metal:4.7}[kind]??2.55));
   const linear=mass/total;const second=[0,0,0,0,0,0];
   faces.forEach(([a,b,c],i)=>{
-    const g=[a,b,c],sum=tmp.copy(a).add(b).add(c),f=areas[i]*linear/12;
-    for(const [j,l,r] of [[0,'x','x'],[1,'y','y'],[2,'z','z'],[3,'x','y'],[4,'x','z'],[5,'y','z']])
-      second[j]+=f*(sum[l]*sum[r]+g.reduce((s,v)=>s+v[l]*v[r],0));
+    const s=tmp.copy(a).add(b).add(c),f=areas[i]*linear/12;
+    second[0]+=f*(s.x*s.x+(a.x*a.x+b.x*b.x+c.x*c.x));
+    second[1]+=f*(s.y*s.y+(a.y*a.y+b.y*b.y+c.y*c.y));
+    second[2]+=f*(s.z*s.z+(a.z*a.z+b.z*b.z+c.z*c.z));
+    second[3]+=f*(s.x*s.y+(a.x*a.y+b.x*b.y+c.x*c.y));
+    second[4]+=f*(s.x*s.z+(a.x*a.z+b.x*b.z+c.x*c.z));
+    second[5]+=f*(s.y*s.z+(a.y*a.z+b.y*b.z+c.y*c.z));
   });
   const [xx,yy,zz,xy,xz,yz]=second,eps=mass*.00008;
   const tensor=new FT.Matrix4().set(yy+zz+eps,-xy,-xz,0,-xy,xx+zz+eps,-yz,0,-xz,-yz,xx+yy+eps,0,0,0,0,1).invert();
@@ -168,13 +225,14 @@ export function buildFragmentShape(piece,vertices,kind,across){
   }
   piece.hulls=clusters.map(makeHull).filter(Boolean);
   if(!piece.hulls.length)return false;
-  piece.worldMin=new V();piece.worldMax=new V();
+  piece.worldMin=new V();piece.worldMax=new V();piece.poseAt=new V();
   piece.radius=Math.sqrt(verts.reduce((r,p)=>Math.max(r,p.lengthSq()),0));
   piece.boundMinY=min;piece.boundMaxY=max;
   return true;
 }
 
 export function poseFragment(p){
+  p.poseAt.copy(p.position);
   p.worldMin.set(Infinity,Infinity,Infinity);p.worldMax.set(-Infinity,-Infinity,-Infinity);
   for(const h of p.hulls){
     h.min.set(Infinity,Infinity,Infinity);h.max.set(-Infinity,-Infinity,-Infinity);
@@ -182,9 +240,33 @@ export function poseFragment(p){
       const w=h.points[i].copy(h.local[i]).applyQuaternion(p.q).add(p.position);
       h.min.min(w);h.max.max(w);
     }
-    for(let i=0;i<h.normals.length;i++)h.worldNormals[i].copy(h.normals[i]).applyQuaternion(p.q);
+    for(let i=0;i<h.normals.length;i++){
+      const offset=h.worldNormals[i].copy(h.normals[i]).applyQuaternion(p.q).dot(p.position);
+      h.worldSpans[i][0]=h.spans[i][0]+offset;h.worldSpans[i][1]=h.spans[i][1]+offset;
+    }
+    for(const e of h.worldCreases){
+      e.dir.subVectors(e.b,e.a).normalize();
+      e.in1.subVectors(e.c,e.a);e.in2.subVectors(e.d,e.a);
+    }
     for(let i=0;i<h.edges.length;i++)h.worldEdges[i].copy(h.edges[i]).applyQuaternion(p.q);
     h.center.addVectors(h.min,h.max).multiplyScalar(.5);
     p.worldMin.min(h.min);p.worldMax.max(h.max);
   }
+}
+
+const correction=new V();
+// The contact solver corrects position after the hulls have been rotated for
+// this substep. Their orientation and separating axes are still current.
+export function translateFragmentPose(p){
+  correction.subVectors(p.position,p.poseAt);
+  if(correction.x===0&&correction.y===0&&correction.z===0)return;
+  for(const h of p.hulls){
+    for(const v of h.points)v.add(correction);
+    for(let i=0;i<h.worldSpans.length;i++){
+      const shift=h.worldNormals[i].dot(correction);
+      h.worldSpans[i][0]+=shift;h.worldSpans[i][1]+=shift;
+    }
+    h.min.add(correction);h.max.add(correction);h.center.add(correction);
+  }
+  p.worldMin.add(correction);p.worldMax.add(correction);p.poseAt.copy(p.position);
 }

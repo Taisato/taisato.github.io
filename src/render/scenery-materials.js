@@ -1,8 +1,20 @@
 import {FT} from '../../vendor/three.js';
+import {loadAsset} from '../assets.js';
 
 // Each channel is an independent, seamless grey detail map. Hardware can
 // filter every mip independently without sampling neighbouring materials.
 const SIZE=128, TAU=2*Math.PI;
+const tileBytes=SIZE*SIZE*4;
+// This module is first imported after Open VR. Keep the generator for a
+// missing or stale asset and for authoring the lossless two-map bake.
+const bakedTiles=typeof document==='undefined'?null:await (async()=>{
+  try{
+    const response=await loadAsset('assets/grounds/materials.rgba');
+    if(!response.ok)return null;
+    const bytes=new Uint8Array(await response.arrayBuffer());
+    return bytes.length===2*tileBytes?[bytes.subarray(0,tileBytes),bytes.subarray(tileBytes)]:null;
+  }catch{return null;}
+})();
 const wrap=v=>v-Math.floor(v);
 const smooth=t=>t*t*(3-2*t);
 function lattice(cols,rows,random){
@@ -89,7 +101,7 @@ function makeTiles(){
     planes[1][i]=encode(leaf);planes[1][i+1]=encode(needles);
     planes[1][i+2]=encode(grass);planes[1][i+3]=encode(soil);
   }
-  return planes.map((data,index)=>{
+  for(const data of planes){
     // At a distance each material resolves to its authored albedo.
     for(let c=0;c<4;c++){
       let sum=0;
@@ -97,18 +109,22 @@ function makeTiles(){
       const shift=Math.round(127.5-sum/(SIZE*SIZE));
       for(let i=c;i<data.length;i+=4)data[i]=Math.max(0,Math.min(255,data[i]+shift));
     }
-    const texture=new FT.DataTexture(data,SIZE,SIZE);
-    texture.name=index?'Leaf, needles, grass and soil':'Timber, bark, zinc and stone';
-    texture.wrapS=texture.wrapT=1000; // RepeatWrapping in the bundled Three.js.
-    texture.magFilter=FT.LinearFilter;texture.minFilter=1008; // LinearMipmapLinearFilter
-    texture.generateMipmaps=true;texture.anisotropy=4;texture.needsUpdate=true;
-    return texture;
-  });
+  }
+  return planes;
+}
+
+function makeTexture(data,index){
+  const texture=new FT.DataTexture(data,SIZE,SIZE);
+  texture.name=index?'Leaf, needles, grass and soil':'Timber, bark, zinc and stone';
+  texture.wrapS=texture.wrapT=1000; // RepeatWrapping in the bundled Three.js.
+  texture.magFilter=FT.LinearFilter;texture.minFilter=1008; // LinearMipmapLinearFilter
+  texture.generateMipmaps=true;texture.anisotropy=4;texture.needsUpdate=true;
+  return texture;
 }
 
 export function getSceneryMaps(field){
   if(!field.sceneryMaps){
-    field.sceneryMaps=makeTiles();
+    field.sceneryMaps=(bakedTiles??makeTiles()).map(makeTexture);
     for(const map of field.sceneryMaps)field.textures?.add(map);
   }
   return field.sceneryMaps;

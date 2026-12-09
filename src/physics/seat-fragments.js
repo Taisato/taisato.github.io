@@ -1,5 +1,5 @@
 import {FT} from '../../vendor/three.js';
-import {poseFragment} from './fragment-shape.js';
+import {poseFragment,translateFragmentPose} from './fragment-shape.js';
 
 const V=FT.Vector3,SKIN=.0018;
 const vec=()=>new V(),zero=vec(),up=new V(0,1,0);
@@ -12,11 +12,13 @@ function castBox(a,b,r,lo,hi){
 }
 const cross=vec(),unit=vec(),move=vec(),along=vec(),entry=vec(),previous=vec();
 let enter,exit,depth,previousDepth,overlap;
-function axis(a,b,d){
+function axis(a,b,d,spanA,spanB){
   const pp=a.points,qq=b.points;
-  let amin=dot(pp[0],d),amax=amin,bmin=dot(qq[0],d),bmax=bmin;
-  for(let i=1;i<pp.length;i++){const x=dot(pp[i],d);if(x<amin)amin=x;if(x>amax)amax=x;}
-  for(let i=1;i<qq.length;i++){const x=dot(qq[i],d);if(x<bmin)bmin=x;if(x>bmax)bmax=x;}
+  let amin,amax,bmin,bmax;
+  if(spanA){amin=spanA[0];amax=spanA[1];}
+  else{amin=amax=dot(pp[0],d);for(let i=1;i<pp.length;i++){const x=dot(pp[i],d);if(x<amin)amin=x;if(x>amax)amax=x;}}
+  if(spanB){bmin=spanB[0];bmax=spanB[1];}
+  else{bmin=bmax=dot(qq[0],d);for(let i=1;i<qq.length;i++){const x=dot(qq[i],d);if(x<bmin)bmin=x;if(x>bmax)bmax=x;}}
   const pos=bmax-amin,neg=amax-bmin,speed=dot(move,d);
   if(pos+speed<previousDepth){previousDepth=pos+speed;previous.copy(d);}
   if(neg-speed<previousDepth){previousDepth=neg-speed;previous.copy(d).negate();}
@@ -30,13 +32,49 @@ function axis(a,b,d){
   exit=Math.min(exit,Math.max(t0,t1));
   return enter<=exit&&exit>=0&&enter<=1;
 }
+const difference=vec();
+// A hull edge and a triangle edge contribute a separating plane only
+// when they support opposite sides along their cross product (a face of
+// the Minkowski difference). Then the two edge endpoints already give the
+// exact support distances. This avoids projecting every vertex on every
+// edge pair, especially where a shard meets the triangulated torn surface.
+function triangleEdges(hull,tri){
+  for(const e of hull.worldCreases){
+    for(let i=0;i<3;i++){
+      const p=tri.points[i];
+      cross.crossVectors(e.dir,tri.worldEdges[i]);
+      const len=cross.lengthSq();
+      if(len<1e-10)continue;
+      const opposite=tri.points[(i+2)%3];
+      if(difference.subVectors(opposite,p).dot(cross)>0)cross.negate();
+      if(e.in1.dot(cross)<-1e-10||e.in2.dot(cross)<-1e-10)continue;
+      unit.copy(cross).multiplyScalar(1/Math.sqrt(len));
+      const pos=unit.dot(difference.subVectors(p,e.a)),speed=dot(move,unit);
+      if(pos+speed<previousDepth){previousDepth=pos+speed;previous.copy(unit);}
+      if(pos<depth){depth=pos;along.copy(unit);}
+      if(pos< -SKIN)overlap=false;
+      if(Math.abs(speed)<1e-10){
+        if(pos< -SKIN)return false;
+      }else{
+        const time=1+(pos+SKIN)/speed;
+        if(speed<0){
+          if(time>enter){enter=time;entry.copy(unit);}
+        }else exit=Math.min(exit,time);
+        if(enter>exit||exit<0||enter>1)return false;
+      }
+    }
+  }
+  return true;
+}
 // Continuous linear separating-axis test. The additional angular substeps keep
 // the swept chord of a rotating edge below the contact skin.
 function collide(a,b,da,db){
   move.subVectors(da,db);enter=-Infinity;exit=Infinity;depth=Infinity;previousDepth=Infinity;overlap=true;
-  for(const n of b.worldNormals)if(!axis(a,b,n))return false;
-  for(const n of a.worldNormals)if(!axis(a,b,n))return false;
-  for(const e of a.worldEdges)for(const f of b.worldEdges){
+  for(let i=0;i<b.worldNormals.length;i++)if(!axis(a,b,b.worldNormals[i],null,b.worldSpans[i]))return false;
+  for(let i=0;i<a.worldNormals.length;i++)if(!axis(a,b,a.worldNormals[i],a.worldSpans[i],null))return false;
+  if(b===tri){
+    if(!triangleEdges(a,b))return false;
+  }else for(const e of a.worldEdges)for(const f of b.worldEdges){
     cross.crossVectors(e,f);const len=cross.lengthSq();if(len<1e-10)continue;
     unit.copy(cross).multiplyScalar(1/Math.sqrt(len));if(!axis(a,b,unit))return false;
   }
@@ -101,12 +139,13 @@ function manifold(a,b,n,add){
   if(!count)emit(x,y);
 }
 
-const tri={points:[null,null,null],worldNormals:[vec()],worldEdges:[vec(),vec(),vec()],min:vec(),max:vec()};
+const tri={points:[null,null,null],worldNormals:[vec()],worldSpans:[[0,0]],worldEdges:[vec(),vec(),vec()],min:vec(),max:vec()};
 function triangle(a,b,c){
   tri.points[0]=a;tri.points[1]=b;tri.points[2]=c;
   const e=tri.worldEdges;e[0].subVectors(b,a);e[1].subVectors(c,b);e[2].subVectors(a,c);
   const n=tri.worldNormals[0].crossVectors(e[0],e[1]);if(n.lengthSq()<1e-12)return false;
-  n.normalize();for(const d of e)d.normalize();
+  n.normalize();tri.worldSpans[0][0]=tri.worldSpans[0][1]=n.dot(a);
+  for(const d of e)d.normalize();
   tri.min.copy(a).min(b).min(c);tri.max.copy(a).max(b).max(c);return true;
 }
 const temp=vec(),torque=vec(),av=vec(),bv=vec(),rel=vec(),imp=vec(),tangent=vec(),axisStep=vec();
@@ -309,7 +348,7 @@ export class FragmentSolver{
       for(const b of bodies)if(b.awake){
         if(b.supported&&b.vel.lengthSq()<.025&&b.spin.lengthSq()<.65)b.quiet+=h;else b.quiet=0;
         if(b.quiet>.42){b.awake=false;this.owner.moving--;b.vel.set(0,0,0);b.spin.set(0,0,0);}
-        poseFragment(b);sync(b);
+        translateFragmentPose(b);sync(b);
       }
     }
   }

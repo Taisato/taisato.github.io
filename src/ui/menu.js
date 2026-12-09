@@ -8,6 +8,7 @@ import {PROGRESS_ACTIONS,PRACTICE_OBSTACLES,obstacleCountLabel,obstacleStatus,tr
 import {SOUNDTRACK_TRACKS} from '../music/soundtrack.js';
 import {CareerMenu} from './career-menu.js';
 import {RunRecap} from './run-recap.js';
+import {panelUpdates} from './panel-updates.js';
 import {homePanel,homeButton,pitchWordmark,setMenuGraphics} from './menu-art.js';
 
 function eyeDimensions(width,height,rightWidth,rightHeight){
@@ -35,6 +36,7 @@ class FootballInterface {
   this.canvas=document.createElement('canvas');this.canvas.width=960;this.canvas.height=660;this.ctx=this.canvas.getContext('2d');this.texture=new FT.CanvasTexture(this.canvas);
   this.texture.colorSpace=FT.SRGBColorSpace;this.texture.generateMipmaps=false;this.texture.minFilter=FT.LinearFilter;this.width=1.32;this.height=.9075;
   this.root=new FT.Mesh(new FT.PlaneGeometry(this.width,this.height),createOpticalMaterial(this.texture,{strength:.5}));this.root.visible=false;this.root.frustumCulled=false;this.root.renderOrder=90;scene.add(this.root);
+  this.uploadArea=panelUpdates(this.root,this.texture);
   // Keep pointer layers in the same transparent queue as the panels. An
   // opaque marker is drawn before every transparent panel, regardless of order.
   this.reticle=new FT.Mesh(new FT.SphereGeometry(.011,16,10),createInterfaceMaterial({color:UI.ink,toneMapped:false}));this.reticle.renderOrder=210;this.reticle.frustumCulled=false;this.reticle.visible=false;this.reticle.name='Menu pointer rim';scene.add(this.reticle);
@@ -129,7 +131,7 @@ class FootballInterface {
  }
  updateRunRecap(dt,onTick){
   if(this.page!=='recap'||!this.recap.advance(dt,onTick))return;
-  if(this.visible){this.recap.drawWheel(this.ctx);this.texture.needsUpdate=true;}
+  if(this.visible){this.recap.drawWheel(this.ctx);this.uploadArea(...this.recap.wheelBounds);}
   this.recap.paintDOMWheel();
  }
  setProgression(highScore,trees,unseenIds,rares){

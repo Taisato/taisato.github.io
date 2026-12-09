@@ -4,9 +4,10 @@ import {SeatContacts,BOOT_IMPACT_MATERIALS} from './seat-contacts.js';
 const CELL_SIZE=3;
 const WALKABLE_Y=.70;
 const EPS=1e-8;
+const EDGE_EPS=1e-7;
 // Adjacent deck sections store their vertices as float32. At a T-junction
 // their independently rounded edges can leave a few micrometres between them.
-const FLOOR_EDGE_SLOP_SQ=.00002**2;
+const FLOOR_EDGE_SLOP=.00002, FLOOR_EDGE_SLOP_SQ=FLOOR_EDGE_SLOP**2;
 const KINDS=['earth','wood','foliage','stone','metal','structure','wire'];
 const FOLIAGE=KINDS.indexOf('foliage');
 const WIRE=KINDS.indexOf('wire');
@@ -15,7 +16,7 @@ const BALL_ONLY=1, WALK_ONLY=2;
 // Each grid cell references the original indexed triangles. A shot in the
 // playing area normally visits one empty cell, regardless of scenery density.
 export class SurroundingCollisions {
-  constructor(ground) {
+  constructor(ground,patchBounds=null,prepared=null) {
     this.parts=[];
     const replacements=[];
     let count=0,xmin=Infinity,xmax=-Infinity,zmin=Infinity,zmax=-Infinity;
@@ -30,7 +31,7 @@ export class SurroundingCollisions {
         replacements.push({first:count+deck.first,end:count+deck.end,position:deck.position});
       }
       count+=n;
-      for(let i=0;i<p.count;i++){
+      if(!prepared)for(let i=0;i<p.count;i++){
         xmin=Math.min(xmin,p.getX(i));xmax=Math.max(xmax,p.getX(i));
         zmin=Math.min(zmin,p.getZ(i));zmax=Math.max(zmax,p.getZ(i));
       }
@@ -41,26 +42,31 @@ export class SurroundingCollisions {
       this.parts.push({p,source,first:count,end:count+p.count/3,ranges:[],terrain:0,wire:false});
       count+=p.count/3;
     }
-    if(replacements.length){
-      this.exclusiveTo=new Uint8Array(count);
-      this.exclusiveTo.fill(WALK_ONLY,physicalCount);
-      for(const {first,end} of replacements)this.exclusiveTo.fill(BALL_ONLY,first,end);
+    if(prepared){
+      for(const key of ['x0','z0','width','height','planes','exclusiveTo','kinds','indices','cellOffsets'])
+        this[key]=prepared[key];
+    }else{
+      if(replacements.length){
+        this.exclusiveTo=new Uint8Array(count);
+        this.exclusiveTo.fill(WALK_ONLY,physicalCount);
+        for(const {first,end} of replacements)this.exclusiveTo.fill(BALL_ONLY,first,end);
+      }
+      this.x0=Math.floor(xmin/CELL_SIZE);this.z0=Math.floor(zmin/CELL_SIZE);
+      this.width=Math.floor(xmax/CELL_SIZE)-this.x0+1;
+      this.height=Math.floor(zmax/CELL_SIZE)-this.z0+1;
+      this.planes=new Float32Array(count*6); // unit normal, plane offset, y bounds
+      this.kinds=new Uint8Array(count);
     }
-    this.x0=Math.floor(xmin/CELL_SIZE);this.z0=Math.floor(zmin/CELL_SIZE);
-    this.width=Math.floor(xmax/CELL_SIZE)-this.x0+1;
-    this.height=Math.floor(zmax/CELL_SIZE)-this.z0+1;
     this.visited=new Uint32Array(count);this.stamp=0;
-    this.planes=new Float32Array(count*6); // unit normal, plane offset, y bounds
-    this.kinds=new Uint8Array(count);
     this.A=new FT.Vector3();this.B=new FT.Vector3();this.C=new FT.Vector3();
     this.edge=new FT.Vector3();this.offset=new FT.Vector3();this.cross=new FT.Vector3();
     this.n=new FT.Vector3();this.point=new FT.Vector3();this.delta=new FT.Vector3();
     this.hit={t:0,depth:0,normal:new FT.Vector3(),material:'earth',triangle:-1};
-    this.seatContacts=this.parts.some(part=>part.seats?.length||part.sounds?.some(s=>BOOT_IMPACT_MATERIALS.has(s.kind)))?new SeatContacts(this):null;
-    this._buildGrid(count);
+    this.seatContacts=this.parts.some(part=>part.seats?.length||part.sounds?.some(s=>BOOT_IMPACT_MATERIALS.has(s.kind)))?new SeatContacts(this,prepared?.contacts):null;
+    if(!prepared)this._buildGrid(count,patchBounds);
   }
 
-  _buildGrid(count){
+  _buildGrid(count,patchBounds){
     const cells=new Array(this.width*this.height),floorTypes=new Uint8Array(count);
     let referenceCount=0;
     for(const part of this.parts){
@@ -75,15 +81,28 @@ export class SurroundingCollisions {
         this._vertices(id,part);
         const {A,B,C,n}=this;
         n.crossVectors(this.edge.subVectors(B,A),this.offset.subVectors(C,A));
-        if(n.lengthSq()<1e-16)continue;
+        const areaSq=n.lengthSq();
+        if(areaSq<1e-16)continue;
         n.normalize();
         const j=id*6,planes=this.planes;
         planes[j]=n.x;planes[j+1]=n.y;planes[j+2]=n.z;planes[j+3]=-n.dot(A);
         planes[j+4]=Math.min(A.y,B.y,C.y);planes[j+5]=Math.max(A.y,B.y,C.y);
-        const l=this._x(Math.min(A.x,B.x,C.x)),r=this._x(Math.max(A.x,B.x,C.x));
-        const f=this._z(Math.min(A.z,B.z,C.z)),b=this._z(Math.max(A.z,B.z,C.z));
+        const xmin=Math.min(A.x,B.x,C.x),xmax=Math.max(A.x,B.x,C.x);
+        const zmin=Math.min(A.z,B.z,C.z),zmax=Math.max(A.z,B.z,C.z);
+        const l=this._x(xmin),r=this._x(xmax),f=this._z(zmin),b=this._z(zmax);
         const surface=this.kinds[id];
         const walkable=surface!==FOLIAGE&&surface!==WIRE&&planes[j+1]>=WALKABLE_Y;
+        if(patchBounds){
+          const dx=xmax-xmin,dy=planes[j+5]-planes[j+4],dz=zmax-zmin;
+          // Edge tests accept points just beyond a triangle. Two barycentric
+          // weights can be negative, particularly on very narrow split faces.
+          const tolerance=walkable?Math.max(EDGE_EPS,FLOOR_EDGE_SLOP*(dx+dy+dz)):EDGE_EPS;
+          const expansion=2*tolerance/Math.sqrt(areaSq);
+          const {min,max}=patchBounds;
+          min.x=Math.min(min.x,xmin-dx*expansion);max.x=Math.max(max.x,xmax+dx*expansion);
+          min.y=Math.min(min.y,planes[j+4]-dy*expansion);max.y=Math.max(max.y,planes[j+5]+dy*expansion);
+          min.z=Math.min(min.z,zmin-dz*expansion);max.z=Math.max(max.z,zmax+dz*expansion);
+        }
         const floorType=walkable?(surface===0?2:1):0;
         floorTypes[id]=floorType;
         const cellCount=(r-l+1)*(b-f+1);
@@ -143,7 +162,7 @@ export class SurroundingCollisions {
 
   _withinEdge(a,b,p,n,slopSq) {
     const side=this.cross.crossVectors(this.edge.subVectors(b,a),this.offset.subVectors(p,a)).dot(n);
-    return side>=-1e-7||(slopSq>0&&side*side<=slopSq*this.edge.lengthSq());
+    return side>=-EDGE_EPS||(slopSq>0&&side*side<=slopSq*this.edge.lengthSq());
   }
   _inside(p,n,slopSq=0){
     return this._withinEdge(this.A,this.B,p,n,slopSq)&&this._withinEdge(this.B,this.C,p,n,slopSq)&&this._withinEdge(this.C,this.A,p,n,slopSq);
@@ -182,6 +201,7 @@ export class SurroundingCollisions {
       if(patches)for(const patch of patches){
         if(patch.stamp===stamp||patch.use==='walk')continue;
         patch.stamp=stamp;
+        if(patch.max.x<min.x||patch.min.x>max.x||patch.max.y<min.y||patch.min.y>max.y||patch.max.z<min.z||patch.min.z>max.z)continue;
         patch.grid.forEachSolidTriangle(min,max,visit,patch);
       }
     }
@@ -272,7 +292,7 @@ export class SurroundingCollisions {
         this._edgeContact(id,start,delta,radius,C,A);
       }
     }
-    if(this.seatContacts?.patchCells.size)this.seatContacts.sweep(l,r,f,b,start,end,radius,wallsOnly,forPlayer);
+    if(this.seatContacts?.patchCells.size)this.seatContacts.sweep(l,r,f,b,start,end,radius,wallsOnly,forPlayer,minX,maxX,low,high,minZ,maxZ);
     if(this.hit.t===Infinity)return null;
     this.hit.soundMaterial=forPlayer?null:this._soundAt(this.hit.triangle);
     return this.hit;

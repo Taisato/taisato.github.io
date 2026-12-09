@@ -6,6 +6,10 @@ import { FB } from "../config.js";
 class FootballGoalNets {
   constructor() {
     const weave=this._makeWeave();
+    // Both goals share the same fixed weave and timestep. Store the five
+    // coefficients next to one another for the forward and backward sweeps.
+    this.projection=new Float64Array(weave.linkType.length*5);
+    this._setProjectionStep(weave,FB.fixedStep);
     this.goals=[this._makeGoal(-1,weave),this._makeGoal(1,weave)];
     this.feet=[];this.footCount=0;this.dt=FB.fixedStep;this.time=0;this.tearSpeed=36;
     this._normal=new FT.Vector3();this._surface=new FT.Vector3();this._point=new FT.Vector3();
@@ -97,7 +101,7 @@ class FootballGoalNets {
       endpoints[i*2]=a*3;endpoints[i*2+1]=b*3;restSquared[i]=links[k+2]*links[k+2];
       const wa=mass[a],wb=mass[b],compliance=links[k+3];
       let type=types.findIndex(t=>t.wa===wa&&t.wb===wb&&t.compliance===compliance);
-      if(type===-1){type=types.length;types.push({wa,wb,compliance,alpha:0,denominator:0});}
+      if(type===-1){type=types.length;types.push({wa,wb,compliance});}
       linkType[i]=type;
     }
     return {half,top,rest:new Float32Array(nodes),panels,inverseMass:mass,types,
@@ -122,7 +126,7 @@ class FootballGoalNets {
     });
     const positions=relaxed.slice(),previous=relaxed.slice(),nodeCount=weave.inverseMass.length;
     const triangleCount=weave.indices.length/3,linkCount=weave.linkType.length;
-    return{...weave,sign,end:sign,rest,panels,types:weave.types.map(type=>({...type})),
+    return{...weave,sign,end:sign,rest,panels,
       relaxed,relaxedDisplacement,positions,current:positions,previous,renderPrevious:previous,
       velocity:new Float32Array(rest.length),normalPositions:new Float32Array(rest.length),normals:new Float32Array(rest.length),
       normalValid:new Uint8Array(nodeCount).fill(1),lambda:new Float32Array(linkCount),
@@ -189,10 +193,20 @@ class FootballGoalNets {
     }
     this._freshContact=false;
   }
+  _setProjectionStep(net,h){
+    if(h===this.projectionStep)return;
+    this.projectionStep=h;
+    const invH2=1/(h*h),coeff=this.projection;
+    for(let i=0;i<net.linkType.length;i++){
+      const type=net.types[net.linkType[i]],j=i*5;
+      coeff[j]=net.constraints[i*4+2];coeff[j+1]=type.wa;coeff[j+2]=type.wb;
+      coeff[j+3]=type.compliance*invH2;coeff[j+4]=type.wa+type.wb+coeff[j+3];
+    }
+  }
   _advance(net,h) {
     // The solver and visual interpolation both start from these same particles.
     // A sleeping net already has matching snapshots from reset or its last step.
-    const p=net.positions,r=net.rest,v=net.velocity,w=net.inverseMass,start=net.previous,c=net.constraints;
+    const p=net.positions,r=net.rest,v=net.velocity,w=net.inverseMass,start=net.previous;
     start.set(p);const damping=Math.exp(-3.5*h),spring=16*h,sqrt=Math.sqrt;
     for(let i=0;i<w.length;i++){
       const j=i*3;if(!w[i]){p[j]=r[j];p[j+1]=r[j+1];p[j+2]=r[j+2];v[j]=v[j+1]=v[j+2]=0;continue;}
@@ -203,25 +217,41 @@ class FootballGoalNets {
       }else{v[j]=(v[j]+(r[j]-p[j])*spring)*damping;v[j+1]=(v[j+1]+((r[j+1]-p[j+1])*26-9.81)*h)*damping;v[j+2]=(v[j+2]+(r[j+2]-p[j+2])*spring)*damping;}
       p[j]+=v[j]*h;p[j+1]+=v[j+1]*h;p[j+2]+=v[j+2]*h;
     }
-    const {lambda,endpoints,restSquared,linkType,types,constraintActive}=net,count=lambda.length;
-    lambda.fill(0);const invH2=1/(h*h);
-    for(const type of types){type.alpha=type.compliance*invH2;type.denominator=type.wa+type.wb+type.alpha;}
-    for(let pass=0;pass<2;pass++){
-      const direction=pass===0?1:-1, stop=pass===0?count:-1;
-      for(let i=pass===0?0:count-1;i!==stop;i+=direction){
-        if(!constraintActive[i])continue;
-        const ai=endpoints[i*2],bi=endpoints[i*2+1],ax=p[ai],ay=p[ai+1],az=p[ai+2],bx=p[bi],by=p[bi+1],bz=p[bi+2];
-        const dx=bx-ax,dy=by-ay,dz=bz-az,lengthSq=dx*dx+dy*dy+dz*dz;
-        // Cord resists extension; a loose span folds instead of pushing apart
-        // like a compressed spring. Soft bending links keep the fold coherent.
-        if(lengthSq<=restSquared[i])continue;
-        const type=types[linkType[i]],wa=type.wa,wb=type.wb;if(wa+wb===0)continue;
-        const restLength=c[i*4+2],length=sqrt(lengthSq);if(length<=restLength||length<1e-7)continue;
-        const change=(-(length-restLength)-type.alpha*lambda[i])/type.denominator;lambda[i]+=change;
-        const scale=change/length;
-        p[ai]=ax-wa*dx*scale;p[ai+1]=ay-wa*dy*scale;p[ai+2]=az-wa*dz*scale;
-        p[bi]=bx+wb*dx*scale;p[bi+1]=by+wb*dy*scale;p[bi+2]=bz+wb*dz*scale;
-      }
+    this._setProjectionStep(net,h);
+    const {lambda,endpoints,restSquared,constraintActive}=net,count=lambda.length,coeff=this.projection;
+    lambda.fill(0);
+    // The first sweep starts with zero multipliers. Keep the two hot loops
+    // straight-line so each can specialize its indexed reads on mobile V8.
+    for(let i=0;i<count;i++){
+      if(!constraintActive[i])continue;
+      const ai=endpoints[i*2],bi=endpoints[i*2+1],ax=p[ai],ay=p[ai+1],az=p[ai+2],bx=p[bi],by=p[bi+1],bz=p[bi+2];
+      const dx=bx-ax,dy=by-ay,dz=bz-az,lengthSq=dx*dx+dy*dy+dz*dz;
+      // Slack cord folds and carries no compression.
+      if(lengthSq<=restSquared[i])continue;
+      const j=i*5,wa=coeff[j+1],wb=coeff[j+2];
+      if(wa+wb===0)continue;
+      const restLength=coeff[j],length=sqrt(lengthSq);
+      if(length<=restLength||length<1e-7)continue;
+      const change=-(length-restLength)/coeff[j+4];
+      lambda[i]=change;
+      const scale=change/length;
+      p[ai]=ax-wa*dx*scale;p[ai+1]=ay-wa*dy*scale;p[ai+2]=az-wa*dz*scale;
+      p[bi]=bx+wb*dx*scale;p[bi+1]=by+wb*dy*scale;p[bi+2]=bz+wb*dz*scale;
+    }
+    for(let i=count-1;i>=0;i--){
+      if(!constraintActive[i])continue;
+      const ai=endpoints[i*2],bi=endpoints[i*2+1],ax=p[ai],ay=p[ai+1],az=p[ai+2],bx=p[bi],by=p[bi+1],bz=p[bi+2];
+      const dx=bx-ax,dy=by-ay,dz=bz-az,lengthSq=dx*dx+dy*dy+dz*dz;
+      if(lengthSq<=restSquared[i])continue;
+      const j=i*5,wa=coeff[j+1],wb=coeff[j+2];
+      if(wa+wb===0)continue;
+      const restLength=coeff[j],length=sqrt(lengthSq);
+      if(length<=restLength||length<1e-7)continue;
+      const change=(-(length-restLength)-coeff[j+3]*lambda[i])/coeff[j+4];
+      lambda[i]+=change;
+      const scale=change/length;
+      p[ai]=ax-wa*dx*scale;p[ai+1]=ay-wa*dy*scale;p[ai+2]=az-wa*dz*scale;
+      p[bi]=bx+wb*dx*scale;p[bi+1]=by+wb*dy*scale;p[bi+2]=bz+wb*dz*scale;
     }
     let maxDisplacementSquared=0;
     for(let i=0;i<w.length;i++){

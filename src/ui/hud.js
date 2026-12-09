@@ -1,6 +1,7 @@
 import { FT } from '../../vendor/three.js';
 import {UI,shape,label,tracked,heart,touch} from './theme.js';
 import {createOpticalMaterial} from '../render/optics.js';
+import {panelUpdates} from './panel-updates.js';
 import {HUD_HEIGHT,normalizeHUDHeight} from '../settings.js';
 import {BASE_GAME_GOALS} from '../config.js';
 const HUD_STRIP_PIXELS=132;
@@ -164,6 +165,7 @@ class FootballHUD{
   this.canvas=document.createElement('canvas');this.canvas.width=900;this.canvas.height=250;this.context=this.canvas.getContext('2d');this.texture=new FT.CanvasTexture(this.canvas);this.texture.colorSpace=FT.SRGBColorSpace;this.texture.generateMipmaps=false;this.texture.minFilter=FT.LinearFilter;
   this.textRegions=Array.from({length:5},()=>new FT.Vector4(2,2,-1,-1));
   this.mesh=new FT.Mesh(new FT.PlaneGeometry(.9,.25),createOpticalMaterial(this.texture,{strength:.25,textRegions:this.textRegions}));this.mesh.position.set(0,0,-1.7);this.mesh.renderOrder=170;this.mesh.frustumCulled=false;this.mesh.visible=false;camera.add(this.mesh);this.camera=camera;
+  this.uploadArea=panelUpdates(this.mesh,this.texture);
   this.desktopCanvas=document.querySelector('#desktop-hud');this.desktopContext=this.desktopCanvas?.getContext?.('2d');if(this.desktopCanvas){this.desktopCanvas.width=900;this.desktopCanvas.height=250;this.desktopCanvas.hidden=true;}this.key='';
   this.meter=new GoalMeter();this.unlockQueue=[];this.unlockName='';this.unlockSeconds=0;this.windNoticeSeconds=0;
   this.foulCount=0;this.foulSeconds=0;
@@ -253,15 +255,16 @@ class FootballHUD{
    const x=SCORE_CENTER-SCORE_MAX_WIDTH/2-2,y=63,w=SCORE_MAX_WIDTH+4,h=60;
    this.context.clearRect(x,y,w,h);this.context.fillStyle=HUD_FILL;this.context.fillRect(x,y,w,h);
    drawScore(this.context,meter.position,snapshot.practice,900,250,this.textRegions);
-   if(this.desktopContext){this.desktopContext.clearRect(x,y,w,h);this.desktopContext.drawImage(this.canvas,x,y,w,h,x,y,w,h);}
+   if(desktop&&this.desktopContext){this.desktopContext.clearRect(x,y,w,h);this.desktopContext.drawImage(this.canvas,x,y,w,h,x,y,w,h);}
+   this.uploadArea(x,y,w,h);
   }else{
    this.key=key;
    drawHUD(this.context,snapshot,900,250,this.textRegions,meter.position,unlockName,windNotice,foul);
-   if(this.desktopContext){this.desktopContext.clearRect(0,0,900,250);this.desktopContext.drawImage(this.canvas,0,0);}
+   if(desktop&&this.desktopContext){this.desktopContext.clearRect(0,0,900,250);this.desktopContext.drawImage(this.canvas,0,0);}
    const notice=windNotice?', '+WIND_NOTICE:unlockName?', You have unlocked '+unlockName:foul?', '+foul.title+'. '+foul.detail:'';
    this.desktopCanvas?.setAttribute('aria-label',`${snapshot.practice?DEMO_LABEL+', ':''}${score} goals, ${touches} of ${maxTouches} touches, ${lives} of ${maxLives} lives${notice}`);
+   this.texture.needsUpdate=true;
   }
-  this.texture.needsUpdate=true;
  }
  hide(){
   this.mesh.visible=false;if(this.desktopCanvas&&!this.desktopCanvas.hidden)this.desktopCanvas.hidden=true;

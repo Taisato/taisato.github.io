@@ -126,6 +126,45 @@ float pitchPaintCoverage(vec2 point) {
   }
   return coverage;
 }
+
+// Resolve line coverage before taking either lighting path so derivatives
+// across chalk edges use the same neighbouring fragments.
+vec3 lightTurf(vec3 turf, float bakedLight, float paint) {
+  if (bakedLight >= .86 && vPitchPoint.y <= -${FB.halfwayFadeMetres.toFixed(1)} &&
+      all(lessThanEqual(abs(vPitchPoint), uPitchExtent)) && uTrainingLamp == 0.0) {
+    return mix(turf * uPitchFlood, uPitchPaint * uPitchFlood, paint);
+  }
+  vec2 runoff = abs(vPitchPoint) - uPitchExtent;
+  float distanceOutside = max(runoff.x, runoff.y);
+  float skyLight = (1.0 - smoothstep(.04, .86, bakedLight)) * (1.0 - smoothstep(26.0, 82.0, distanceOutside));
+  vec3 grass = turf / bakedLight;
+  vec3 reflection = mix(grass, vec3(dot(grass, vec3(.2126, .7152, .0722))), .78);
+  vec3 litGrass = turf * uPitchFlood + reflection * uPitchAmbient * skyLight;
+  // Extend the same soft sky fill beneath traversable scenery, then let
+  // the far field recede into its usual horizon.
+  litGrass += uGroundPresent * grass * (.12 + .5*uPitchAmbient) * skyLight;
+  if (uGroundPresent < .5 && abs(vPitchPoint.x - (${OPEN_OAK.x.toFixed(1)})) < 5.0) {
+    // A soft offset crown and a tighter contact shadow keep the roots
+    // seated in the same turf, without another draw or a shadow map.
+    vec2 root = vPitchPoint - vec2(${OPEN_OAK.x.toFixed(1)}, ${OPEN_OAK.z.toFixed(1)});
+    vec2 crown = (root - vec2(0.65,0.8)) * vec2(.26,.177);
+    float shade = max(0.0,1.0-dot(crown,crown));
+    float contact = max(0.0,1.0-dot(root,root)*.36);
+    litGrass *= 1.0 - .29*shade*shade - .20*contact*contact;
+  }
+  if (uTrainingLamp > 0.0) {
+    // The west-side mast throws a warm pool towards the touchline.
+    // Keep the mowing stripes and grass grain visible through the pool.
+    vec2 beam = (vPitchPoint - vec2(-35.6, -47.0)) * vec2(0.10, 0.13);
+    float spill = max(0.0, 1.0 - dot(beam, beam));
+    litGrass += (turf + vec3(0.014,0.008,0.002)) * vec3(0.95,0.43,0.10) * (spill * spill * uTrainingLamp);
+  }
+  litGrass = mix(litGrass, uPitchHorizon, smoothstep(18.0, 62.0, distanceOutside));
+  vec3 painted = mix(litGrass, uPitchPaint * uPitchFlood, paint);
+  // Apply after the paint so the centre circle and touchlines fade with the grass.
+  float halfLight = 1.0 - smoothstep(-${FB.halfwayFadeMetres.toFixed(1)}, 0.0, vPitchPoint.y);
+  return mix(uPitchHorizon, painted, halfLight);
+}
 `;
 
 function applyPitchPaint(material,runoffMap) {
@@ -173,36 +212,7 @@ function applyPitchPaint(material,runoffMap) {
       #else
         float bakedLight = 1.0;
       #endif
-      vec2 runoff = abs(vPitchPoint) - uPitchExtent;
-      float distanceOutside = max(runoff.x, runoff.y);
-      float skyLight = (1.0 - smoothstep(.04, .86, bakedLight)) * (1.0 - smoothstep(26.0, 82.0, distanceOutside));
-      vec3 grass = diffuseColor.rgb / bakedLight;
-      vec3 reflection = mix(grass, vec3(dot(grass, vec3(.2126, .7152, .0722))), .78);
-      vec3 litGrass = diffuseColor.rgb * uPitchFlood + reflection * uPitchAmbient * skyLight;
-      // Extend the same soft sky fill beneath traversable scenery, then let
-      // the far field recede into its usual horizon.
-      litGrass += uGroundPresent * grass * (.12 + .5*uPitchAmbient) * skyLight;
-      if (uGroundPresent < .5 && abs(vPitchPoint.x - (${OPEN_OAK.x.toFixed(1)})) < 5.0) {
-        // A soft offset crown and a tighter contact shadow keep the roots
-        // seated in the same turf, without another draw or a shadow map.
-        vec2 root = vPitchPoint - vec2(${OPEN_OAK.x.toFixed(1)}, ${OPEN_OAK.z.toFixed(1)});
-        vec2 crown = (root - vec2(0.65,0.8)) * vec2(.26,.177);
-        float shade = max(0.0,1.0-dot(crown,crown));
-        float contact = max(0.0,1.0-dot(root,root)*.36);
-        litGrass *= 1.0 - .29*shade*shade - .20*contact*contact;
-      }
-      if (uTrainingLamp > 0.0) {
-        // The west-side mast throws a warm pool towards the touchline.
-        // Keep the mowing stripes and grass grain visible through the pool.
-        vec2 beam = (vPitchPoint - vec2(-35.6, -47.0)) * vec2(0.10, 0.13);
-        float spill = max(0.0, 1.0 - dot(beam, beam));
-        litGrass += (diffuseColor.rgb + vec3(0.014,0.008,0.002)) * vec3(0.95,0.43,0.10) * (spill * spill * uTrainingLamp);
-      }
-      litGrass = mix(litGrass, uPitchHorizon, smoothstep(18.0, 62.0, distanceOutside));
-      vec3 painted = mix(litGrass, uPitchPaint * uPitchFlood, pitchPaintCoverage(vPitchPoint));
-      // Apply after the paint so the centre circle and touchlines fade with the grass.
-      float halfLight = 1.0 - smoothstep(-${FB.halfwayFadeMetres.toFixed(1)}, 0.0, vPitchPoint.y);
-      diffuseColor.rgb = mix(uPitchHorizon, painted, halfLight);
+      diffuseColor.rgb = lightTurf(diffuseColor.rgb, bakedLight, pitchPaintCoverage(vPitchPoint));
     `);
   };
   material.customProgramCacheKey=()=> 'football-half-pitch-paint-lighting';

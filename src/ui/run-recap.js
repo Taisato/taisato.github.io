@@ -24,6 +24,9 @@ function abilityRow(pick){
 class RunRecap {
   constructor(){
     this.meter=new GoalMeter();
+    // The drum spans at most 236 by 56 canvas pixels before scaling.
+    const halfWidth=Math.ceil(118*GOAL_WHEEL.scale)+1, halfHeight=Math.ceil(28*GOAL_WHEEL.scale)+1;
+    this.wheelBounds=[GOAL_WHEEL.x-halfWidth,GOAL_WHEEL.y-halfHeight,2*halfWidth,2*halfHeight];
     this.pages={levels:0,abilities:0};
     this.report=null;
     this.highScore=0;

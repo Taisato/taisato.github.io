@@ -8,9 +8,9 @@ export const BOOT_IMPACT_MATERIALS=new Set(['wood','plastic','metal','stand-meta
 // Only altered seat shells acquire their own collision patch. The ordinary
 // stadium grid remains immutable and retains the original triangle identifiers.
 export class SeatContacts {
-  constructor(grid){
+  constructor(grid,cells=null){
     this.grid=grid;
-    this.cellsWithContacts=new Uint8Array(grid.width*grid.height);
+    this.cellsWithContacts=cells??new Uint8Array(grid.width*grid.height);
     this.patchCells=new Map();
     this.patches=new Map();
     this.rows=new Map();
@@ -127,8 +127,10 @@ export class SeatContacts {
     if(!positions.length)return;
     const geometry={attributes:{position:new FT.BufferAttribute(positions,3)},
       userData:{surfaceRanges:[{first:0,kind}]}};
-    const grid=new SurroundingCollisions({geometry,userData:{},children:[]});
-    const patch={id,use,kind,grid,cells:[],stamp:0};
+    const patch={id,use,kind,min:new V(Infinity,Infinity,Infinity),max:new V(-Infinity,-Infinity,-Infinity),cells:[],stamp:0};
+    const grid=patch.grid=new SurroundingCollisions({geometry,userData:{},children:[]},patch);
+    // Include float32 plane rounding at the stadium's world coordinates.
+    patch.min.subScalar(.0001);patch.max.addScalar(.0001);
     const parent=this.grid;
     for(let iz=0;iz<grid.height;iz++)for(let ix=0;ix<grid.width;ix++){
       const x=ix+grid.x0-parent.x0,z=iz+grid.z0-parent.z0;
@@ -145,12 +147,13 @@ export class SeatContacts {
     if(!patches)return height;
     for(const patch of patches){
       if(patch.use==='walk'||(player&&patch.use==='ball'))continue;
+      if(x<patch.min.x||x>patch.max.x||z<patch.min.z||z>patch.max.z||patch.min.y>maxY||patch.max.y<height)continue;
       const y=patch.grid.floorHeight(x,z,maxY,this.normal);
       if(y>height){height=y;normal?.copy(this.normal);}
     }
     return height;
   }
-  sweep(l,r,f,b,start,end,radius,wallsOnly,player){
+  sweep(l,r,f,b,start,end,radius,wallsOnly,player,minX,maxX,minY,maxY,minZ,maxZ){
     const parent=this.grid;
     for(let z=f;z<=b;z++)for(let x=l;x<=r;x++){
       const patches=this.patchCells.get(z*parent.width+x);
@@ -159,6 +162,7 @@ export class SeatContacts {
         if(patch.stamp===parent.stamp)continue;
         patch.stamp=parent.stamp;
         if(player?patch.use==='ball':patch.use==='walk')continue;
+        if(patch.max.x<minX||patch.min.x>maxX||patch.max.y<minY||patch.min.y>maxY||patch.max.z<minZ||patch.min.z>maxZ)continue;
         const hit=patch.grid.sweepSphere(start,end,radius,wallsOnly);
         if(hit)parent._take(patch.id,hit.t,hit.depth,hit.normal.x,hit.normal.y,hit.normal.z);
       }

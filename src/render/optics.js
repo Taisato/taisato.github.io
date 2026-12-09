@@ -20,6 +20,22 @@ const OPTICS = Object.freeze({
 });
 
 const MIN_MOTION_SPEED = .65;
+function opticalPixelScale(viewport) {
+  return Math.max(.7, Math.min(2.5, Math.min(viewport.z, viewport.w) / 1000));
+}
+
+function supportsAtlasMSAA(gl) {
+  if(!gl?.getInternalformatParameter) return false;
+  // WebGL rounds a requested count up to the nearest supported count. The
+  // colour and 24-bit depth renderbuffers have to round to the same value.
+  const samplesFor = format => {
+    const counts = gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES);
+    return counts && Array.from(counts).reverse().find(count => count >= 2);
+  };
+  const colour = samplesFor(gl.SRGB8_ALPHA8);
+  return !!colour && colour === samplesFor(gl.DEPTH_COMPONENT24);
+}
+
 function motionSplitSpeed(source) {
   if(!source?.enabled || !(source.radius > 0) || !source.position || !source.velocity) return 0;
   const {x,y,z} = source.velocity;
@@ -289,6 +305,9 @@ class FootballOptics {
     const gl = renderer.getContext?.();
     this.maxAtlasSize = Math.min(renderer.capabilities?.maxTextureSize || Infinity,
       gl?.getParameter?.(gl.MAX_RENDERBUFFER_SIZE) || Infinity);
+    // SRGB8_ALPHA8 is a core WebGL2 colour attachment. Some implementations
+    // support fewer sample counts for it than their global maximum.
+    this.atlasMSAA = supportsAtlasMSAA(gl);
     this.sceneViewports = new WeakMap();
     this.outputViewports = [];
     this.eyeSize = new FT.Vector2();
@@ -448,9 +467,9 @@ class FootballOptics {
     u.uHUDRect.value.set(left, bottom, right, top);
   }
 
-  _motions(camera) {
-    const u = this.uniforms, viewport = u.uViewport.value, p = camera.projectionMatrix.elements;
-    const m = camera.matrixWorldInverse.elements, pixelScale = u.uPixelScale.value;
+  _motions(camera, viewport = this.uniforms.uViewport.value, testOnly = false) {
+    const u = this.uniforms, p = camera.projectionMatrix.elements;
+    const m = camera.matrixWorldInverse.elements, pixelScale = opticalPixelScale(viewport);
     let count = 0;
     if(this.motionEnabled && this.chromaticEnabled) for(let i = 0; i < this.motionSources.length && count < OPTICS.maxMotionSources; i++) {
       const source = this.motionSources[i], speed = motionSplitSpeed(source);
@@ -484,12 +503,14 @@ class FootballOptics {
       const padX = (Math.abs(dx) + 2 * pixelScale) / viewport.z;
       const padY = (Math.abs(dy) + 2 * pixelScale) / viewport.w;
       if(cx + rx + padX < 0 || cx - rx - padX > 1 || cy + ry + padY < 0 || cy - ry - padY > 1) continue;
+      if(testOnly) return true;
       u.uMotionBounds.value[count].set(cx, cy, rx + padX, ry + padY);
       u.uMotionSphere.value[count].set(x, y, z, radius);
       u.uMotionShift.value[count].set(dx, dy);
       count++;
     }
-    u.uMotionCount.value = count;
+    if(!testOnly) u.uMotionCount.value = count;
+    return count > 0;
   }
 
   _eye(camera) {
@@ -504,7 +525,7 @@ class FootballOptics {
     this.uniforms.uDepthProjection.value.set(p[10], p[14]);
     const world = camera.matrixWorld.elements;
     this.uniforms.uWorldHeight.value.set(world[1], world[5], world[9], world[13]);
-    this.uniforms.uPixelScale.value = Math.max(.7, Math.min(2.5, Math.min(this.uniforms.uViewport.value.z, this.uniforms.uViewport.value.w) / 1000));
+    this.uniforms.uPixelScale.value = opticalPixelScale(this.uniforms.uViewport.value);
     this._hud(camera);
     this._motions(camera);
     // The same material is drawn twice. Explicitly upload changed per-eye data.
@@ -534,15 +555,13 @@ class FootballOptics {
     }
     const copyDepth = !!(destination?.isXRRenderTarget && destination.resolveDepthBuffer);
     // Keep the high-resolution atlas single-sampled, including on a clamped XR layer.
-    const samples = this.targetSize.x * this.targetSize.y * fullScale * fullScale <= 7000000 ? Math.min(2, this.renderer.capabilities?.maxSamples || 0) : 0;
+    const samples = this.atlasMSAA && this.targetSize.x * this.targetSize.y * fullScale * fullScale <= 7000000 ?
+      Math.min(2, this.renderer.capabilities?.maxSamples || 0) : 0;
     if(!this.target) {
-      const extensions = this.renderer.extensions;
-      const halfFloat = !!(extensions?.has?.('EXT_color_buffer_float') || extensions?.has?.('EXT_color_buffer_half_float'));
-      // Keep one atlas only. Very large XR buffers avoid another multisample
-      // allocation; ordinary sizes retain 2x MSAA for the pitch markings.
+      // sRGB gives near-black colours finer steps and decodes to linear on
+      // sampling. Keep the independent alpha channel used by the UI mask.
       this.target = new FT.WebGLRenderTarget(w, h, {
-        type:halfFloat ? FT.HalfFloatType : FT.UnsignedByteType,
-        colorSpace:FT.LinearSRGBColorSpace,
+        type:FT.UnsignedByteType, colorSpace:FT.SRGBColorSpace,
         minFilter:FT.LinearFilter, magFilter:FT.LinearFilter,
         depthBuffer:true, stencilBuffer:false, samples,
         depthTexture:new FT.DepthTexture(w, h),
@@ -560,8 +579,8 @@ class FootballOptics {
     }
     // Keep scene depth testing for the stands and net. On an MSAA atlas,
     // only resolve depth to a sampleable texture if this pass can read it.
-    this.target.resolveDepthBuffer = !samples || copyDepth ||
-      (this.chromaticEnabled && this.motionEnabled && this.motionSources.some(motionSplitSpeed));
+    this._setDepthNeeded(!samples || copyDepth ||
+      (this.chromaticEnabled && this.motionEnabled && this.motionSources.some(motionSplitSpeed)));
     this.uniforms.tDepth.value = this.target.depthTexture;
     this.uniforms.uCopyDepth.value = copyDepth ? 1 : 0;
     // When the compositor ignores depth, this pass outputs 1.0 everywhere.
@@ -574,14 +593,21 @@ class FootballOptics {
     this.uniforms.uResolution.value.set(w, h);
   }
 
+  _setDepthNeeded(needed) {
+    this.target.resolveDepthBuffer = needed;
+    // Quest can resolve MSAA implicitly on a tiled framebuffer. Three also
+    // needs this store flag to discard unused depth on that path.
+    this.target.storeMultisampledDepthBuffer = needed || !this.renderer.autoClearDepth;
+  }
+
   _renderScene(scene, camera, eyes) {
     this.eyeSize.set(0, 0);
     this.rightEyeSize.set(0, 0);
-    if(!eyes?.length) { this.renderer.render(scene, camera); return; }
+    const originalBeforeRender = scene.onBeforeRender;
     const sx = this.target.width / this.targetSize.x, sy = this.target.height / this.targetSize.y;
     this.outputViewports.length = 0;
     try {
-      for(let i = 0; i < eyes.length; i++) {
+      for(let i = 0; i < (eyes?.length || 0); i++) {
         const eye = eyes[i];
         const full = eye.viewport;
         let sub = this.sceneViewports.get(eye);
@@ -595,8 +621,21 @@ class FootballOptics {
         if(i === 0) this.eyeSize.set(sub.z, sub.w);
         if(i === 1) this.rightEyeSize.set(sub.z, sub.w);
       }
+      if(this.target.samples && this.target.resolveDepthBuffer && !this.uniforms.uCopyDepth.value) {
+        // Three has now installed this frame's eye poses when onBeforeRender
+        // runs. Use output eye rectangles, including the optical fringe.
+        const optics = this;
+        scene.onBeforeRender = function(renderer, world, renderCamera, renderTarget) {
+          originalBeforeRender.call(this, renderer, world, renderCamera, renderTarget);
+          const visible = eyes?.length ?
+            eyes.some((eye, i) => optics._motions(eye, optics.outputViewports[i], true)) :
+            optics._motions(renderCamera, renderCamera.viewport || optics.target.viewport, true);
+          optics._setDepthNeeded(visible);
+        };
+      }
       this.renderer.render(scene, camera);
     } finally {
+      scene.onBeforeRender = originalBeforeRender;
       for(let i = 0; i < this.outputViewports.length; i++) eyes[i].viewport = this.outputViewports[i];
     }
   }
