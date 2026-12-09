@@ -4,7 +4,7 @@
     {
       "id": "reward_shimmer",
       "file": "reward_shimmer.wav",
-      "gain": 0.39,
+      "gain": 0.24,
       "channels": "stereo"
     },
     {"id":"cardboard_thump","file":"cardboard_thump.wav","gain":0.92,"channels":"mono"},
