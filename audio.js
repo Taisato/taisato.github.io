@@ -41,7 +41,7 @@ class FootballAudio {
             const entry={definition,buffer:null,encoded};
             this.bank.set(definition.id,entry);
             if(decoder){
-              try{const decoded=await decoder.decodeAudioData(encoded.slice(0));entry.buffer=this.prepare(decoder,decoded,definition);entry.encoded=null;}
+              try{const decoded=await decoder.decodeAudioData(encoded.slice(0));this.storeRecording(decoder,entry,decoded);entry.encoded=null;}
               catch(error){console.warn('Audio decode deferred: '+definition.file,error);}
             }
           }catch(error){this.failures.push(definition.file||definition.id);console.warn('Audio file unavailable: '+(definition.file||definition.id),error);}
@@ -98,6 +98,21 @@ class FootballAudio {
     }
     return buffer;
   }
+  static storeRecording(context,entry,decoded){
+    const full=this.prepare(context,decoded,entry.definition);
+    entry.buffer=full;
+    if(!entry.definition.tapSeconds)return;
+    // An intact fixture makes one knock. Reserve the recorded after-rattle for damage.
+    const length=Math.min(full.length,Math.round(full.sampleRate*entry.definition.tapSeconds));
+    const tap=context.createBuffer(full.numberOfChannels,length,full.sampleRate);
+    const fade=Math.min(length,Math.round(.018*full.sampleRate));
+    for(let i=0;i<full.numberOfChannels;i++){
+      const output=tap.getChannelData(i);
+      output.set(full.getChannelData(i).subarray(0,length));
+      for(let j=0;j<fade;j++)output[length-fade+j]*=(fade-1-j)/Math.max(1,fade-1);
+    }
+    entry.tapBuffer=tap;
+  }
   constructor(){
     this.context=null;this.gain=null;this.ceiling=null;this.masterLevel=.55;
     this.paused=true;this.disposed=false;this.voices=new Set();this.maxVoices=12;
@@ -133,7 +148,7 @@ class FootballAudio {
       if(this.disposed)return false;
       if(!this.decoding)this.decoding=Promise.all([...FootballAudio.bank.values()].map(async entry=>{
         if(entry.buffer||!entry.encoded)return;
-        try{const decoded=await this.context.decodeAudioData(entry.encoded.slice(0));if(!this.disposed)entry.buffer=FootballAudio.prepare(this.context,decoded,entry.definition);}
+        try{const decoded=await this.context.decodeAudioData(entry.encoded.slice(0));if(!this.disposed)FootballAudio.storeRecording(this.context,entry,decoded);}
         catch(error){console.warn('Audio decode unavailable: '+entry.definition.file,error);}
         entry.encoded=null;
       }));
@@ -344,8 +359,10 @@ class FootballAudio {
   }
   makePanner(position){
     if(!position)return null;
-    const panner=this.context.createPanner();panner.panningModel='HRTF';panner.distanceModel='inverse';
-    panner.refDistance=2;panner.maxDistance=90;panner.rolloffFactor=1.05;
+    const panner=this.context.createPanner();panner.panningModel='HRTF';panner.distanceModel='exponential';
+    // Keep sounds within boot reach at their authored level. Beyond that,
+    // each doubling of distance takes off about 4 dB.
+    panner.refDistance=2;panner.maxDistance=250;panner.rolloffFactor=.68;
     this.position(panner,position);return panner;
   }
   finish(voice){
@@ -383,10 +400,10 @@ class FootballAudio {
     if(wind){voice.windPosition=0;voice.windTime=start;}
     source.start(start);return voice;
   }
-  play(id,level,position,rate=1){
+  play(id,level,position,rate=1,worldTime=true){
     const entry=FootballAudio.bank.get(id);
     if(!entry?.buffer)return false;
-    return !!this.voice(entry.buffer,level*footballClamp(entry.definition.gain??1,0,4),position,rate);
+    return !!this.voice(entry.buffer,level*footballClamp(entry.definition.gain??1,0,4),position,rate,false,null,undefined,worldTime);
   }
   kick(value=5,position,pitchRate=1){
     if(!this.available())return false;const speed=this.speed(value);if(speed<.05)return false;
@@ -406,8 +423,25 @@ class FootballAudio {
     const level=footballClamp(.2+speed*.035,.2,1);
     return this.play(speed<6?'goal_frame_soft_01':'goal_frame_hard_01',level,position,this.variation())||!!this.voice(this.fallbackKick,level*.5,position);
   }
+  seatImpact(material,stage,value,position,secondary=false){
+    if(!this.available())return false;
+    const speed=this.speed(value);
+    if(speed<.45)return false;
+    const level=footballClamp(.11+.016*speed,.12,.66)*(secondary?.48:1);
+    const rate=this.variation();
+    const tap=stage==='tap'||secondary;
+    if(material==='metal')return this.metalImpact(speed,level,!tap,position,rate,!secondary);
+    if(material!=='wood'&&material!=='plastic')return false;
+    const entry=FootballAudio.bank.get(material+'_impact');
+    if(!entry?.buffer)return false;
+    const buffer=tap?entry.tapBuffer||entry.buffer:entry.buffer;
+    const pitch=tap?1.04:stage==='crack'?.98:.90;
+    return !!this.voice(buffer,level*entry.definition.gain,position,rate*pitch);
+  }
   sceneryImpact(material,value,position){
     if(!this.available()||value<1.4)return false;
+    if(material==='stand-metal')return this.seatImpact('metal','tap',value,position);
+    if(material==='wood'||material==='plastic')return this.seatImpact(material,'tap',value,position);
     const level=footballClamp(.07+value*.017,.09,.55);
     if(material==='wire')return this.play('goal_net_01',level,position,.73*this.variation());
     if(material==='metal')return this.play('goal_frame_soft_01',level,position,.86*this.variation());
@@ -426,8 +460,11 @@ class FootballAudio {
       return this.play(torn?'cardboard_tear':'cardboard_thump',level,position,rate)||
         !!this.voice(torn?this.fallbackNet:this.fallbackKick,level*.48,position,rate);
     }
-    if(material==='metal'&&Math.random()<METAL_PIPE_CHANCE&&this.play('metal_pipe_falling',level*1.1,position,rate))return true;
     const dented=action==='bend'||action==='break';
+    return this.metalImpact(speed,level,dented,position,rate,material==='metal');
+  }
+  metalImpact(speed,level,dented,position,rate,allowPipe){
+    if(allowPipe&&Math.random()<METAL_PIPE_CHANCE&&this.play('metal_pipe_falling',level*1.1,position,rate))return true;
     const sample=dented||speed>13?'goal_frame_hard_01':'goal_frame_soft_01';
     return this.play(sample,level*.82,position,rate*(dented?.77:1.13))||
       !!this.voice(this.fallbackKick,level*.5,position,rate);
@@ -442,8 +479,12 @@ class FootballAudio {
     const id='goal_net_0'+(1+(this.netVariant++%3)),level=footballClamp(.15+speed*.018,.15,.72)*(footId!=null ? .55 : 1);
     return this.play(id,level,position,this.variation())||!!this.voice(this.fallbackNet,level,position);
   }
-  whistle(){return this.available()&&this.play('whistle_start_01',.65,null);}
+  whistle(worldTime=true){return this.available()&&this.play('whistle_start_01',.65,null,1,worldTime);}
   treeUnlock(){return !!this.voice(this.unlockChime,.69,null);}
+  rewardReveal(){
+    const cue=FootballAudio.bank.get('reward_shimmer');
+    return !!(cue?.buffer&&this.voice(cue.buffer,cue.definition.gain,null,1,false,null,undefined,false));
+  }
   reelTick(){
     // The reel moves in menu time even while the world and its sound slow down.
     return !!this.voice(this.reelClick,.085,null,this.variation()/this.timeScale);
