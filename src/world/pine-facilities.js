@@ -147,10 +147,12 @@ function floodlights(builder){
       box(builder,at,scaled(right,width/2),scaled(up,height/2),scaled(face,depth/2),colour,faceLight);
     }
     plate(builder,x,8.67,cz,.13,.29,.12,bracket);
+    const first=builder.beginFixture?.();
     lamp(0,0,0,.88,.61,.20,dark);
     lamp(0,0,.11,.755,.493,.026,0xe5edda,.70);
     lamp(0,.302,.065,.93,.051,.37,steel);
     lamp(0,0,.134,.027,.497,.022,0x9ca99c);
+    builder.endFixture?.(first,'metal','lamp');
   }
 }
 

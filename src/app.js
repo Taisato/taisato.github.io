@@ -1,6 +1,7 @@
 import { FT } from "../vendor/three.js";
 import { FB, footballClamp, openPitchWestLimit, BASE_GAME_GOALS, SKY_OPTIONS, CHALLENGE_SKIES, SURROUNDINGS_OPTIONS } from "./config.js";
 import { FootballField } from "./world/field.js";
+import { warmSeatImpacts } from "./world/seat-warmup.js";
 import { FootballSky } from "./world/sky.js";
 import { FootballPhysics, challengeWindStrength } from "./physics/ball.js";
 import { FootballGoalNets } from "./physics/nets.js";
@@ -80,8 +81,7 @@ class FootballApp {
     this.renderer.domElement.id='pitch-view';this.renderer.domElement.hidden=true;document.body.prepend(this.renderer.domElement);
     this.field=new FootballField(this.scene);this.physics=new FootballPhysics();
     this.field.turfMesh.material.color.set(0xc9dacb);
-    this.sky=new FootballSky(this.scene);
-    this.scene.onBeforeRender=(_renderer,_scene,_camera,target)=>this.sky.setOcclusion(target?.samples===0);
+    this.sky=new FootballSky(this.scene,this.renderer);
     this.shotTrail=new FootballShotTrail(this.scene);
     this.nets=new FootballGoalNets();this.netVisual=new FootballGoalNetVisual(this.field,this.nets);
     this.trainingGround=new FootballTrainingGround();
@@ -273,6 +273,7 @@ class FootballApp {
     });
     on(this.renderer.domElement,'webglcontextrestored',()=>{
       this.contextLost=false;this.lastTime=0;this.accumulator=0;this.physics.clearContacts();this.nets.clearContacts();this.motion.reset();
+      this.field.uploads?.reset();this.field.surroundings?.seatDamage?.prepareFirstPage();
       warmImpactRendering(this.renderer,this.scene,this.goalkeeper,this.keeperBlood,this.netVisual);
       this.ui.status.textContent='';
       this.audio.pause(this.paused||!this.active);
@@ -282,6 +283,7 @@ class FootballApp {
     this.physics.reset(new FT.Vector3(this.origin.x,FB.ballRadius,this.origin.z-1.3));this.field.updateBall(this.physics.ball);this.syncBallHistory();
     this.applySettings();this.setMenuPage(menuPages.page,false);
     this.resize();warmImpactRendering(this.renderer,this.scene,this.goalkeeper,this.keeperBlood,this.netVisual);
+    warmSeatImpacts(this.field);
     this.syncPage();
   }
   resumeSound=()=>{
@@ -383,13 +385,26 @@ class FootballApp {
     const volume=footballClamp((score-HEAVY_WIND_SCORE)/(FULL_HEAVY_VOLUME_SCORE-HEAVY_WIND_SCORE),0,1);
     this.audio.setWind('heavy',volume);
   }
-  applyModeSky(reveal=false) {
+  applyModeSky(reveal=false,prepared=false) {
     const id=this.mode==='freeroam'?this.settings.stadium
       :this.active?this.challenge.skyId:CHALLENGE_SKIES[0];
     const index=SKY_OPTIONS.findIndex(sky=>sky.id===id);
     const groundStage=this.mode==='freeroam'?(SURROUNDINGS_OPTIONS.find(option=>option.id===this.settings.surroundings)?.stage??0)
       :this.active&&this.challenge.active?this.challenge.completedMilestones:0;
+    if(this.active&&this.mode==='freeroam'&&this.menu&&!prepared&&!this.field.hasGround(groundStage)&&!this.field.workerFailed){
+      if(this.waitingGround?.stage!==groundStage){
+        const request={stage:groundStage,session:this.session};
+        this.waitingGround=request;
+        this.field.prepareStage(groundStage).then(()=>{
+          if(this.disposed||!this.active||this.mode!=='freeroam'||this.session!==request.session||this.waitingGround!==request)return;
+          this.waitingGround=null;this.applyModeSky(reveal,true);
+        });
+      }
+      return;
+    }
+    this.waitingGround=null;
     const groundChanged=this.field.setPracticeGroundStage(groundStage);
+    if(this.mode==='challenge'&&groundStage<9)void this.field.prepareStage(groundStage+1);
     const noteStage=this.field.activeGround===this.field.openGround?0:groundStage;
     this.loreNotes.setStage(this.mode==='challenge'&&this.active&&this.challenge.active?noteStage:null);
     if(groundChanged){
@@ -677,6 +692,7 @@ class FootballApp {
   // Three restarts its window animation loop when its XR manager emits sessionend.
   stopRenderLoop=()=>this.renderer.setAnimationLoop(null);
   onSessionEnd=()=>{
+    this.waitingGround=null;
     this.bankRun();
     this.controls.setSpectator(false);
     this.renderer.setAnimationLoop(null);
@@ -725,6 +741,7 @@ class FootballApp {
     this.goalkeeper.setDifficulty(this.mode==='challenge'?0:null);
     this.goalkeeper.reset();
     this.nets.reset();
+    if(this.mode==='freeroam')this.field.restoreSeats();
     if(this.controls.desktop){
       if(this.pendingChance)this.placeChance(this.pendingChance);
       else{this.controls.place(this.origin,0);this.spawnBall();this.flushPracticeObstacles();}
@@ -972,9 +989,10 @@ class FootballApp {
         this.controls.pulse(event.footId,strength,metal?30+15*impact:16+9*impact);
       }
     }else if(event.type==='seatImpact'){
-      this.audio.seatImpact(event.material,event.stage,speed??0,position);
+      if(event.fixture)this.audio.fixtureImpact(event.fixture,event.material,event.stage,speed??0,position);
+      else this.audio.seatImpact(event.material,event.stage,speed??0,position);
       if(event.footId)this.controls.pulse(event.footId,event.stage==='tap'?.11:.32,23);
-      if(event.material==='wood'&&event.stage!=='tap'&&event.stage!=='crack')
+      if(!event.fixture&&event.material==='wood'&&event.stage!=='tap'&&event.stage!=='crack')
         this.loreNotes.settleLockerPaper(this.field.surroundings,position);
     }else if(event.type==='scenery')this.audio.sceneryImpact(event.soundMaterial??event.material,speed??0,position);
     else if(event.type==='frame')this.audio.frame(speed??2,position);
@@ -1056,6 +1074,7 @@ class FootballApp {
   }
   renderView(trackedFrame) {
     const drewEyes=this.optics.render();
+    if(trackedFrame)this.field.uploads?.step(this.renderer);
     if(!this.optics.xrEntryActive)return;
     const xr=this.renderer.xr;
     if(this.pendingInitialPlacement||!drewEyes||!trackedFrame||this.session?.visibilityState!=='visible'||

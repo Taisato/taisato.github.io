@@ -3,7 +3,9 @@ import { FB, EXPLORE_LIMITS, SURROUNDINGS_OPTIONS } from "../config.js";
 import { FootballPlayerVisuals } from "../player/visuals.js";
 import { applyPitchPaint, PITCH_PAINT, perimeterFloodlight, pitchFloodlight, runoffOpacity } from "../render/markings.js";
 import { makeGoalMap, makeTurfMap, makeRunoffMap, TURF_TILE_METRES } from "../render/pitch-surfaces.js";
-import { createOpenGround, createPracticeGround, createPineGround, createOutpostGround, createTerraceGrounds, createGrandstand } from "./practice-ground.js";
+import {buildGroundStage} from './ground-stage.js';
+import {unpackGround} from './ground-transfer.js';
+import {GroundUploads} from '../render/ground-uploads.js';
 import {SurroundingCollisions} from '../physics/surrounding-collisions.js';
 import {grandstandBounds} from './terrace-layout.js';
 import {SeatDamage} from './seat-damage.js';
@@ -64,23 +66,86 @@ class FootballField {
   }
 
   _makePracticeGrounds() {
-    // Prepare scenery on VR entry. Only the current ground enters the scene.
-    this.openGround = createOpenGround(this);
-    this.practiceGround = createPracticeGround(this);
-    this.pineGround = createPineGround(this);
-    this.outpostGround = createOutpostGround(this,this.pineGround.children[0]);
-    this.terraceGrounds = createTerraceGrounds(this,SURROUNDINGS_OPTIONS.filter(option=>option.stage>=4&&option.stage<=6));
-    this.stageGrounds = [this.practiceGround,this.outpostGround,this.pineGround,...this.terraceGrounds];
+    this.openGround=buildGroundStage(this,0);
+    this.stageGrounds=new Array(SURROUNDINGS_OPTIONS.length-1);
+    this.preparing=new Map();
     this.activeGround = null;
     this.surroundings = null;
     this.ballLimits = EXPLORE_LIMITS;
     this.collisionCache = new WeakMap();
-    for (const ground of [this.openGround,...this.stageGrounds]) this.prepareGround(ground);
+    this.prepareGround(this.openGround);
   }
 
-  prepareGround(ground) {
+  hasGround(stage){return stage<1||stage>SURROUNDINGS_OPTIONS.length-1||!!this.stageGrounds[stage-1];}
+  get practiceGround(){return this.stageGrounds[0];}
+  get outpostGround(){return this.stageGrounds[1];}
+  get pineGround(){return this.stageGrounds[2];}
+  get terraceGrounds(){return this.stageGrounds.slice(3,6);}
+
+  // A prepared ground stays detached until the menu choice or milestone commits.
+  prepareStage(stage){
+    if(this.hasGround(stage))return Promise.resolve(true);
+    if(typeof Worker==='undefined'||this.workerFailed||this.disposed)return Promise.resolve(false);
+    if(this.preparing.has(stage))return this.preparing.get(stage).promise;
+    if(!this.stadiumWorker){
+      try{
+        const url=new URL('./stadium-worker.js',import.meta.url);
+        url.search=new URL(import.meta.url).search;
+        this.stadiumWorker=new Worker(url,{type:'module',name:'Stadium preparation'});
+        this.workerTimeout=setTimeout(()=>this.stopStadiumWorker(),8000);
+        this.stadiumWorker.onmessage=({data})=>{
+          clearTimeout(this.workerTimeout);
+          if(data.ready){this.workerReady=true;this.dispatchStage();return;}
+          this.workerBusy=false;
+          const entry=this.preparing.get(data.stage);
+          if(!entry)return;
+          this.preparing.delete(data.stage);
+          try{
+            if(!data.failed&&!this.hasGround(data.stage)){
+              const ground=unpackGround(this,data);
+              this.installGround(data.stage,ground,data.grid);
+              (this.uploads??=new GroundUploads()).enqueue(ground);
+            }
+          }catch(error){console.warn('Stadium data unavailable',error);this.stopStadiumWorker();}
+          finally{entry.resolve(this.hasGround(data.stage));this.dispatchStage();}
+        };
+        this.stadiumWorker.onerror=event=>{console.warn('Stadium worker unavailable',event.message);this.stopStadiumWorker();};
+        this.stadiumWorker.onmessageerror=()=>this.stopStadiumWorker();
+      }catch{this.stopStadiumWorker();return Promise.resolve(false);}
+    }
+    let resolve;
+    const promise=new Promise(done=>{resolve=done;});
+    this.preparing.set(stage,{resolve,promise});
+    this.dispatchStage();
+    return promise;
+  }
+
+  dispatchStage(){
+    if(!this.workerReady||this.workerBusy||!this.preparing.size)return;
+    // Prioritise the newest menu selection while retaining any run prefetch.
+    const stage=Array.from(this.preparing.keys()).at(-1);
+    this.workerBusy=true;
+    this.workerTimeout=setTimeout(()=>this.stopStadiumWorker(),8000);
+    try{this.stadiumWorker.postMessage(stage);}catch{this.stopStadiumWorker();}
+  }
+
+  stopStadiumWorker(){
+    this.workerFailed=true;this.workerReady=false;clearTimeout(this.workerTimeout);
+    this.stadiumWorker?.terminate();this.stadiumWorker=null;
+    for(const entry of this.preparing.values())entry.resolve(false);
+    this.preparing.clear();
+  }
+
+  installGround(stage,ground,grid){
+    const collider=this.prepareGround(ground,grid);
+    if(stage>=7)collider.standBounds=grandstandBounds(stage);
+    this.stageGrounds[stage-1]=ground;
+    return ground;
+  }
+
+  prepareGround(ground,grid) {
     ground.visible = false;
-    const collider = new SurroundingCollisions(ground);
+    const collider = new SurroundingCollisions(ground,null,grid);
     collider.openPitch = ground === this.openGround;
     this.collisionCache.set(ground,collider);
     ground.traverse(mesh => {
@@ -92,23 +157,24 @@ class FootballField {
     return collider;
   }
 
+  restoreSeats(keepWarm=true) {
+    this.surroundings?.seatDamage?.reset(keepWarm);
+    this.surroundings?.resetSeatDamage();
+  }
+
   setPracticeGroundStage(stage) {
-    if(stage>=7&&stage<=9&&!this.stageGrounds[stage-1]){
-      const ground=createGrandstand(this,stage);
-      this.prepareGround(ground).standBounds=grandstandBounds(stage);
-      this.stageGrounds[stage-1]=ground;
-    }
-    const next = stage < 0 ? null : (this.stageGrounds[stage-1] ?? this.openGround);
-    if (this.activeGround === next) return false;
+    const prepared=this.hasGround(stage);
+    let next=stage<0?null:(this.stageGrounds[stage-1]??this.openGround);
+    if(prepared && this.activeGround===next)return false;
     if (this.activeGround) {
-      if(this.surroundings.seatDamage){
-        this.surroundings.seatDamage.reset();
-        this.surroundings.resetSeatDamage();
-        this.surroundings.seatDamage=null;
-      }
+      this.restoreSeats(false);
+      this.surroundings.seatDamage=null;
       this.activeGround.visible = false;
       this.activeGround.removeFromParent();
     }
+    // The fallback builds collision planes directly from the shared fence and
+    // verge geometry. Restore the departing stadium before reading those indices.
+    if(!prepared)next=this.installGround(stage,buildGroundStage(this,stage));
     if (next) {
       next.visible = true;
       this.root.add(next);
@@ -328,6 +394,7 @@ class FootballField {
 
 
   dispose() {
+    this.disposed=true;this.stopStadiumWorker();this.uploads?.dispose();
     this.surroundings?.seatDamage?.reset();
     this.player.dispose();
     this.root.removeFromParent();

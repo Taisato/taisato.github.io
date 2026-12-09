@@ -1,5 +1,6 @@
 import {tube} from './pine-facilities.js';
 import {grandstandProfile} from './grandstand-profile.js';
+import {addSpillRun} from './fixture-spill.js';
 
 // Coordinates follow the terrace cross-section. The diagonal chord pitches
 // back over the seats so the truss can be read from either the pitch or the aisle.
@@ -64,6 +65,7 @@ export function buildGrandstandRoof(builder,{width,point:sectionPoint,leftEnd,ri
 
   // A cool wash just above the LED cluster and warmer pools at the outer
   // brackets are baked into the soffit. The rest keeps the active sky light.
+  const spill=[];
   const soffit=(u,d,fold=0)=>{
     const cool=corner?0:Math.max(0,1-(u/(final?4.8:3.2))**2-((d-.6)/(final?5:3.7))**2);
     const warm=Math.max(0,1-((half-Math.abs(u))/2.1)**2-((d-1.6)/3.4)**2);
@@ -71,6 +73,8 @@ export function buildGrandstandRoof(builder,{width,point:sectionPoint,leftEnd,ri
     const v=p(u,crown(d)-.32-fold,d,.88+.12*Math.max(cool,warm),.06+fill);
     if(final&&cool>warm)v.push(cool>.30?0x728396:0x526372);
     else if(warm>0)v.push(warm>.6?0x886e51:0x6a6560);
+    // Warm portal lights keep their own baked reflections.
+    if(cool>0&&warm===0)v.coolSpill=true;
     return v;
   };
   // The deep canopy uses folded steel sheets. Each seam is an actual
@@ -87,7 +91,12 @@ export function buildGrandstandRoof(builder,{width,point:sectionPoint,leftEnd,ri
     for(let i=1;i<depths.length;i++){
       const [d0,f0]=depths[i-1],[d1,f1]=depths[i];
       const colour=f1>f0?0x71808a:f0>f1?0x354550:0x495963;
-      q(soffit(u0,d0,f0),soffit(u1,d0,f0),soffit(u1,d1,f1),soffit(u0,d1,f1),colour);
+      const points=[soffit(u0,d0,f0),soffit(u1,d0,f0),soffit(u1,d1,f1),soffit(u0,d1,f1)];
+      const first=builder.vertexCount?.();
+      q(...points,colour);
+      if(builder.vertexCount)for(let k=0;k<4;k++){
+        if(points[k].coolSpill)addSpillRun(spill,first+k,first+k+1,colour,.88,.06);
+      }
     }
   }
 
@@ -133,12 +142,14 @@ export function buildGrandstandRoof(builder,{width,point:sectionPoint,leftEnd,ri
       // its actual underside, so a side view cannot reveal a floating lens.
       const base=8.453,top=8.50,f=(du,y,dd,glow=0)=>p(u+du,y,2.1+dd,1,glow);
       const corners=[[-.082,-.30],[.082,-.30],[.082,.30],[-.082,.30]];
+      const fixture=builder.beginFixture?.();
       for(let i=0;i<4;i++){
         const [u0,d0]=corners[i],[u1,d1]=corners[(i+1)%4];
         q(f(u0,base,d0),f(u0,top,d0),f(u1,top,d1),f(u1,base,d1),0x6a665b);
       }
       builder.finish('none');
       q(...corners.map(([du,dd])=>f(du,base,dd,.97)),0xffbd5d);
+      builder.endFixture?.(fixture,'metal','lamp');
       builder.finish('metal');
     }
   }
@@ -155,6 +166,7 @@ export function buildGrandstandRoof(builder,{width,point:sectionPoint,leftEnd,ri
     p(u,lensY+v*upY+offset*upD,lensD+v*upD-offset*upY,1,glow);
   const a=face(-w,-h,0),b=face(w,-h,0),c=face(w,h,0),d=face(-w,h,0);
   const e=face(-w,-h,-.26),f=face(w,-h,-.26),g=face(w,h,-.26),k=face(-w,h,-.26);
+  const bank=builder.beginFixture?.();
   q(e,f,g,k,0x52636c);
   q(a,e,k,d,0x636e74);q(b,c,g,f,0x636e74);
   q(a,b,f,e,0x404c53);q(d,k,g,c,0x79878a);
@@ -179,8 +191,9 @@ export function buildGrandstandRoof(builder,{width,point:sectionPoint,leftEnd,ri
     tile(l,r,gap/2,h-rim,(col+1)%3?lens:highlight,1);
     builder.finish('metal');
   }
+  const origin=point(0,lensY,lensD);
+  builder.endFixture?.(bank,'metal','lamp',{halo:origin,spill});
   if(lamps){
-    const origin=point(0,lensY,lensD);
     const ahead=point(0,lensY+upD,lensD-upY);
     const direction=ahead.map((value,i)=>value-origin[i]);
     const length=Math.hypot(...direction);

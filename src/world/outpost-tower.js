@@ -74,6 +74,10 @@ export function createSceneryHalos(name,emit){
   for(const [name,data,size] of [['position',position,3],['corner',corners,3],['tint',colours,4],['aim',aim,3]])
     geometry.setAttribute(name,new FT.BufferAttribute(new Float32Array(data),size));
   geometry.setIndex(indices);geometry.computeBoundingSphere();geometry.boundingSphere.radius+=maxRadius;
+  return makeHaloMesh(name,geometry);
+}
+
+export function makeHaloMesh(name,geometry){
   const material=new FT.ShaderMaterial({
     transparent:true,depthWrite:false,toneMapped:false,
     vertexShader:`

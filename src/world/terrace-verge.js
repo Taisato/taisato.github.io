@@ -106,6 +106,7 @@ export function buildTerraceMast(builder){
     plate(builder,mastX+.02,lampY-.13,mastZ+sign*.64,.21,.23,.15,frame);
   }
   mastHeads((centre,right,up,facing)=>{
+    const first=builder.beginFixture?.();
     const part=(offset,width,height,depth,colour,glow=0)=>{
       const c=centre.map((v,i)=>v+offset*facing[i]);
       box(builder,c,scaled(right,width/2),scaled(up,height/2),scaled(facing,depth/2),colour,glow);
@@ -119,6 +120,7 @@ export function buildTerraceMast(builder){
     // Narrow brow casts a hard silhouette along the luminous panel.
     const brow=centre.map((v,i)=>v+.30*up[i]+.028*facing[i]);
     box(builder,brow,scaled(right,.545),scaled(up,.025),scaled(facing,.168),0x52625f);
+    builder.endFixture?.(first,'metal','lamp',{halo:centre.map((v,i)=>v+facing[i]*.16),pitchShare:.5});
   });
 }
 

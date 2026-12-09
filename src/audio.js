@@ -359,8 +359,10 @@ class FootballAudio {
   }
   makePanner(position){
     if(!position)return null;
-    const panner=this.context.createPanner();panner.panningModel='HRTF';panner.distanceModel='inverse';
-    panner.refDistance=2;panner.maxDistance=90;panner.rolloffFactor=1.05;
+    const panner=this.context.createPanner();panner.panningModel='HRTF';panner.distanceModel='exponential';
+    // Keep sounds within boot reach at their authored level. Beyond that,
+    // each doubling of distance takes off about 4 dB.
+    panner.refDistance=2;panner.maxDistance=250;panner.rolloffFactor=.68;
     this.position(panner,position);return panner;
   }
   finish(voice){
@@ -446,6 +448,23 @@ class FootballAudio {
     if(material==='foliage')return this.voice(this.fallbackNet,level*.46,position,.72);
     const rate=(material==='stone'?1.04:.75)*this.variation();
     return this.play('ball_touch_soft_01',level,position,rate)||this.voice(this.fallbackKick,level*.65,position,rate);
+  }
+  fixtureImpact(fixture,material,stage,value,position){
+    if(fixture!=='mesh'&&fixture!=='lamp')return this.seatImpact(material,stage,value,position);
+    if(!this.available())return false;
+    const speed=this.speed(value);
+    if(speed<.45)return false;
+    const level=footballClamp(.07+speed*.014,.08,.56),rate=this.variation();
+    const released=stage==='break'||stage==='detach';
+    if(fixture==='mesh'){
+      // The short net recording supplies the wire rattle. A pulled fastening
+      // also rings against the frame, at a lower level than a direct rail hit.
+      const rattle=this.play('goal_net_01',level*.58,position,rate*(released?.84:1.04));
+      if(released)return this.play('goal_frame_soft_01',level*.32,position,rate*1.22)||rattle;
+      return rattle||!!this.voice(this.fallbackNet,level*.46,position,rate);
+    }
+    return this.play(stage==='tap'?'goal_frame_soft_01':'goal_frame_hard_01',
+      level*(stage==='tap'?.64:.80),position,rate*(released?.90:1.32))||!!this.voice(this.fallbackKick,level*.45,position,rate);
   }
   obstacleImpact(material,action,value,position){
     if(!this.available())return false;

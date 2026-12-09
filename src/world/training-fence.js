@@ -48,12 +48,14 @@ function fenceRun(builder,x0,z0,x1,z1,bays,seed,omitFirst=false){
     const x=x0+t*dx,z=z0+t*dz;
     for(let row=0;row<boards.length;row++){
       const y=boards[row],color=railWood[(i+2*row)%railWood.length];
+      const first=builder.beginFixture?.();
       if(endLine){
         box(builder,prevX+.075,y,z+.025,x-.075,y+.12,z+.105,color);
       }else{
         const inner=x>0?x-.10:x+.026;
         box(builder,inner,y,prevZ+.075,inner+.078,y+.12,z-.075,color);
       }
+      builder.endFixture?.(first,'wood','rail');
     }
     post(builder,x,z,i,n===bays);
     prevX=x;prevZ=z;
@@ -113,9 +115,15 @@ function shelter(builder){
   const wall=[0x51483b,0x4a4337,0x584e40,0x4f473b];
   for(let row=0;row<9;row++){
     const y=.11+row*.239;
+    const first=builder.beginFixture?.();
     part(-3.55,y,-1.13,3.55,y+.233,-1.00,wall[row%wall.length]);
+    builder.endFixture?.(first,'wood','board');
     if(row<4){
-      for(const x of [-3.6,3.48])part(x,y,-1.00,x+.12,y+.232,.93,wall[(row+1)%wall.length]);
+      for(const x of [-3.6,3.48]){
+        const side=builder.beginFixture?.();
+        part(x,y,-1.00,x+.12,y+.232,.93,wall[(row+1)%wall.length]);
+        builder.endFixture?.(side,'wood','board');
+      }
     }
   }
   for(const x of [-3.59,3.43]){

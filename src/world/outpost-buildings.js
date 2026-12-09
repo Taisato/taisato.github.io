@@ -1,5 +1,6 @@
 import {box,plate,tube} from './pine-facilities.js';
 import {benchSections,eachBenchSection,seatRange} from './bench-sections.js';
+import {addSpillRun} from './fixture-spill.js';
 
 export const outpostLamps={
   dugout:[-41.98,2.50,-36.3],
@@ -29,11 +30,13 @@ function dugout(builder){
   builder.finish?.('paint');
   part(-1.25,1.43,0,.15,2.72,9.64,shell);
   const distance=[-4.81,-3.65,-2.36,-1.47,-.82,-.37,0,.37,.82,1.47,2.36,3.65,4.81];
+  const spill=[],wall=builder.vertexCount?.();
   // Increasing horizontal coordinate runs towards -Z on the +X-facing wall.
   panel(builder,distance,[.146,.52,1.08,1.67,2.07,2.40,2.63,2.78],(u,y)=>{
     const warm=roomLight(u,y);
     return [cx-1.171,y,cz-u,.12+.71*warm,.72*warm];
   },0xbc9867);
+  if(builder.vertexCount)addSpillRun(spill,wall,builder.vertexCount(),0xbc9867,.12);
 
   for(const z of [-4.78,4.78]){
     part(.02,1.45,z,2.60,2.77,.13,shell);
@@ -67,8 +70,10 @@ function dugout(builder){
     benchSections(builder,'wood',a,b,3,(l,r)=>part(-.875,.94,(l+r)/2,.082,.20,r-l,i===2?0xa88a5b:0x907553));
   }
   builder.finish?.('paint');
+  const strip=builder.beginFixture?.();
   plate(builder,lampX-.115,lampY+.013,cz,.20,.175,1.19,0x504d40);
   box(builder,[lampX-.011,lampY,cz],[0,0,-.52],[0,.043,0],[.011,0,0],0xffe3a2,1);
+  builder.endFixture?.(strip,'metal','lamp',{halo:outpostLamps.dugout,spill});
 }
 
 function floodMast(builder){
@@ -101,8 +106,10 @@ function floodMast(builder){
       box(builder,centre,across.map(v=>v*width/2),up.map(v=>v*height/2),
         normal.map(v=>v*depth/2),colour,glow);
     };
+    const head=builder.beginFixture?.();
     body(.695,.625,.22,-.125,housing);
     body(.572,.509,.024,-.012,0xffecc0,.98);
+    builder.endFixture?.(head,'metal','lamp',{halo:outpostLamps.flood,haloShare:1/6,pitchShare:1/6});
     plate(builder,x-.10,lens[1],lens[2],.22,.21,.23,frame);
   }
 }
@@ -140,7 +147,9 @@ function utilityHut(builder){
     const warm=Math.exp(-((x/.65)**2)-((y-porchY)/1.20)**2);
     return [porchX+x,y,cz+2.057,.30+.56*warm,.66*warm];
   };
+  const spill=[],door=builder.vertexCount?.();
   panel(builder,[-.49,-.25,0,.25,.49],[.235,.66,1.24,1.70,2.02,2.20],leaf,0xc3aa75);
+  if(builder.vertexCount)addSpillRun(spill,door,builder.vertexCount(),0xc3aa75,.30);
   const wallLight=(dx,y)=>{
     const warm=Math.exp(-((dx/.85)**2)-((y-porchY)/.56)**2);
     return [porchX+dx,y,cz+2.003,warm,.6*warm];
@@ -152,13 +161,17 @@ function utilityHut(builder){
     const edge=Math.min(1,Math.max(0,(1.25-Math.abs(u))/.32),Math.max(0,(2.61-y)/.11));
     return [x,y,z,.135+.48*w*edge,.44*w*edge];
   };
+  const wall=builder.vertexCount?.();
   panel(builder,[-1.24,-.80,-.48,0,.48,.80,1.24],[2.25,2.35,2.46,2.55,2.60],wallPatch,0xb7a57b);
+  if(builder.vertexCount)addSpillRun(spill,wall,builder.vertexCount(),0xb7a57b,.135);
   builder.finish?.('metal');
   part(xDoor+.33,1.14,2.085,.052,.112,.060,0xaaa384);
   part(xDoor+.273,1.16,2.11,.145,.028,.040,0xc1bba4);
+  const porch=builder.beginFixture?.();
   part(xDoor,porchY+.036,porchZ-cz-.048,.54,.137,.10,0x424e47);
   box(builder,[porchX,porchY,porchZ-.004],[.198,0,0],[0,.040,0],[0,0,.004],0xffe6aa,1);
   part(xDoor,porchY+.10,2.087,.58,.04,.22,trim);
+  builder.endFixture?.(porch,'metal','lamp',{halo:outpostLamps.hut,spill});
   // An inset louvred vent on the gable catches the cooler sky light.
   part(2.521,1.61,.18,.029,.87,.91,0x34413e);
   for(let n=0;n<6;n++)part(2.55,1.29+n*.121,.18,.058,.042,.76,0x52625c);

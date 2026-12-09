@@ -203,7 +203,10 @@ function makeLockerShirts(field,point,shirts,depth){
   geometry.setAttribute('position',new FT.BufferAttribute(new Float32Array(positions),3));
   geometry.setAttribute('uv',new FT.BufferAttribute(new Float32Array(uvs),2));
   geometry.setIndex(indices);geometry.computeVertexNormals();geometry.computeBoundingSphere();
+  return makeShirtMesh(field,geometry);
+}
 
+export function makeShirtMesh(field,geometry){
   const image=typeof Image==='undefined'?null:new Image();
   const map=new FT.CanvasTexture(image);
   map.colorSpace=FT.SRGBColorSpace;map.anisotropy=4;
@@ -412,6 +415,10 @@ function dressingRoomDoor(p,point,near,clearStart,clearEnd,clearHead){
   const geometry=new FT.BufferGeometry(),corners=rect(l+.026,r-.026,b+.026,t-.026,0);
   geometry.setAttribute('position',new FT.BufferAttribute(new Float32Array(corners.flatMap(c=>point(...c))),3));
   geometry.setIndex([0,1,2,0,2,3]);geometry.computeVertexNormals();geometry.computeBoundingSphere();
+  return makeDoorPane(geometry);
+}
+
+export function makeDoorPane(geometry){
   const material=new FT.ShaderMaterial({
     side:2,transparent:true,depthWrite:false,forceSinglePass:true,toneMapped:false,
     vertexShader:`
