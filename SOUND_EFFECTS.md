@@ -20,11 +20,13 @@ Dry mono WAV at 48 kHz is ideal for these positional effects. Keep one event per
 
 ## Current audio
 
-The 18 supplied sound effects are mapped in `assets/audio/manifest.json`.
+The positional sound recordings are mapped in `assets/audio/manifest.json`.
 
 The score counter uses a quiet metallic tick from the goal-frame recording. Each tick has a centred attack and a short, damped stereo echo. Successive ticks in a multi-point award rise in pitch.
 
-Hits on the cardboard player use the recorded tap. Punching through the sheet plays the recorded tear. Each audible strike on the steel mannequin or hurdle has a 10% chance to play the falling pipe clip at a reduced level. Other strikes use the usual metal bar sound, with a lower pitch when a rail bends or breaks. These sounds come from the point of impact. The goalposts and crossbar use their usual light and hard frame recordings.
+Hits on the cardboard player use the recorded tap. Punching through the sheet plays the recorded tear. A direct strike on a steel training obstacle, metal seat or metal stand frame has a 10% chance to play the falling pipe recording. Other strikes use the usual metal bar sound, with a lower pitch when metal bends or breaks. Loose fragments settling use a quiet ordinary impact. Goalposts and the crossbar use their usual light and hard frame recordings.
+
+Plastic seats and wooden fixtures use their own recordings at the point of impact. An ordinary tap plays the initial knock. Cracking or breaking a seat plays the full take, including its natural decay.
 
 Each ability earned at a high-score milestone plays a four-note chime when its banner appears. A narrow speaker tone and gentle saturation give it the muffled sound of a stadium intercom.
 
@@ -51,7 +53,9 @@ Every destination below is inside **`assets/audio/`**.
 | `Heavy wind.mp3` | `wind_heavy.mp3` | Heavy wind in 3 Touch or Freeroam |
 | `cardboard tap.mp3` | `cardboard_thump.wav` | Boot or ball hitting the cardboard player |
 | `cardboard tear.mp3` | `cardboard_tear.wav` | A hit tearing the cardboard |
-| `metal pipe falling.mp3` | `metal_pipe_falling.wav` | Rare alternate hit on metal training obstacles |
+| `metal pipe falling.mp3` | `metal_pipe_falling.wav` | Rare alternate hit on metal training obstacles and stands |
+| `plastic 1.mp3` | `plastic_impact.mp3` | Plastic seat and fixture impacts |
+| `wood.mp3` | `wood_impact.mp3` | Wooden bench and fixture impacts |
 | `startup long.mp3` | `startup-long.mp3` | First VR entry and first entry after a progress reset |
 | `Startup quick.mp3` | `startup-quick.mp3` | Subsequent VR entries |
 
@@ -70,7 +74,7 @@ The stereo startup cue begins on the first visible, tracked headset frame. The l
 - Opening the menu gradually slows ongoing and newly triggered game sounds with the world to 0.25× speed over 0.6 seconds. Existing sources, including the rolling loop, keep their playback position. Recordings last four times as long at quarter speed, with lower pitch. Closing the menu gradually restores the normal rate. Original sound variation and the quiet rolling mix are retained.
 - The VR boot sequence leads directly into the opening run. The whistle plays when the player restarts or changes mode, once calibration is complete and the trigger is released.
 - Recordings are fetched once during startup. They are decoded before play when offline audio decoding is available; the compatibility path decodes once when audio is unlocked. No fetch or decoding happens in contact handlers or the frame loop.
-- If an individual impact recording fails to load, a quiet synthesized impact fallback keeps the interaction audible. Missing audio never prevents the football simulation from starting.
+- Ball, keeper and training-obstacle impacts have quiet fallback sounds if a recording fails to load. Wooden and plastic fixtures use the supplied recordings exclusively. The football simulation can start with missing audio.
 
 ## Where files go
 
