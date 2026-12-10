@@ -1,0 +1,95 @@
+:root {
+  color-scheme: dark;
+  --cream: #eeefdc;
+  --lime: #d8f58a;
+  color: var(--cream);
+  background: #101c2b;
+  font: 100%/1.5 "Inter", Arial, Helvetica, sans-serif;
+}
+* { box-sizing: border-box }
+body, h1, p, figure { margin: 0 }
+a { color: inherit; text-underline-offset: .24em }
+a:focus-visible { outline: 3px solid white; outline-offset: 5px }
+.poster {
+  --field-top: 0px;
+  --field-height: 100%;
+  --turf: url("assets/sky-grain.png"), radial-gradient(ellipse 75% 67% at 64% 36%,rgba(107,159,143,.18),transparent 90%), linear-gradient(165deg,#142c26,#10231f 54%,#081612);
+  --grain-size: 192px 192px, 100vw 100vh, 100vw 100vh;
+  position: relative; isolation: isolate; overflow: hidden;
+  min-height: 100vh; min-height: 100svh;
+  display: grid; align-items: center;
+  background: url("assets/sky-grain.png") top left / 192px 192px, radial-gradient(ellipse 75% 67% at 64% 36%,rgba(124,168,205,.20),transparent 90%), linear-gradient(165deg,#17283c,#111f31 54%,#080f19);
+}
+.poster::before, .turf, .wave { position: absolute; pointer-events: none; user-select: none }
+.poster::before {
+  content: ""; inset: 0; z-index: -3;
+  background: url("assets/sky-stars.png") center top / 1024px 640px repeat;
+  mask-image: radial-gradient(ellipse 68% 71% at 65% -17%,#000 55%,transparent);
+}
+.turf {
+  z-index: -2; inset: 0;
+  background: var(--turf); background-size: var(--grain-size); background-position: right bottom;
+  mask-image: url("assets/pitch-edge.svg"), linear-gradient(#000,#000);
+  mask-repeat: no-repeat;
+  mask-position: 0 var(--field-top), 0 100%;
+  mask-size: 100% var(--field-height), 100% calc(100% - var(--field-top) - var(--field-height) + 1px);
+}
+.wave {
+  z-index: -1; top: var(--field-top); width: 100%; height: var(--field-height);
+  mix-blend-mode: screen;
+}
+.title-copy { margin-left: max(7.7vw,calc((100vw - 1840px)/2)); width: min(47vw,53rem); padding-block: 4.5rem }
+.title-copy h1 { font: inherit }
+.title-copy h1 span {
+  display: block; margin: 0 0 clamp(.8rem,1.3vw,1.45rem) 2px;
+  font: 750 clamp(.875rem,1.1vw,1.3rem)/1 Arial,sans-serif; text-transform: uppercase;
+  letter-spacing: .34em; text-shadow: -1.6px .7px #fc4162,1.7px -.7px #26e9ed;
+}
+.title-copy h1 img { display: block; width: 100%; height: auto; margin-left: -1.5% }
+.pitch { margin: clamp(1.1rem,2vw,2rem) 0 1.25rem 2px; font-size: clamp(1rem,1.18vw,1.25rem); color: #f0f4e9; font-weight: 580 }
+.pitch span, .quiet { background: rgba(15,35,31,.91); box-shadow: 0 0 9px 5px rgba(15,35,31,.92); box-decoration-break: clone; -webkit-box-decoration-break: clone }
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: 1.5rem; margin-left: 2px }
+.button { display: inline-flex; align-items: center; justify-content: center; min-height: 3.2rem; padding: .7rem 1.55rem; background: var(--lime); color: #14190c; text-decoration: none; font-weight: 750; box-shadow: -3px 1px #e5425b,3px -1px #31c9d1 }
+.button:hover { background: #e8ffae }
+.quiet { font-weight: 600 }
+.quiet:hover, .gallery-nav a:hover { color: var(--lime) }
+.signature { position: absolute; right: max(4.5vw,1.35rem); bottom: max(4.5vh,1.35rem); display: flex; flex-direction: column; align-items: flex-end; color: #e4efe9; font-size: clamp(.875rem,1vw,.97rem); line-height: 1.45 }
+.signature span { position: relative }
+.signature span::before {
+  content: ""; position: absolute; z-index: -1; inset: -11px;
+  background: var(--turf); background-size: var(--grain-size); background-position: right bottom; background-attachment: fixed;
+  mask-image: linear-gradient(90deg,transparent,#000 6px,#000 calc(100% - 6px),transparent),linear-gradient(transparent,#000 6px,#000 calc(100% - 6px),transparent);
+  mask-composite: intersect;
+}
+.signature strong { color: #f4faf6 }
+.gallery { background: #101d24 }
+.gallery header { border-bottom: 1px solid #36484b }
+.gallery-nav, .gallery-main { width: min(82rem,90%); margin: auto }
+.gallery-nav { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 4.2rem }
+.gallery-nav a:first-child { font-weight: 700 }
+.gallery-main { padding: clamp(2.5rem,5vw,5rem) 0 }
+.gallery-main h1 { font-size: clamp(2.2rem,4vw,4rem); line-height: 1; letter-spacing: -.04em }
+.frames { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1.6rem; margin-top: 2rem }
+.frames a, .frames img { display: block; width: 100%; height: auto }
+.frames figcaption { margin-top: .5rem; color: #c4d2cb }
+@media (min-aspect-ratio: 2/1) {
+  .title-copy { width: min(43vw,79vh); padding-block: 2rem }
+}
+@media (max-aspect-ratio: 1/1) {
+  .poster {
+    --field-top: max(5svh,calc(39svh - 25vw)); --field-height: 56.25vw;
+    display: flex; flex-direction: column; align-items: stretch; justify-content: flex-end;
+    padding-top: calc(var(--field-top) + var(--field-height) * .55);
+  }
+  .wave { mask-image: linear-gradient(#000 76%,transparent) }
+  .title-copy { margin: auto 8vw 0; width: min(83vw,56svh); padding: 1rem 0 0 }
+  .pitch { font-weight: 500 }
+  .signature { position: relative; right: auto; bottom: auto; align-self: flex-end; margin: 1.75rem 7vw max(1.4rem,3vh) }
+  .frames { grid-template-columns: 1fr }
+}
+@media (max-height: 31rem) and (min-aspect-ratio: 1/1) {
+  .title-copy { width: min(45vw,79vh); padding-block: 1.6rem }
+  .title-copy h1 span { margin-bottom: .45rem }
+  .pitch { margin-block: .75rem; line-height: 1.35 }
+  .button { min-height: 2.75rem }
+}

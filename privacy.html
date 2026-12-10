@@ -1,79 +1,56 @@
 <!doctype html>
-<html lang="pl">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="referrer" content="no-referrer">
-  <title>The Third Touch — Polityka prywatności / Privacy Policy</title>
+  <meta name="theme-color" content="#101b28">
+  <meta name="description" content="How The Third Touch for Meta Quest uses headset and controller input, what it saves, and how to delete your data.">
+  <title>Privacy policy · The Third Touch for Meta Quest</title>
   <style>
-    :root { color-scheme: dark; background: #101d2a; color: #eef2ed; font: 1.05rem/1.65 system-ui, sans-serif; }
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101b28; color: #f0f3e8; }
     * { box-sizing: border-box; }
-    body { margin: 0; }
-    main { max-width: 46rem; margin: auto; padding: 2rem clamp(1.15rem, 5vw, 3rem) 4rem; }
-    nav { display: flex; flex-wrap: wrap; gap: .45rem 1.25rem; }
-    article { margin-top: 2.25rem; scroll-margin-top: 1rem; }
-    article + article { border-top: 1px solid #425464; padding-top: 1.5rem; }
-    h1, h2, h3 { line-height: 1.2; text-wrap: balance; }
-    h1, article > h2 { margin: 0 0 .45rem; font-size: clamp(1.8rem, 5vw, 2.55rem); }
-    h3 { margin: 1.7rem 0 .4rem; font-size: 1.16rem; }
-    p { margin: .4rem 0 .9rem; }
-    ul { padding-inline-start: 1.3rem; }
-    li { margin: .55rem 0; }
-    a { color: #a4ead8; text-underline-offset: .17em; }
-    a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
-    .date { color: #bbc8cf; font-size: .92rem; }
+    body { margin: 0; line-height: 1.65; }
+    .wrap { max-width: 48rem; margin-inline: auto; padding-inline: clamp(1.25rem, 5vw, 3rem); }
+    header { border-bottom: 1px solid #3b5057; }
+    header a { display: inline-block; padding-block: 1rem; text-decoration: none; font-weight: 720; }
+    main { padding-block: clamp(2rem, 6vw, 4rem); }
+    h1, h2 { line-height: 1.17; text-wrap: balance; }
+    h1 { font-size: clamp(2.5rem, 7vw, 4.25rem); letter-spacing: -.045em; margin: 0 0 .4rem; }
+    h2 { margin: 2rem 0 .55rem; font-size: 1.4rem; }
+    p { margin: .55rem 0; }
+    .meta { color: #b6c8c9; font-size: .95rem; }
+    .lead { font-size: 1.15rem; margin-top: 1.35rem; }
+    a { color: #a7edd8; text-underline-offset: .18em; }
+    a:hover { color: white; }
+    a:focus-visible { outline: 3px solid #a7edd8; outline-offset: 4px; }
+    ol { padding-left: 1.5rem; }
+    li { padding-left: .15rem; margin-block: .6rem; }
+    @media print { :root { color-scheme: light; background: #fff; color: #111; } .meta, a { color: #222; } header { display: none; } }
   </style>
 </head>
 <body>
-<main>
-  <nav aria-label="Wybór języka / Language"><a href="#pl" lang="pl" hreflang="pl">Polski</a><a href="#en" lang="en" hreflang="en">English</a></nav>
-  <article id="pl" aria-labelledby="pl-title">
-    <h1 id="pl-title">The Third Touch — polityka prywatności</h1>
-    <p class="date">Taisato · <time datetime="2026-12-09">9 grudnia 2026</time></p>
-    <p>Niniejsza polityka dotyczy gry <strong>The Third Touch</strong> autorstwa Taisato. Wersja na Meta Quest działa w całości offline, od pierwszego uruchomienia. Gra nie wymaga konta i nie zawiera reklam ani narzędzi analitycznych.</p>
+  <header><nav class="wrap" aria-label="Game website"><a href="index.html">The Third Touch</a></nav></header>
+  <main class="wrap">
+    <h1>Privacy policy</h1>
+    <p class="meta">The Third Touch for Meta Quest · Taisato · <time datetime="2026-12-10">10 December 2026</time></p>
+    <p class="lead">The Third Touch is an offline, single-player VR football game by Taisato. Your headset calculates each kick and keeps your save. The game sends no gameplay, tracking or calibration data to Taisato or anyone else.</p>
 
-    <h3>Ruch i sterowanie</h3>
-    <p>Gra na bieżąco odczytuje pozycję i orientację gogli oraz kontrolerów, a także ruch drążków i naciśnięcia przycisków. Wykorzystuje te dane na urządzeniu do wyświetlania obrazu, ustawiania wirtualnych butów i obliczania kopnięć. Nie zapisuje historii ruchów gracza.</p>
+    <h2>Movement while you play</h2>
+    <p>The game uses the position and orientation of your headset and controllers to draw your view, place your virtual boots and work out where the ball goes. Buttons, triggers and thumbsticks control movement and menus. The game uses these readings during play and does not keep a recording of your movements or access your microphone or camera images.</p>
 
-    <h3>Dane zapisywane podczas gry</h3>
-    <p>Gra zapisuje dane kalibracji, w tym poziom podłogi, wysokość głowy oraz położenie i obrót butów względem kontrolerów. Dzięki temu przy następnym uruchomieniu buty są prawidłowo ustawione. Zapisuje też ustawienia, najlepszy wynik, zdobyte gole, ulepszenia, wybrane umiejętności oraz odblokowane utwory, aby można było kontynuować grę.</p>
-    <p>Wersja APK przechowuje te dane w prywatnej pamięci aplikacji na goglach. Nie ma uprawnienia do korzystania z internetu. Nie wysyła danych o ruchu, kalibracji ani postępach do Taisato, GitHuba ani innych odbiorców.</p>
+    <h2>What the game remembers</h2>
+    <p>Calibration saves your floor level, head height and each boot’s position and angle relative to its controller, so you can use the same fit next time. The game also saves your preferences, high score, banked goals, upgrades, ability deck, practice loadout and soundtrack progress. These records stay in the app’s private storage until you change or erase them.</p>
+    <p>The game does not request your name, email, Meta user ID or friends list. It has no player accounts, ads or analytics. Taisato does not receive or sell your local save.</p>
 
-    <h3>Strona internetowa i wersja przeglądarkowa</h3>
-    <p>Gdy osobno otwierasz stronę gry lub tę politykę, pliki dostarcza GitHub Pages. GitHub zapisuje adres IP odwiedzającego w celach bezpieczeństwa. W wersji przeglądarkowej ustawienia i postępy są przechowywane w danych witryny w używanym profilu przeglądarki. <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">Polityka prywatności GitHuba</a>.</p>
+    <h2>How to delete your data</h2>
+    <ol>
+      <li><strong>To reset your career,</strong> open the game menu, go to <strong>Settings → Other → Reset progress</strong> and confirm. This resets your progress, deck and music unlocks. You keep your settings and calibration.</li>
+      <li><strong>To remove the entire local save,</strong> clear the app data for <strong>The Third Touch</strong> in your headset’s storage settings, or uninstall the game. This also removes the settings and calibration. Repeat on each headset and profile where you played.</li>
+    </ol>
+    <p>Both options are free and available to every player. Taisato cannot erase a headset save remotely. For help, open an issue titled “Quest data deletion” on the <a href="https://github.com/Taisato/taisato.github.io/issues">game’s support tracker</a>. GitHub issues are public, so leave out personal details and account identifiers.</p>
 
-    <h3>Jak usunąć dane</h3>
-    <ul>
-      <li><strong>Postępy i muzyka.</strong> W grze wybierz <b>Settings → Other → Reset progress</b> i potwierdź. Reset zachowuje kalibrację i ustawienia.</li>
-      <li><strong>Cały zapis na goglach.</strong> Odinstaluj <b>The Third Touch</b> albo wyczyść dane aplikacji w ustawieniach pamięci gogli. Usuwa to również kalibrację i ustawienia. Wykonaj tę czynność na każdym urządzeniu i profilu, z którego korzystasz.</li>
-      <li><strong>Zapis w przeglądarce.</strong> W ustawieniach przeglądarki usuń dane witryny <b>taisato.github.io</b>. Usuwa to także inne dane zapisane pod tym adresem w danym profilu.</li>
-    </ul>
-    <p>Te czynności są bezpłatne i można je wykonać samodzielnie. Taisato nie ma dostępu do lokalnego zapisu na Twoim urządzeniu. Jeśli potrzebujesz pomocy z usunięciem danych, otwórz zgłoszenie dotyczące usuwania danych w <a href="https://github.com/Taisato/taisato.github.io/issues">repozytorium gry</a>. Zgłoszenie jest publiczne i widoczne pod Twoją nazwą użytkownika GitHuba. Nie podawaj danych osobowych ani identyfikatora konta Meta.</p>
-  </article>
-
-  <article id="en" lang="en" aria-labelledby="en-title">
-    <h2 id="en-title">The Third Touch — Privacy Policy</h2>
-    <p class="date">Taisato · <time datetime="2026-12-09">December 9, 2026</time></p>
-    <p>This policy covers <strong>The Third Touch</strong> by Taisato. The Meta Quest edition runs entirely offline from the first launch. The game has no account requirement, advertising or analytics.</p>
-
-    <h3>Movement and controls</h3>
-    <p>The game reads the position and orientation of your headset and controllers, thumbstick movement and button presses. It processes this input on your device to render your view, position your virtual boots and calculate kicks. It does not record a history of your movements.</p>
-
-    <h3>What the game saves</h3>
-    <p>The game saves your calibration, including floor level, head height and the position and rotation of each boot relative to its controller. This places your boots correctly the next time you play. It also saves settings, high score, earned goals, upgrades, selected abilities and music unlocks so you can continue playing.</p>
-    <p>The APK keeps these records in the app’s private storage on your headset. It has no internet permission. It does not send movement, calibration or progress data to Taisato, GitHub or any other recipient.</p>
-
-    <h3>Website and browser edition</h3>
-    <p>If you separately open the game website or this policy, GitHub Pages delivers the files. GitHub logs visitors’ IP addresses for security. The browser edition stores settings and progress in the site data of the browser profile you use. <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub Privacy Statement</a>.</p>
-
-    <h3>How to delete your data</h3>
-    <ul>
-      <li><strong>Career and music progress.</strong> In the game, choose <b>Settings → Other → Reset progress</b> and confirm. This keeps your calibration and settings.</li>
-      <li><strong>All headset saves.</strong> Uninstall <b>The Third Touch</b> or clear its app data in your headset’s storage settings. This also removes calibration and settings. Repeat this on each device and profile you use.</li>
-      <li><strong>Browser saves.</strong> Clear the site data for <b>taisato.github.io</b> in your browser settings. This also clears other data stored under that address in the same profile.</li>
-    </ul>
-    <p>These controls are free and available directly to you. Taisato cannot access the local save on your device. If you need deletion assistance, open a data deletion issue in the <a href="https://github.com/Taisato/taisato.github.io/issues">game’s support tracker</a>. Issues are public and display your GitHub username. Please leave out personal details and your Meta account ID.</p>
-  </article>
-</main>
+    <h2>Meta services</h2>
+    <p>Meta handles your Horizon Store account, app downloads and headset services under its own <a href="https://www.meta.com/legal/privacy-policy/">privacy policy for Quest</a>. If Meta lists a cloud backup for this game on your account, you can separately <a href="https://www.meta.com/help/quest/399621398228171/">delete that backup through Meta</a>.</p>
+  </main>
 </body>
 </html>

@@ -1,0 +1,25 @@
+<svg viewBox="0 0 427 188" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <path id="letter-t" d="M0 0h73l-3 17H47v63H24V17H0z"/>
+          <path id="letter-h" d="M0 0h22v30h29V0h22v80H51V48H22v32H0z"/>
+          <path id="letter-i" d="M0 0h22v80H0z"/>
+          <path id="letter-r" fill-rule="evenodd" d="M0 0h57l15 13v29l-14 12 18 26H50L33 55H22v25H0zm22 17v21h25l4-4V21l-5-4z"/>
+          <path id="letter-d" fill-rule="evenodd" d="M0 0h54l20 18v44L55 80H0zm22 17v46h22l8-8V25l-9-8z"/>
+          <path id="letter-o" fill-rule="evenodd" d="M18 0h41l17 16v48L58 80H18L0 63V17zm10 17-6 6v34l6 6h21l5-6V23l-6-6z"/>
+          <path id="letter-u" d="M0 0h22v55l8 8h14l8-8V0h22v63L55 80H18L0 63z"/>
+          <path id="letter-c" d="M18 0h40l15 14v12H52l-7-8H29l-7 7v30l7 7h17l7-9h20v12L57 80H18L0 63V17z"/>
+          <g id="title-letters">
+            <g transform="translate(24 5) skewX(-11)">
+              <use href="#letter-t"/><use href="#letter-h" x="77"/><use href="#letter-i" x="157"/>
+              <use href="#letter-r" x="186"/><use href="#letter-d" x="267"/>
+            </g>
+            <g transform="translate(24 101) skewX(-11)">
+              <use href="#letter-t"/><use href="#letter-o" x="77"/><use href="#letter-u" x="159"/>
+              <use href="#letter-c" x="239"/><use href="#letter-h" x="318"/>
+            </g>
+          </g>
+        </defs>
+        <use href="#title-letters" fill="#ff4162" transform="translate(-4 2)"/>
+        <use href="#title-letters" fill="#26e9ed" transform="translate(4 -2)"/>
+        <use href="#title-letters" fill="#eeefdc"/>
+      </svg>
